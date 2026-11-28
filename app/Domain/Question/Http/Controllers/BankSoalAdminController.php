@@ -4,9 +4,12 @@ namespace App\Domain\Question\Http\Controllers;
 
 use App\Domain\Academic\Models\Subject;
 use App\Domain\Question\Enums\JenisSoal;
+use App\Domain\Question\Enums\StatusPaket;
 use App\Domain\Question\Enums\StatusSoal;
 use App\Domain\Question\Models\Question;
 use App\Domain\Question\Models\QuestionMedia;
+use App\Domain\Question\Models\QuestionPackage;
+use App\Domain\Question\Models\QuestionPackageItem;
 use App\Support\TabelQuery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -163,12 +166,48 @@ class BankSoalAdminController
 
         $idTerbuka = $terpilih === null ? null : $idTerpilih;
 
+        $paketCari = trim((string) $request->query('paket_cari', ''));
+        $paketStatus = (string) $request->query('paket_status', '');
+        $idPaketTerpilih = (int) $request->query('paket', 0);
+
+        $paketHalaman = QuestionPackage::query()
+            ->where('subject_id', $mapel->id)
+            ->with(['penulis:id,name'])
+            ->withCount(['butir', 'pemasangan'])
+            ->when($paketCari !== '', function ($q) use ($paketCari): void {
+                $pola = '%'.$paketCari.'%';
+                $q->where(fn ($sub) => $sub
+                    ->where('name', 'like', $pola)
+                    ->orWhere('code', 'like', $pola)
+                    ->orWhere('description', 'like', $pola));
+            })
+            ->when($paketStatus !== '', fn ($q) => $q->where('status', $paketStatus))
+            ->orderByDesc('id')
+            ->paginate(TabelQuery::PER_HALAMAN, ['*'], 'paket_page')
+            ->withQueryString();
+
+        $paketTerpilih = null;
+
+        if ($idPaketTerpilih > 0) {
+            $paket = QuestionPackage::query()
+                ->where('subject_id', $mapel->id)
+                ->find($idPaketTerpilih);
+
+            if ($paket !== null && Gate::allows('viewPaket', $paket)) {
+                $paketTerpilih = $this->pratinjauPaket($paket);
+            }
+        }
+
+        $idPaketTerbuka = $paketTerpilih === null ? null : $idPaketTerpilih;
+        $tab = $request->query('tab') === 'paket' ? 'paket' : 'soal';
+
         return Inertia::render('Admin/BankSoalMapel', [
             'mapel' => [
                 'id' => $mapel->id,
                 'kode' => $mapel->code,
                 'nama' => $mapel->name,
             ],
+            'tab' => $tab,
             'baris' => $halaman->through(fn (Question $soal) => [
                 'id' => $soal->id,
                 'kode' => $soal->code,
@@ -184,18 +223,83 @@ class BankSoalAdminController
                 'status_label' => $soal->statusSoal()->label(),
             ]),
             'terpilih' => $terpilih,
+            'paketBaris' => $paketHalaman->through(fn (QuestionPackage $paket) => [
+                'id' => $paket->id,
+                'kode' => $paket->code,
+                'nama' => $paket->name,
+                'tingkat' => $paket->grade_level,
+                'keterangan' => $paket->description,
+                'status' => $paket->status->value,
+                'status_label' => $paket->status->label(),
+                'butir' => (int) $paket->butir_count,
+                'dipakai' => (int) $paket->pemasangan_count,
+                'penulis' => $paket->penulis?->name,
+            ]),
+            'paketTerpilih' => $paketTerpilih,
+            'paketJumlah' => $paketHalaman->total(),
+            'statusPaket' => array_map(
+                fn (StatusPaket $s) => ['nilai' => $s->value, 'label' => $s->label()],
+                StatusPaket::cases(),
+            ),
             'filter' => [
                 'cari' => $request->query('cari', ''),
                 'jenis' => $request->query('jenis', ''),
                 'tingkat' => $request->query('tingkat', ''),
                 'status' => $request->query('status', ''),
                 'soal' => $idTerbuka,
+                'paket_cari' => $paketCari,
+                'paket_status' => $paketStatus,
+                'paket' => $idPaketTerbuka,
             ],
             'jumlah' => $halaman->total(),
             'jenis' => JenisSoal::untukTab(),
             'status' => StatusSoal::untukFilter(),
             'pengguna' => $request->user()->name,
         ]);
+    }
+
+    /**
+     * Bentuk satu paket soal beserta daftar butirnya untuk modal pratinjau Admin.
+     *
+     * @return array<string, mixed>
+     */
+    private function pratinjauPaket(QuestionPackage $paket): array
+    {
+        $paket->load([
+            'subject:id,name',
+            'penulis:id,name',
+            'butir.question.penulis:id,name',
+        ]);
+
+        $butir = $paket->butir->map(fn (QuestionPackageItem $b) => [
+            'id' => $b->id,
+            'question_id' => $b->question_id,
+            'urutan' => $b->position,
+            'kode' => $b->question?->code,
+            'judul' => $b->question?->title,
+            'jenis' => $b->question?->question_type->value,
+            'jenis_pendek' => $b->question?->question_type->pendek(),
+            'jenis_label' => $b->question?->question_type->label(),
+            'poin' => $b->bobotBerlaku(),
+            'penulis' => $b->question?->penulis?->name,
+            'status' => $b->question?->status,
+            'status_label' => $b->question?->statusSoal()->label(),
+        ])->values()->all();
+
+        return [
+            'id' => $paket->id,
+            'kode' => $paket->code,
+            'nama' => $paket->name,
+            'mapel' => $paket->subject?->name,
+            'tingkat' => $paket->grade_level,
+            'keterangan' => $paket->description,
+            'status' => $paket->status->value,
+            'status_label' => $paket->status->label(),
+            'penulis' => $paket->penulis?->name,
+            'pemakaian' => $paket->pemasangan()->count(),
+            'total_poin' => array_sum(array_column($butir, 'poin')),
+            'butir' => $butir,
+        ];
     }
 
     /**

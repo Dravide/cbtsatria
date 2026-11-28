@@ -67,20 +67,75 @@ type Pratinjau = {
     media: Media[];
 };
 
+type PaketBaris = {
+    id: number;
+    kode: string;
+    nama: string;
+    tingkat: string | null;
+    keterangan: string | null;
+    status: string;
+    status_label: string;
+    butir: number;
+    dipakai: number;
+    penulis: string | null;
+};
+
+type PaketButir = {
+    id: number;
+    question_id: number;
+    urutan: number;
+    kode: string | null;
+    judul: string | null;
+    jenis: string | null;
+    jenis_pendek: string | null;
+    jenis_label: string | null;
+    poin: number;
+    penulis: string | null;
+    status: string | null;
+    status_label: string | null;
+};
+
+type PaketPratinjau = {
+    id: number;
+    kode: string;
+    nama: string;
+    mapel: string | null;
+    tingkat: string | null;
+    keterangan: string | null;
+    status: string;
+    status_label: string;
+    penulis: string | null;
+    pemakaian: number;
+    total_poin: number;
+    butir: PaketButir[];
+};
+
 type Props = {
     mapel: { id: number; kode: string | null; nama: string };
+    tab: 'soal' | 'paket';
     baris: {
         data: Baris[];
         links: { url: string | null; label: string; active: boolean }[];
         total: number;
     };
     terpilih: Pratinjau | null;
+    paketBaris: {
+        data: PaketBaris[];
+        links: { url: string | null; label: string; active: boolean }[];
+        total: number;
+    };
+    paketTerpilih: PaketPratinjau | null;
+    paketJumlah: number;
+    statusPaket: { nilai: string; label: string }[];
     filter: {
         cari: string;
         jenis: string;
         tingkat: string;
         status: string;
         soal: number | null;
+        paket_cari: string;
+        paket_status: string;
+        paket: number | null;
     };
     jumlah: number;
     jenis: { nilai: string; label: string; pendek: string }[];
@@ -90,8 +145,13 @@ type Props = {
 
 export default function BankSoalMapel({
     mapel,
+    tab,
     baris,
     terpilih,
+    paketBaris,
+    paketTerpilih,
+    paketJumlah,
+    statusPaket,
     filter,
     jumlah,
     jenis,
@@ -106,11 +166,63 @@ export default function BankSoalMapel({
         status: filter.status,
     });
 
+    const [tabAktif, setTabAktif] = useState<'soal' | 'paket'>(tab);
+    const [paketCari, setPaketCari] = useState<string>(filter.paket_cari ?? '');
+    const [paketStatus, setPaketStatus] = useState<string>(filter.paket_status ?? '');
     const [dibuka, setDibuka] = useState<number | null>(filter.soal);
+    const [paketDibuka, setPaketDibuka] = useState<number | null>(filter.paket);
+
+    useEffect(() => {
+        setTabAktif(tab);
+    }, [tab]);
+
+    useEffect(() => {
+        setPaketCari(filter.paket_cari ?? '');
+        setPaketStatus(filter.paket_status ?? '');
+    }, [filter.paket_cari, filter.paket_status]);
 
     useEffect(() => {
         setDibuka(filter.soal);
     }, [filter.soal]);
+
+    useEffect(() => {
+        setPaketDibuka(filter.paket);
+    }, [filter.paket]);
+
+    const paramsDasar = (tujuanTab: 'soal' | 'paket' = tabAktif) => ({
+        ...(tujuanTab === 'paket' ? { tab: 'paket' } : {}),
+        ...(filter.cari ? { cari: filter.cari } : {}),
+        ...(filter.jenis ? { jenis: filter.jenis } : {}),
+        ...(filter.tingkat ? { tingkat: filter.tingkat } : {}),
+        ...(filter.status ? { status: filter.status } : {}),
+        ...(paketCari ? { paket_cari: paketCari } : {}),
+        ...(paketStatus ? { paket_status: paketStatus } : {}),
+    });
+
+    const gantiTab = (tujuan: 'soal' | 'paket') => {
+        setTabAktif(tujuan);
+        router.get(jalur, paramsDasar(tujuan), {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    };
+
+    const terapkanFilterPaket = (cariBaru: string, statusBaru: string) => {
+        router.get(
+            jalur,
+            {
+                tab: 'paket',
+                ...(filter.cari ? { cari: filter.cari } : {}),
+                ...(filter.jenis ? { jenis: filter.jenis } : {}),
+                ...(filter.tingkat ? { tingkat: filter.tingkat } : {}),
+                ...(filter.status ? { status: filter.status } : {}),
+                ...(cariBaru ? { paket_cari: cariBaru } : {}),
+                ...(statusBaru ? { paket_status: statusBaru } : {}),
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
 
     const buka = (id: number | null) => {
         setDibuka(id);
@@ -118,11 +230,21 @@ export default function BankSoalMapel({
         router.get(
             jalur,
             {
-                ...(filter.cari ? { cari: filter.cari } : {}),
-                ...(filter.jenis ? { jenis: filter.jenis } : {}),
-                ...(filter.tingkat ? { tingkat: filter.tingkat } : {}),
-                ...(filter.status ? { status: filter.status } : {}),
+                ...paramsDasar(),
                 ...(id === null ? {} : { soal: id }),
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
+    const bukaPaket = (id: number | null) => {
+        setPaketDibuka(id);
+
+        router.get(
+            jalur,
+            {
+                ...paramsDasar('paket'),
+                ...(id === null ? {} : { paket: id }),
             },
             { preserveState: true, preserveScroll: true, replace: true },
         );
@@ -136,6 +258,17 @@ export default function BankSoalMapel({
             ? baris.data[indeksAktif + 1]
             : null;
 
+    const indeksPaketAktif =
+        paketTerpilih === null
+            ? -1
+            : paketBaris.data.findIndex((p) => p.id === paketTerpilih.id);
+    const paketSebelumnya =
+        indeksPaketAktif > 0 ? paketBaris.data[indeksPaketAktif - 1] : null;
+    const paketBerikutnya =
+        indeksPaketAktif >= 0 && indeksPaketAktif < paketBaris.data.length - 1
+            ? paketBaris.data[indeksPaketAktif + 1]
+            : null;
+
     return (
         <AdminLayout
             judul={`Bank soal · ${mapel.nama}`}
@@ -143,7 +276,8 @@ export default function BankSoalMapel({
             aksi={
                 <div className="flex items-center gap-2">
                     <span className="text-[11px] text-ink-3">
-                        {jumlah.toLocaleString('id-ID')} soal
+                        {jumlah.toLocaleString('id-ID')} soal ·{' '}
+                        {paketJumlah.toLocaleString('id-ID')} paket
                     </span>
                     <Link
                         href="/admin/bank-soal"
@@ -156,7 +290,42 @@ export default function BankSoalMapel({
         >
             <Head title={`Bank soal · ${mapel.nama}`} />
 
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="mb-3 flex items-center gap-1 border-b border-line">
+                <button
+                    type="button"
+                    onClick={() => gantiTab('soal')}
+                    className={
+                        'border-b-2 px-3 py-2 text-xs font-medium transition-colors ' +
+                        (tabAktif === 'soal'
+                            ? 'border-accent text-accent'
+                            : 'border-transparent text-ink-3 hover:text-ink')
+                    }
+                >
+                    Bank soal{' '}
+                    <span className="ml-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-ink-2">
+                        {jumlah.toLocaleString('id-ID')}
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => gantiTab('paket')}
+                    className={
+                        'border-b-2 px-3 py-2 text-xs font-medium transition-colors ' +
+                        (tabAktif === 'paket'
+                            ? 'border-accent text-accent'
+                            : 'border-transparent text-ink-3 hover:text-ink')
+                    }
+                >
+                    Paket soal{' '}
+                    <span className="ml-1 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-ink-2">
+                        {paketJumlah.toLocaleString('id-ID')}
+                    </span>
+                </button>
+            </div>
+
+            {tabAktif === 'soal' ? (
+                <>
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
                 <input
                     value={f.nilai.cari ?? ''}
                     onChange={(e) => f.ubah('cari', e.target.value)}
@@ -304,6 +473,160 @@ export default function BankSoalMapel({
                     </div>
                 )}
             </section>
+                </>
+            ) : (
+                <>
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                        <input
+                            value={paketCari}
+                            onChange={(e) => {
+                                const nilai = e.target.value;
+                                setPaketCari(nilai);
+                                terapkanFilterPaket(nilai, paketStatus);
+                            }}
+                            placeholder="Cari nama, kode, atau keterangan paket..."
+                            className={kelasInput + ' max-w-xs'}
+                        />
+
+                        <select
+                            value={paketStatus}
+                            onChange={(e) => {
+                                const nilai = e.target.value;
+                                setPaketStatus(nilai);
+                                terapkanFilterPaket(paketCari, nilai);
+                            }}
+                            className={kelasInput + ' w-auto'}
+                        >
+                            <option value="">Semua status</option>
+                            {statusPaket.map((s) => (
+                                <option key={s.nilai} value={s.nilai}>
+                                    {s.label}
+                                </option>
+                            ))}
+                        </select>
+
+                        {mapel.kode && (
+                            <span className="ml-auto font-mono text-[11px] text-ink-3">
+                                Kode mapel: {mapel.kode}
+                            </span>
+                        )}
+                    </div>
+
+                    <section className="overflow-hidden rounded-wf border border-line bg-surface">
+                        {paketBaris.data.length === 0 ? (
+                            <div className="px-4 py-8 text-center">
+                                <p className="text-sm leading-relaxed text-ink-2">
+                                    Belum ada paket soal pada mata pelajaran ini atau tidak ada yang
+                                    cocok dengan penyaring.
+                                </p>
+                            </div>
+                        ) : (
+                            <table className="w-full text-left text-xs">
+                                <thead className="bg-surface-2/60 text-[10px] uppercase tracking-wide text-ink-3">
+                                    <tr>
+                                        <th className="w-24 px-3 py-2 font-medium">Kode</th>
+                                        <th className="px-3 py-2 font-medium">Paket soal</th>
+                                        <th className="hidden w-20 px-3 py-2 font-medium sm:table-cell">
+                                            Tingkat
+                                        </th>
+                                        <th className="w-16 px-3 py-2 text-right font-medium">
+                                            Butir
+                                        </th>
+                                        <th className="hidden w-36 px-3 py-2 font-medium md:table-cell">
+                                            Penulis
+                                        </th>
+                                        <th className="hidden w-16 px-3 py-2 text-right font-medium sm:table-cell">
+                                            Dipakai
+                                        </th>
+                                        <th className="w-20 px-3 py-2 font-medium">Status</th>
+                                        <th className="w-20 px-3 py-2 text-right font-medium">
+                                            Detail
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {paketBaris.data.map((p) => (
+                                        <tr
+                                            key={p.id}
+                                            onClick={() => bukaPaket(p.id)}
+                                            className={
+                                                'cursor-pointer border-t border-line/60 ' +
+                                                (paketDibuka === p.id
+                                                    ? 'bg-accent-soft/40'
+                                                    : 'hover:bg-surface-2/50')
+                                            }
+                                        >
+                                            <td className="px-3 py-2 font-mono text-ink-2">
+                                                {p.kode}
+                                            </td>
+                                            <td className="max-w-0 px-3 py-2">
+                                                <span className="block truncate font-medium text-ink">
+                                                    {p.nama}
+                                                </span>
+                                                {p.keterangan && (
+                                                    <span className="block truncate text-[11px] text-ink-3">
+                                                        {p.keterangan}
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="hidden px-3 py-2 text-ink-2 sm:table-cell">
+                                                {p.tingkat ?? '—'}
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-mono text-ink-2">
+                                                {p.butir}
+                                            </td>
+                                            <td className="hidden truncate px-3 py-2 text-ink-2 md:table-cell">
+                                                {p.penulis ?? '—'}
+                                            </td>
+                                            <td className="hidden px-3 py-2 text-right font-mono text-ink-2 sm:table-cell">
+                                                {p.dipakai > 0 ? p.dipakai : '—'}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                                <Chip nada={nadaStatus(p.status)}>
+                                                    {p.status_label}
+                                                </Chip>
+                                            </td>
+                                            <td className="px-3 py-2 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        bukaPaket(p.id);
+                                                    }}
+                                                    className="text-xs font-medium text-accent hover:underline"
+                                                >
+                                                    Lihat
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
+
+                        {paketBaris.links.length > 3 && (
+                            <div className="flex flex-wrap items-center gap-1 border-t border-line px-3 py-2 text-[11px]">
+                                {paketBaris.links
+                                    .filter((l) => l.url !== null)
+                                    .map((l, i) => (
+                                        <Link
+                                            key={i}
+                                            href={l.url as string}
+                                            preserveScroll
+                                            className={
+                                                'rounded-wf border px-2 py-1 ' +
+                                                (l.active
+                                                    ? 'border-accent bg-accent-soft text-accent'
+                                                    : 'border-line text-ink-2 hover:bg-surface-2')
+                                            }
+                                            dangerouslySetInnerHTML={{ __html: l.label }}
+                                        />
+                                    ))}
+                            </div>
+                        )}
+                    </section>
+                </>
+            )}
 
             <Modal
                 judul={
@@ -322,6 +645,28 @@ export default function BankSoalMapel({
                         padaSebelumnya={() => soalSebelumnya && buka(soalSebelumnya.id)}
                         padaBerikutnya={() => soalBerikutnya && buka(soalBerikutnya.id)}
                         padaTutup={() => buka(null)}
+                    />
+                )}
+            </Modal>
+
+            <Modal
+                judul={
+                    paketTerpilih
+                        ? `${paketTerpilih.kode} · ${paketTerpilih.nama}`
+                        : 'Detail paket soal'
+                }
+                terbuka={paketTerpilih !== null}
+                padaTutup={() => bukaPaket(null)}
+            >
+                {paketTerpilih !== null && (
+                    <IsiModalPaket
+                        paket={paketTerpilih}
+                        adaSebelumnya={paketSebelumnya !== null}
+                        adaBerikutnya={paketBerikutnya !== null}
+                        padaSebelumnya={() => paketSebelumnya && bukaPaket(paketSebelumnya.id)}
+                        padaBerikutnya={() => paketBerikutnya && bukaPaket(paketBerikutnya.id)}
+                        padaLihatSoal={(questionId) => buka(questionId)}
+                        padaTutup={() => bukaPaket(null)}
                     />
                 )}
             </Modal>
@@ -475,6 +820,143 @@ function IsiModalSoal({
                     </p>
                 </Bagian>
             )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+                <div className="flex items-center gap-2">
+                    <Tombol disabled={!adaSebelumnya} onClick={padaSebelumnya}>
+                        ← Sebelumnya
+                    </Tombol>
+                    <Tombol disabled={!adaBerikutnya} onClick={padaBerikutnya}>
+                        Berikutnya →
+                    </Tombol>
+                </div>
+                <Tombol nada="pri" onClick={padaTutup}>
+                    Tutup
+                </Tombol>
+            </div>
+        </div>
+    );
+}
+
+function IsiModalPaket({
+    paket: p,
+    adaSebelumnya,
+    adaBerikutnya,
+    padaSebelumnya,
+    padaBerikutnya,
+    padaLihatSoal,
+    padaTutup,
+}: {
+    paket: PaketPratinjau;
+    adaSebelumnya: boolean;
+    adaBerikutnya: boolean;
+    padaSebelumnya: () => void;
+    padaBerikutnya: () => void;
+    padaLihatSoal: (questionId: number) => void;
+    padaTutup: () => void;
+}) {
+    return (
+        <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+                <Chip nada={nadaStatus(p.status)}>{p.status_label}</Chip>
+                {p.tingkat && <Chip nada="mute">{p.tingkat}</Chip>}
+            </div>
+
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-wf border border-line bg-surface-2/40 px-3 py-2.5 text-xs sm:grid-cols-4">
+                <div>
+                    <dt className="text-[10px] uppercase tracking-wide text-ink-3">Mapel</dt>
+                    <dd className="mt-0.5 font-medium text-ink">{p.mapel ?? '—'}</dd>
+                </div>
+                <div>
+                    <dt className="text-[10px] uppercase tracking-wide text-ink-3">Penulis</dt>
+                    <dd className="mt-0.5 font-medium text-ink">{p.penulis ?? 'Tanpa penulis'}</dd>
+                </div>
+                <div>
+                    <dt className="text-[10px] uppercase tracking-wide text-ink-3">Isi paket</dt>
+                    <dd className="mt-0.5 font-medium text-ink">
+                        {p.butir.length} soal · {p.total_poin} poin
+                    </dd>
+                </div>
+                <div>
+                    <dt className="text-[10px] uppercase tracking-wide text-ink-3">Dipakai</dt>
+                    <dd className="mt-0.5 font-medium text-ink">
+                        {p.pemakaian > 0 ? `${p.pemakaian} event` : 'belum dipakai'}
+                    </dd>
+                </div>
+            </dl>
+
+            {p.keterangan && (
+                <Bagian judul="Keterangan">
+                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-ink-2">
+                        {p.keterangan}
+                    </p>
+                </Bagian>
+            )}
+
+            <Bagian judul={`Daftar soal (${p.butir.length})`}>
+                {p.butir.length === 0 ? (
+                    <p className="text-xs text-ink-3">Paket ini belum memiliki butir soal.</p>
+                ) : (
+                    <div className="overflow-hidden rounded-wf border border-line/80">
+                        <table className="w-full text-left text-xs">
+                            <thead className="bg-surface-2/60 text-[10px] uppercase tracking-wide text-ink-3">
+                                <tr>
+                                    <th className="w-10 px-2.5 py-1.5 font-medium">#</th>
+                                    <th className="px-2.5 py-1.5 font-medium">Soal</th>
+                                    <th className="w-16 px-2.5 py-1.5 font-medium">Jenis</th>
+                                    <th className="w-14 px-2.5 py-1.5 text-right font-medium">
+                                        Poin
+                                    </th>
+                                    <th className="w-16 px-2.5 py-1.5 text-right font-medium">
+                                        Aksi
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {p.butir.map((b) => (
+                                    <tr key={b.id} className="border-t border-line/60">
+                                        <td className="px-2.5 py-1.5 font-mono text-ink-3">
+                                            {b.urutan}
+                                        </td>
+                                        <td className="max-w-0 px-2.5 py-1.5">
+                                            <span className="block truncate font-medium text-ink">
+                                                {b.kode ? `${b.kode} · ` : ''}
+                                                {b.judul ?? 'Tanpa judul'}
+                                            </span>
+                                            {b.penulis && (
+                                                <span className="block truncate text-[10px] text-ink-3">
+                                                    {b.penulis}
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="px-2.5 py-1.5">
+                                            {b.jenis_pendek ? (
+                                                <Chip nada={b.jenis === 'uraian' ? 'warn' : 'mute'}>
+                                                    {b.jenis_pendek}
+                                                </Chip>
+                                            ) : (
+                                                '—'
+                                            )}
+                                        </td>
+                                        <td className="px-2.5 py-1.5 text-right font-mono text-ink-2">
+                                            {b.poin}
+                                        </td>
+                                        <td className="px-2.5 py-1.5 text-right">
+                                            <button
+                                                type="button"
+                                                onClick={() => padaLihatSoal(b.question_id)}
+                                                className="text-xs font-medium text-accent hover:underline"
+                                            >
+                                                Lihat
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </Bagian>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                 <div className="flex items-center gap-2">
