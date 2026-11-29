@@ -79,6 +79,30 @@
             font-size: 13px;
             color: #4a5565;
         }
+
+        .catatan-blok {
+            margin-top: 10mm;
+            padding: 5mm 8mm;
+            border-radius: 2.5mm;
+            background: #f2f4f8;
+            border: 1px solid #d3d9e2;
+        }
+
+        .catatan-judul {
+            font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
+            font-size: 13px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #161b24;
+        }
+
+        .catatan-isi {
+            margin-top: 2mm;
+            font-size: 14px;
+            color: #4a5565;
+            line-height: 1.45;
+        }
     </style>
 </head>
 <body>
@@ -108,6 +132,13 @@
                     @if (! empty($h['lokasi']))
                         <div class="ruang-lokasi">{{ $h['lokasi'] }}</div>
                     @endif
+
+                    <div class="catatan-blok">
+                        <div class="catatan-judul">Harap Tenang · Ujian Sedang Berlangsung</div>
+                        <div class="catatan-isi">
+                            Peserta harap menempati kursi sesuai nomor peserta dan mematikan alat komunikasi selama ujian berlangsung.
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
