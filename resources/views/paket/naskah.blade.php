@@ -36,6 +36,22 @@
         .opsi { margin: 1.5mm 0 0 5mm; }
         .opsi-baris { margin-bottom: 0.8mm; }
 
+        .butir img { max-width: 100%; max-height: 60mm; }
+        .gambar-soal { margin: 2mm 0; }
+        .gambar-soal img {
+            max-width: 100%;
+            max-height: 60mm;
+            border-radius: 1.5mm;
+            border: 1px solid #e6eaf0;
+        }
+        .gambar-opsi { margin: 1.2mm 0 1mm 4mm; }
+        .gambar-opsi img {
+            max-width: 100%;
+            max-height: 36mm;
+            border-radius: 1.5mm;
+            border: 1px solid #e6eaf0;
+        }
+
         .kunci-box {
             margin-top: 2mm;
             padding: 2mm 3mm;
@@ -70,11 +86,26 @@
                 {!! $b['soal_html'] !!}
             </div>
 
+            @if (! empty($b['gambar']))
+                <div class="gambar-soal">
+                    @foreach ($b['gambar'] as $src)
+                        <img src="{{ $src }}" alt="Gambar soal">
+                    @endforeach
+                </div>
+            @endif
+
             @if (! empty($b['opsi']))
                 <div class="opsi">
                     @foreach ($b['opsi'] as $o)
                         <div class="opsi-baris">
                             <strong>{{ $o['kunci'] }}.</strong> {!! $o['teks_html'] !!}
+                            @if (! empty($o['gambar']))
+                                <div class="gambar-opsi">
+                                    @foreach ($o['gambar'] as $src)
+                                        <img src="{{ $src }}" alt="Gambar pilihan {{ $o['kunci'] }}">
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>

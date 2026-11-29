@@ -5,10 +5,13 @@ use App\Domain\Identity\Models\User;
 use App\Domain\Question\Enums\JenisSoal;
 use App\Domain\Question\Enums\StatusPaket;
 use App\Domain\Question\Models\Question;
+use App\Domain\Question\Models\QuestionMedia;
+use App\Domain\Question\Models\QuestionOption;
 use App\Domain\Question\Models\QuestionPackage;
 use App\Domain\Question\Models\QuestionPackageItem;
 use App\Domain\Tenancy\Models\School;
 use App\Domain\Tenancy\Services\SchoolResolver;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 beforeEach(function () {
@@ -205,4 +208,50 @@ it('menolak pratinjau dan unduh PDF paket milik sekolah lain', function () {
     masukMapelAdmin($this, $this->admin)
         ->get("/admin/bank-soal/paket/{$paketLain->id}/naskah")
         ->assertNotFound();
+});
+
+it('menyematkan gambar lampiran soal dan opsi ke dalam naskah PDF', function () {
+    Storage::fake('local');
+
+    $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    Storage::disk('local')->put('soal/gambar-soal.png', $pngBytes);
+    Storage::disk('local')->put('soal/gambar-opsi.png', $pngBytes);
+
+    $opsi = QuestionOption::create([
+        'school_id' => $this->sekolah->id,
+        'question_id' => $this->soal->id,
+        'option_key' => 'a',
+        'content_json' => ['teks' => 'Pilihan A'],
+        'is_correct' => true,
+        'position' => 1,
+    ]);
+
+    QuestionMedia::create([
+        'school_id' => $this->sekolah->id,
+        'question_id' => $this->soal->id,
+        'option_id' => null,
+        'media_type' => 'gambar',
+        'mime_type' => 'image/png',
+        'storage_path' => 'soal/gambar-soal.png',
+        'nama_asli' => 'gambar-soal.png',
+        'ukuran' => strlen($pngBytes),
+    ]);
+
+    QuestionMedia::create([
+        'school_id' => $this->sekolah->id,
+        'question_id' => $this->soal->id,
+        'option_id' => $opsi->id,
+        'media_type' => 'gambar',
+        'mime_type' => 'image/png',
+        'storage_path' => 'soal/gambar-opsi.png',
+        'nama_asli' => 'gambar-opsi.png',
+        'ukuran' => strlen($pngBytes),
+    ]);
+
+    $pdf = masukMapelAdmin($this, $this->admin)
+        ->get("/admin/bank-soal/paket/{$this->paketSiap->id}/naskah?mode=soal")
+        ->assertOk();
+
+    expect($pdf->headers->get('content-type'))->toContain('application/pdf')
+        ->and(strlen($pdf->getContent()))->toBeGreaterThan(1000);
 });

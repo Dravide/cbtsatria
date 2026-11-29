@@ -6,6 +6,7 @@ use App\Domain\Academic\Models\Subject;
 use App\Domain\Academic\Models\TeachingAssignment;
 use App\Domain\Question\Enums\JenisSoal;
 use App\Domain\Question\Models\Question;
+use App\Domain\Question\Models\QuestionMedia;
 use App\Domain\Question\Models\QuestionPackage;
 use App\Domain\Question\Models\QuestionPackageItem;
 use App\Domain\Question\Services\PaketSoalService;
@@ -16,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -183,7 +185,8 @@ class QuestionPackageController
 
         $paket->load([
             'subject:id,name',
-            'butir.question.options',
+            'butir.question.options.media',
+            'butir.question.media',
         ]);
 
         $user = $request->user();
@@ -192,11 +195,24 @@ class QuestionPackageController
         $butir = $paket->butir->map(function (QuestionPackageItem $item): array {
             $soal = $item->question;
 
+            $gambarSoal = $soal?->media
+                ->whereNull('option_id')
+                ->map(fn (QuestionMedia $m) => $this->mediaKeDataUri($m))
+                ->filter()
+                ->values()
+                ->all() ?? [];
+
             return [
                 'soal_html' => $this->ekstrakHtml($soal?->prompt_json),
+                'gambar' => $gambarSoal,
                 'opsi' => $soal?->options->sortBy('position')->values()->map(fn ($o) => [
                     'kunci' => $o->option_key,
                     'teks_html' => $this->ekstrakHtml($o->content_json),
+                    'gambar' => $o->media
+                        ->map(fn (QuestionMedia $m) => $this->mediaKeDataUri($m))
+                        ->filter()
+                        ->values()
+                        ->all(),
                 ])->all() ?? [],
                 'kunci_teks' => $soal !== null ? $this->formatKunci($soal) : '',
                 'pembahasan_teks' => $this->ekstrakTeks($soal?->explanation_json),
@@ -469,10 +485,59 @@ class QuestionPackageController
         }
 
         if (is_string($json['html'] ?? null) && trim($json['html']) !== '') {
-            return $json['html'];
+            return $this->sematkanGambarHtml($json['html']);
         }
 
         return nl2br(e($this->ekstrakTeks($json)));
+    }
+
+    /**
+     * Ubah tautan gambar internal (`/guru/berkas/{id}`) di dalam HTML menjadi data URI
+     * agar DomPDF dapat merendernya tanpa permintaan HTTP.
+     */
+    private function sematkanGambarHtml(string $html): string
+    {
+        if (! str_contains($html, '/guru/berkas/')) {
+            return $html;
+        }
+
+        return (string) preg_replace_callback(
+            '/<img\b([^>]*?)\bsrc=(["\'])([^"\']*\/guru\/berkas\/(\d+))\2([^>]*)>/i',
+            function (array $cocok): string {
+                $media = QuestionMedia::query()->find((int) $cocok[4]);
+                $dataUri = $media !== null ? $this->mediaKeDataUri($media) : null;
+
+                if ($dataUri === null) {
+                    return $cocok[0];
+                }
+
+                return '<img'.$cocok[1].'src='.$cocok[2].$dataUri.$cocok[2].$cocok[5].'>';
+            },
+            $html,
+        );
+    }
+
+    private function mediaKeDataUri(QuestionMedia $media): ?string
+    {
+        if (! $media->berkasGambar() || empty($media->storage_path)) {
+            return null;
+        }
+
+        $disk = Storage::disk('local');
+
+        if (! $disk->exists($media->storage_path)) {
+            return null;
+        }
+
+        $isi = $disk->get($media->storage_path);
+
+        if ($isi === null || $isi === '') {
+            return null;
+        }
+
+        $mime = $media->mime_type ?: 'image/png';
+
+        return 'data:'.$mime.';base64,'.base64_encode($isi);
     }
 
     /** @param array<string, mixed>|null $json */
