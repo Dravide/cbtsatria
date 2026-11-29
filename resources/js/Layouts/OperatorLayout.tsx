@@ -3,11 +3,13 @@ import { ReactNode } from 'react';
 import KonsolLayout, { ItemNav, KelompokNav } from './KonsolLayout';
 
 /**
- * Kerangka konsol Operator - pelaksana teknis & administrasi operasional CBT.
+ * Kerangka konsol Operator - mengikuti struktur sidebar pada
+ * docs/design/wireframe-operator.html.
  *
- * Menampilkan menu operasional (peserta, kelas, ruang, jadwal, penempatan,
- * pengawas, token, presensi, monitoring, susulan, laporan operasional),
- * tanpa menu Bank Soal, Nilai/Koreksi, Pengaturan Sistem, atau Manajemen Admin.
+ * Tiga kelompok tetap:
+ *   1. Operasional Hari-H (Beranda, Kontrol Sesi & Token, Pantau Semua Ruang, Reset Login / Perangkat)
+ *   2. Penyiapan Ujian (Data Siswa & Kelas, Ruang & Penempatan, Jadwal Pengawas, Peserta Susulan)
+ *   3. Dokumen & Arsip (Cetak Kartu & Denah, Berita Acara & Rekap)
  */
 
 type Props = {
@@ -17,64 +19,68 @@ type Props = {
     children: ReactNode;
 };
 
-const OPERASIONAL_MASTER: ItemNav[] = [
-    { label: 'Beranda', href: '/operator', awalan: false, ikon: 'dashboard' },
-    { label: 'Data Kelas', href: '/operator/kelas', awalan: false, ikon: 'kelas' },
-    { label: 'Mata Pelajaran', href: '/operator/mapel', awalan: false, ikon: 'buku' },
-    { label: 'Ruang Ujian', href: '/operator/ruang', awalan: true, ikon: 'ruang' },
-    { label: 'Akun & Pengguna', href: '/operator/pengguna', awalan: false, ikon: 'pengguna' },
-];
-
-type MenuEvent = {
-    label: string;
-    segmen?: string;
-    href?: string;
-    awalan?: boolean;
-    ikon?: ItemNav['ikon'];
-};
-
-const EVENT_PENYIAPAN: MenuEvent[] = [
-    { label: 'Ringkasan Event', segmen: '', ikon: 'ringkasan' },
-    { label: 'Kesiapan & Peluncuran', segmen: 'peluncuran', ikon: 'bendera' },
-    { label: 'Peserta Ujian', segmen: 'peserta', ikon: 'peserta' },
-    { label: 'Jadwal & Sesi', segmen: 'jadwal', ikon: 'jam' },
-    { label: 'Penempatan Ruang', segmen: 'penempatan', awalan: true, ikon: 'peserta' },
-    { label: 'Jadwal Pengawas', segmen: 'pengawas', ikon: 'perisai' },
-];
-
-const EVENT_HARI_H: MenuEvent[] = [
-    { label: 'Token Ujian', segmen: 'token', ikon: 'kunci' },
-    { label: 'Presensi Peserta', segmen: 'presensi', ikon: 'presensi' },
-    { label: 'Monitoring Ujian', segmen: 'monitoring', ikon: 'denyut' },
-    { label: 'Siswa Terkunci', segmen: 'monitoring/terkunci', ikon: 'kunci' },
-    { label: 'Notifikasi Anomali', segmen: 'notifikasi', ikon: 'daftar' },
-];
-
 export default function OperatorLayout({ judul, breadcrumb, aksi, children }: Props) {
-    const { eventAktif } = usePage().props as unknown as {
+    const { eventAktif, daftarEvent } = usePage().props as unknown as {
         eventAktif: { id: number; kode: string; nama: string; status_label: string } | null;
+        daftarEvent?: { id: number; kode: string; nama: string; status_label: string }[];
     };
 
-    const dasarEvent = eventAktif ? `/operator/events/${eventAktif.id}` : null;
+    const eventId = eventAktif?.id ?? daftarEvent?.[0]?.id ?? null;
+    const dasarEvent = eventId ? `/operator/events/${eventId}` : null;
+
+    const butuhEvent = (segmen: string, fallbackHref?: string): Pick<ItemNav, 'href' | 'fase'> => {
+        if (dasarEvent) {
+            return { href: `${dasarEvent}/${segmen}` };
+        }
+        if (fallbackHref) {
+            return { href: fallbackHref };
+        }
+        return { href: '/operator', fase: 'Pilih event' };
+    };
 
     const kelompok: KelompokNav[] = [
-        { judul: 'Data Operasional', item: OPERASIONAL_MASTER },
+        {
+            judul: 'Operasional Hari-H',
+            item: [
+                { label: 'Beranda', href: '/operator', awalan: false, ikon: 'dashboard' },
+                { label: 'Kontrol Sesi & Token', ...butuhEvent('token'), awalan: false, ikon: 'kunci' },
+                { label: 'Pantau Semua Ruang', ...butuhEvent('monitoring'), awalan: false, ikon: 'denyut' },
+                {
+                    label: 'Reset Login / Perangkat',
+                    ...butuhEvent('monitoring/terkunci'),
+                    awalan: false,
+                    ikon: 'perisai',
+                },
+            ],
+        },
+        {
+            judul: 'Penyiapan Ujian',
+            kartuEvent: Boolean(eventAktif),
+            item: [
+                { label: 'Data Siswa & Kelas', href: '/operator/pengguna', awalan: true, ikon: 'peserta' },
+                {
+                    label: 'Ruang & Penempatan',
+                    ...butuhEvent('penempatan', '/operator/ruang'),
+                    awalan: false,
+                    ikon: 'ruang',
+                },
+                { label: 'Jadwal Pengawas', ...butuhEvent('pengawas'), awalan: false, ikon: 'perisai' },
+                { label: 'Peserta Susulan', ...butuhEvent('jadwal'), awalan: false, ikon: 'jam' },
+            ],
+        },
+        {
+            judul: 'Dokumen & Arsip',
+            item: [
+                {
+                    label: 'Cetak Kartu & Denah',
+                    ...butuhEvent('penempatan/denah', '/operator/kelas/kartu'),
+                    awalan: false,
+                    ikon: 'laporan',
+                },
+                { label: 'Berita Acara & Rekap', ...butuhEvent('presensi'), awalan: false, ikon: 'presensi' },
+            ],
+        },
     ];
-
-    if (dasarEvent) {
-        const susun = (daftar: MenuEvent[]): ItemNav[] =>
-            daftar.map((item) => ({
-                label: item.label,
-                href: item.href ?? (item.segmen ? `${dasarEvent}/${item.segmen}` : dasarEvent),
-                awalan: item.awalan ?? false,
-                ikon: item.ikon,
-            }));
-
-        kelompok.push(
-            { judul: 'Penyiapan Event', kartuEvent: true, item: susun(EVENT_PENYIAPAN) },
-            { judul: 'Pelaksanaan (Hari-H)', item: susun(EVENT_HARI_H) },
-        );
-    }
 
     return (
         <KonsolLayout
