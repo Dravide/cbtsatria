@@ -155,3 +155,54 @@ it('tidak membocorkan paket dari mapel lain atau sekolah lain', function () {
         ->and($props2['paketTerpilih'])->toBeNull()
         ->and($props2['filter']['paket'])->toBeNull();
 });
+
+it('membuka pratinjau lengkap paket soal versi Admin tanpa konsol Guru', function () {
+    $props = masukMapelAdmin($this, $this->admin)
+        ->get("/admin/bank-soal/paket/{$this->paketSiap->id}/pratinjau")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Admin/PaketPratinjau'))
+        ->viewData('page')['props'];
+
+    expect($props['paket']['id'])->toBe($this->paketSiap->id)
+        ->and($props['paket']['mapel_id'])->toBe($this->mapel->id)
+        ->and($props['butir'])->toHaveCount(1)
+        ->and($props['butir'][0]['judul'])->toBe('Konversi Biner')
+        ->and($props)->not->toHaveKey('bolehUbah');
+});
+
+it('mengunduh naskah PDF dan kunci PDF paket soal untuk Admin', function () {
+    $soalPdf = masukMapelAdmin($this, $this->admin)
+        ->get("/admin/bank-soal/paket/{$this->paketSiap->id}/naskah?mode=soal")
+        ->assertOk();
+
+    expect($soalPdf->headers->get('content-type'))->toContain('application/pdf');
+
+    $kunciPdf = masukMapelAdmin($this, $this->admin)
+        ->get("/admin/bank-soal/paket/{$this->paketSiap->id}/naskah?mode=kunci")
+        ->assertOk();
+
+    expect($kunciPdf->headers->get('content-type'))->toContain('application/pdf');
+});
+
+it('menolak pratinjau dan unduh PDF paket milik sekolah lain', function () {
+    $sekolahLain = School::factory()->create();
+    $guruLain = User::factory()->guru()->untukSekolah($sekolahLain)->create(['username' => 'guru.pdf.lain']);
+    $mapelLain = Subject::factory()->untukSekolah($sekolahLain)->create(['code' => 'BIO', 'name' => 'Biologi']);
+
+    $paketLain = QuestionPackage::create([
+        'school_id' => $sekolahLain->id,
+        'created_by' => $guruLain->id,
+        'subject_id' => $mapelLain->id,
+        'code' => 'PKT-BIO-1',
+        'name' => 'Paket Sekolah Lain',
+        'status' => StatusPaket::Siap->value,
+    ]);
+
+    masukMapelAdmin($this, $this->admin)
+        ->get("/admin/bank-soal/paket/{$paketLain->id}/pratinjau")
+        ->assertNotFound();
+
+    masukMapelAdmin($this, $this->admin)
+        ->get("/admin/bank-soal/paket/{$paketLain->id}/naskah")
+        ->assertNotFound();
+});

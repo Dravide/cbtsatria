@@ -94,6 +94,30 @@ class PratinjauController
             abort(404, 'Paket tidak ditemukan.');
         }
 
+        return Inertia::render('Guru/Paket/Pratinjau', $this->muatPaketPratinjau($paket) + [
+            'bolehUbah' => Gate::allows('ubahPaket', $paket),
+        ]);
+    }
+
+    /**
+     * Pratinjau seluruh isi satu paket untuk Admin (baca-saja di AdminLayout).
+     */
+    public function paketAdmin(Request $request, QuestionPackage $paket): Response
+    {
+        if (! Gate::allows('viewPaket', $paket)) {
+            abort(404, 'Paket tidak ditemukan.');
+        }
+
+        return Inertia::render('Admin/PaketPratinjau', $this->muatPaketPratinjau($paket));
+    }
+
+    /**
+     * Muat paket beserta seluruh butirnya untuk halaman pratinjau.
+     *
+     * @return array{paket: array<string, mixed>, butir: array<int, array<string, mixed>>}
+     */
+    private function muatPaketPratinjau(QuestionPackage $paket): array
+    {
         $paket->load([
             'subject:id,name',
             'penulis:id,name',
@@ -123,10 +147,12 @@ class PratinjauController
             ->values()
             ->all();
 
-        return Inertia::render('Guru/Paket/Pratinjau', [
+        return [
             'paket' => [
                 'id' => $paket->id,
+                'kode' => $paket->code,
                 'nama' => $paket->name,
+                'mapel_id' => $paket->subject_id,
                 'mapel' => $paket->subject?->name,
                 'tingkat' => $paket->grade_level,
                 'keterangan' => $paket->description,
@@ -135,8 +161,7 @@ class PratinjauController
                 'penulis' => $paket->penulis?->name,
             ],
             'butir' => $butir,
-            'bolehUbah' => Gate::allows('ubahPaket', $paket),
-        ]);
+        ];
     }
 
     /* ------------------------------------------------------------- Pembantu */

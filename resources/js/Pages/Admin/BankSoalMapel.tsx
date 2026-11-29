@@ -539,8 +539,8 @@ export default function BankSoalMapel({
                                             Dipakai
                                         </th>
                                         <th className="w-20 px-3 py-2 font-medium">Status</th>
-                                        <th className="w-20 px-3 py-2 text-right font-medium">
-                                            Detail
+                                        <th className="w-40 px-3 py-2 text-right font-medium">
+                                            Aksi
                                         </th>
                                     </tr>
                                 </thead>
@@ -587,16 +587,30 @@ export default function BankSoalMapel({
                                                 </Chip>
                                             </td>
                                             <td className="px-3 py-2 text-right">
-                                                <button
-                                                    type="button"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        bukaPaket(p.id);
-                                                    }}
-                                                    className="text-xs font-medium text-accent hover:underline"
+                                                <div
+                                                    className="inline-flex items-center gap-2.5"
+                                                    onClick={(e) => e.stopPropagation()}
                                                 >
-                                                    Lihat
-                                                </button>
+                                                    <Link
+                                                        href={`/admin/bank-soal/paket/${p.id}/pratinjau`}
+                                                        className="text-xs font-medium text-ink-2 hover:text-accent hover:underline"
+                                                    >
+                                                        Pratinjau
+                                                    </Link>
+                                                    <a
+                                                        href={`/admin/bank-soal/paket/${p.id}/naskah?mode=soal`}
+                                                        className="text-xs font-medium text-ink-2 hover:text-accent hover:underline"
+                                                    >
+                                                        PDF
+                                                    </a>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => bukaPaket(p.id)}
+                                                        className="text-xs font-medium text-accent hover:underline"
+                                                    >
+                                                        Lihat
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -959,7 +973,7 @@ function IsiModalPaket({
             </Bagian>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <Tombol disabled={!adaSebelumnya} onClick={padaSebelumnya}>
                         ← Sebelumnya
                     </Tombol>
@@ -967,9 +981,29 @@ function IsiModalPaket({
                         Berikutnya →
                     </Tombol>
                 </div>
-                <Tombol nada="pri" onClick={padaTutup}>
-                    Tutup
-                </Tombol>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                        href={`/admin/bank-soal/paket/${p.id}/pratinjau`}
+                        className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
+                    >
+                        Pratinjau lengkap
+                    </Link>
+                    <a
+                        href={`/admin/bank-soal/paket/${p.id}/naskah?mode=soal`}
+                        className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
+                    >
+                        Unduh Naskah PDF
+                    </a>
+                    <a
+                        href={`/admin/bank-soal/paket/${p.id}/naskah?mode=kunci`}
+                        className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
+                    >
+                        Unduh Kunci PDF
+                    </a>
+                    <Tombol nada="pri" onClick={padaTutup}>
+                        Tutup
+                    </Tombol>
+                </div>
             </div>
         </div>
     );

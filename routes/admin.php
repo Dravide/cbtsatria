@@ -36,6 +36,8 @@ use App\Domain\Exam\Http\Controllers\ExamTokenController;
 use App\Domain\Grading\Http\Controllers\Admin\HasilController;
 use App\Domain\Grading\Http\Controllers\Admin\LaporanController;
 use App\Domain\Question\Http\Controllers\BankSoalAdminController;
+use App\Domain\Question\Http\Controllers\PratinjauController;
+use App\Domain\Question\Http\Controllers\QuestionPackageController;
 use Illuminate\Support\Facades\Route;
 
 // Semua rute di bawah ini memakai binding implisit pada model ter-scope tenant (id sekolah lain -> 404).
@@ -141,6 +143,12 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/bank-soal/mapel/{mapel}', [BankSoalAdminController::class, 'mapel'])
         ->whereNumber('mapel')
         ->name('bank-soal.mapel');
+    Route::get('/bank-soal/paket/{paket}/pratinjau', [PratinjauController::class, 'paketAdmin'])
+        ->whereNumber('paket')
+        ->name('bank-soal.paket.pratinjau');
+    Route::get('/bank-soal/paket/{paket}/naskah', [QuestionPackageController::class, 'unduhNaskah'])
+        ->whereNumber('paket')
+        ->name('bank-soal.paket.naskah');
 
     Route::get('/mapel', [SubjectController::class, 'index'])->name('mapel');
     Route::post('/mapel', [SubjectController::class, 'store']);
