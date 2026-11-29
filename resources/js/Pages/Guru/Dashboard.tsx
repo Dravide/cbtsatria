@@ -2,7 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useEffect } from 'react';
 import GuruLayout from '@/Layouts/GuruLayout';
 import { konfirmasi } from '@/Components/dialog';
-import { Inbox, Peringatan, TombolTautan } from '@/Components/ui';
+import { Chip, Inbox, Peringatan, TombolTautan, nadaStatus } from '@/Components/ui';
 
 /**
  * Laman Guru 01 - dashboard. Wireframe-peran.html plate 01.
@@ -35,6 +35,43 @@ type Ampuan = {
     kelas: string[];
 };
 
+type SesiUjian = {
+    id: number;
+    label: string;
+    mulai: string | null;
+    selesai: string | null;
+    durasi_menit: number;
+    susulan: boolean;
+    status: string;
+};
+
+type JadwalUjian = {
+    event_id: number;
+    event_nama: string;
+    event_status: string;
+    event_status_label: string;
+    event_mulai: string | null;
+    event_selesai: string | null;
+    mapel_id: number;
+    mapel_nama: string;
+    sesi: SesiUjian[];
+    jumlah_soal_bank: number;
+    jumlah_paket: number;
+    paket_terpasang: {
+        id: number;
+        nama: string;
+        status: string;
+        butir: number;
+    } | null;
+    kesiapan: {
+        kode: 'siap' | 'belum_ada_soal' | 'belum_ada_paket' | 'paket_belum_selesai' | 'belum_dipasang';
+        nada: 'ok' | 'warn' | 'bad';
+        pesan: string;
+        aksi_label: string;
+        aksi_href: string;
+    };
+};
+
 type Props = {
     ringkasan: {
         soal: number;
@@ -43,10 +80,77 @@ type Props = {
         perlu_koreksi: number;
     };
     ampuan?: Ampuan[];
+    jadwal_ujian?: JadwalUjian[];
     sandi_bawaan?: boolean;
 };
 
-export default function Dashboard({ ringkasan, ampuan = [], sandi_bawaan = false }: Props) {
+function formatTanggalWaktu(iso: string | null): string {
+    if (!iso) {
+        return '-';
+    }
+
+    return new Intl.DateTimeFormat('id-ID', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(new Date(iso));
+}
+
+function formatRentangSesi(mulaiIso: string | null, selesaiIso: string | null): string {
+    if (!mulaiIso) {
+        return 'Waktu belum ditentukan';
+    }
+
+    const mulai = new Date(mulaiIso);
+    const tanggal = new Intl.DateTimeFormat('id-ID', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    }).format(mulai);
+
+    const jamMulai = new Intl.DateTimeFormat('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(mulai);
+
+    if (!selesaiIso) {
+        return `${tanggal} • ${jamMulai}`;
+    }
+
+    const selesai = new Date(selesaiIso);
+    const jamSelesai = new Intl.DateTimeFormat('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(selesai);
+
+    return `${tanggal} • ${jamMulai}–${jamSelesai}`;
+}
+
+function labelKesiapan(kesiapan: JadwalUjian['kesiapan'], butir?: number): string {
+    switch (kesiapan.kode) {
+        case 'siap':
+            return butir !== undefined ? `Siap • ${butir} butir` : 'Siap';
+        case 'belum_ada_soal':
+            return 'Belum ada soal';
+        case 'belum_ada_paket':
+            return 'Belum ada paket';
+        case 'paket_belum_selesai':
+            return 'Paket belum selesai';
+        case 'belum_dipasang':
+            return 'Belum dipasang';
+    }
+}
+
+export default function Dashboard({
+    ringkasan,
+    ampuan = [],
+    jadwal_ujian = [],
+    sandi_bawaan = false,
+}: Props) {
     useEffect(() => {
         if (!sandi_bawaan) {
             return;
@@ -78,6 +182,8 @@ export default function Dashboard({ ringkasan, ampuan = [], sandi_bawaan = false
         { label: 'Kelas diampu', nilai: ringkasan.kelas, href: null },
         { label: 'Perlu dikoreksi', nilai: ringkasan.perlu_koreksi, href: '/guru/koreksi' },
     ];
+
+    const belumSiap = jadwal_ujian.filter((j) => j.kesiapan.kode !== 'siap');
 
     return (
         <GuruLayout judul="Beranda" breadcrumb="/guru">
@@ -121,6 +227,120 @@ export default function Dashboard({ ringkasan, ampuan = [], sandi_bawaan = false
                         </div>
                     );
                 })}
+            </div>
+
+            <div className="mt-4 rounded-wf border border-line bg-surface p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-medium tracking-wide text-ink-2 uppercase">
+                        Jadwal ujian &amp; kesiapan paket soal
+                    </p>
+                    {belumSiap.length > 0 && (
+                        <Chip nada="warn">
+                            {belumSiap.length} mapel perlu tindak lanjut
+                        </Chip>
+                    )}
+                </div>
+
+                {jadwal_ujian.length === 0 ? (
+                    <p className="mt-3 text-sm text-ink-3">
+                        Belum ada jadwal ujian untuk mata pelajaran yang Anda ampu pada event aktif.
+                    </p>
+                ) : (
+                    <div className="mt-3 space-y-3">
+                        {jadwal_ujian.map((item) => {
+                            const perluTindakan = item.kesiapan.kode !== 'siap';
+
+                            return (
+                                <div
+                                    key={`${item.event_id}-${item.mapel_id}`}
+                                    className="rounded-wf border border-line bg-surface-2/30 p-3"
+                                >
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <p className="text-sm font-medium text-ink">
+                                                    {item.mapel_nama}
+                                                </p>
+                                                <Chip nada={nadaStatus(item.event_status)}>
+                                                    {item.event_status_label}
+                                                </Chip>
+                                            </div>
+                                            <p className="mt-0.5 text-xs text-ink-3">
+                                                {item.event_nama}
+                                            </p>
+                                        </div>
+
+                                        <Chip nada={item.kesiapan.nada}>
+                                            {labelKesiapan(item.kesiapan, item.paket_terpasang?.butir)}
+                                        </Chip>
+                                    </div>
+
+                                    <div className="mt-2.5 border-t border-line/70 pt-2.5">
+                                        {item.sesi.length > 0 ? (
+                                            <ul className="space-y-1 text-xs text-ink-2">
+                                                {item.sesi.map((s) => (
+                                                    <li
+                                                        key={s.id}
+                                                        className="flex flex-wrap items-center gap-2"
+                                                    >
+                                                        <span className="font-mono font-medium text-ink">
+                                                            {s.label}
+                                                        </span>
+                                                        <span>
+                                                            {formatRentangSesi(s.mulai, s.selesai)}
+                                                        </span>
+                                                        <span className="text-ink-3">
+                                                            ({s.durasi_menit} menit)
+                                                        </span>
+                                                        {s.susulan && <Chip nada="info">Susulan</Chip>}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        ) : (
+                                            <p className="text-xs text-ink-3">
+                                                Jadwal sesi belum diatur Admin
+                                                {item.event_mulai
+                                                    ? ` • Rentang event: ${formatTanggalWaktu(item.event_mulai)}`
+                                                    : ''}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5">
+                                        <div className="text-xs">
+                                            <p
+                                                className={
+                                                    item.kesiapan.nada === 'bad'
+                                                        ? 'font-medium text-bad'
+                                                        : item.kesiapan.nada === 'warn'
+                                                          ? 'font-medium text-warn'
+                                                          : 'text-ink-2'
+                                                }
+                                            >
+                                                {item.kesiapan.pesan}
+                                            </p>
+                                            <p className="mt-0.5 text-[11px] text-ink-3">
+                                                Bank soal mapel: {item.jumlah_soal_bank} soal • Paket tersedia:{' '}
+                                                {item.jumlah_paket} paket
+                                            </p>
+                                        </div>
+
+                                        <Link
+                                            href={item.kesiapan.aksi_href}
+                                            className={
+                                                perluTindakan
+                                                    ? 'inline-flex items-center rounded-wf border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent/90'
+                                                    : 'inline-flex items-center rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2'
+                                            }
+                                        >
+                                            {item.kesiapan.aksi_label}
+                                        </Link>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
 
             <div className="mt-4">

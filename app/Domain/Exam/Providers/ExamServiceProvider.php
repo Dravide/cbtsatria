@@ -5,6 +5,7 @@ namespace App\Domain\Exam\Providers;
 use App\Domain\Event\Contracts\ButirKesiapanUjian;
 use App\Domain\Event\Contracts\ButirSoalPerMapel;
 use App\Domain\Event\Contracts\PemakaiRuangEvent;
+use App\Domain\Question\Contracts\JadwalUjianGuru;
 use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamClass;
@@ -18,6 +19,7 @@ use App\Domain\Exam\Policies\ExamPolicy;
 use App\Domain\Exam\Services\ButirSoalEvent;
 use App\Domain\Exam\Services\ExamRegistrar;
 use App\Domain\Exam\Services\ExamSusulanService;
+use App\Domain\Exam\Services\JadwalUjianGuruService;
 use App\Domain\Exam\Services\KesiapanUjian;
 use App\Domain\Exam\Services\KonflikJadwal;
 use App\Domain\Exam\Services\NomorKursi;
@@ -95,6 +97,7 @@ class ExamServiceProvider extends ServiceProvider
         // harus tahu lebih dulu apakah sesi ujian masih memakainya - karena
         // penghapusan `event_rooms` merambat ke bukti pindai dan ditolak FK.
         $this->app->singleton(PemakaiRuangEvent::class, PemakaiRuangEventService::class);
+        $this->app->singleton(JadwalUjianGuru::class, JadwalUjianGuruService::class);
     }
 
     public function boot(): void

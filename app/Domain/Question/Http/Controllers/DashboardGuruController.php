@@ -5,6 +5,7 @@ namespace App\Domain\Question\Http\Controllers;
 use App\Domain\Academic\Models\TeachingAssignment;
 use App\Domain\Identity\Models\User;
 use App\Domain\Question\Contracts\AntreanKoreksiGuru;
+use App\Domain\Question\Contracts\JadwalUjianGuru;
 use App\Domain\Question\Models\Question;
 use App\Domain\Question\Models\QuestionPackage;
 use Illuminate\Http\Request;
@@ -48,8 +49,11 @@ use Inertia\Response;
  */
 class DashboardGuruController
 {
-    public function __invoke(Request $request, AntreanKoreksiGuru $antrean): Response
-    {
+    public function __invoke(
+        Request $request,
+        AntreanKoreksiGuru $antrean,
+        JadwalUjianGuru $jadwalUjian,
+    ): Response {
         // Gate-nya `viewAny` atas Question, bukan pemeriksaan peran yang
         // ditulis ulang di sini: middleware `guru` sudah menyaring perannya
         // sebelum controller ini berjalan, dan menulis ulang aturannya berarti
@@ -98,6 +102,7 @@ class DashboardGuruController
                 ])
                 ->values()
                 ->all(),
+            'jadwal_ujian' => $jadwalUjian->daftarUntukGuru($user->id, (int) $user->school_id),
             'sandi_bawaan' => Hash::check(User::SANDI_BAWAAN, (string) $user->password),
         ]);
     }
