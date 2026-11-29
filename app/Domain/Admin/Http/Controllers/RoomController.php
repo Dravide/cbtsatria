@@ -473,7 +473,7 @@ class RoomController
     }
 
     /**
-     * Unduh nomor ruang ukuran A4 (nama event, kode ruang besar, dan kelas peserta).
+     * Unduh nomor ruang ukuran A4 (nama event dan kode ruang besar).
      */
     public function nomorPdf(Request $request, NomorRuangPdf $cetak, ActivityLogger $logger): HttpResponse
     {

@@ -79,31 +79,6 @@
             font-size: 13px;
             color: #4a5565;
         }
-
-        .kelas-blok {
-            margin-top: 10mm;
-            padding: 5mm 8mm;
-            border-radius: 2.5mm;
-            background: #f2f4f8;
-            border: 1px solid #d3d9e2;
-        }
-
-        .kelas-judul {
-            font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 11px;
-            font-weight: bold;
-            text-transform: uppercase;
-            letter-spacing: 2px;
-            color: #4a5565;
-        }
-
-        .kelas-nilai {
-            margin-top: 2.5mm;
-            font-size: 26px;
-            font-weight: bold;
-            color: #161b24;
-            line-height: 1.3;
-        }
     </style>
 </head>
 <body>
@@ -133,17 +108,6 @@
                     @if (! empty($h['lokasi']))
                         <div class="ruang-lokasi">{{ $h['lokasi'] }}</div>
                     @endif
-
-                    <div class="kelas-blok">
-                        <div class="kelas-judul">Kelas Peserta</div>
-                        <div class="kelas-nilai">
-                            @if ($h['kelas'] !== [])
-                                {{ implode(' · ', $h['kelas']) }}
-                            @else
-                                Belum ada penempatan kelas
-                            @endif
-                        </div>
-                    </div>
                 </div>
             </div>
         </div>

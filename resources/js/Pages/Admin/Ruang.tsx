@@ -110,7 +110,7 @@ export default function Ruang({ baris, filter, ringkasan, jumlah }: Props) {
                     </TombolTautan>
                     <TombolTautan
                         href="/admin/ruang/nomor-pdf"
-                        title="Unduh nomor ruang A4 (nama event, kode ruang besar, dan kelas)"
+                        title="Unduh nomor ruang A4 (nama event dan kode ruang besar)"
                     >
                         Unduh nomor ruang (PDF)
                     </TombolTautan>
