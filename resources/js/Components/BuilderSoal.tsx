@@ -9,42 +9,8 @@ const EditorRumusVisual = lazy(() =>
 );
 
 /**
- * Penyunting teks berformat untuk soal, tanpa pustaka editor.
- *
- * =====================================================================
- * Mengapa contenteditable, dan mengapa tanpa pustaka
- * =====================================================================
- * Soal berisi tabel, pangkat, dan daftar - dan Guru harus bisa menyusunnya.
- * Pustaka editor (TinyMCE, CKEditor, TipTap) menyelesaikan itu dalam satu
- * baris impor, dan harganya: ratusan kilobyte, satu sistem tema yang harus
- * dijinakkan agar cocok dengan wireframe, dan satu lapisan yang menyimpan
- * HTML dengan bentuknya SENDIRI - yang tetap harus dibersihkan server-side
- * karena peramban bisa mengirim apa saja.
- *
- * Karena pembersihan itu wajib apa pun editornya, pustaka editor tidak
- * membeli keamanan; ia membeli toolbar. Toolbar itu yang ditulis di sini.
- *
- * =====================================================================
- * Nilainya milik PERAMBAN, dan React menulis hanya saat kotaknya TIDAK fokus
- * =====================================================================
- * `contenteditable` yang nilainya diikat ke state React dan ditulis balik
- * setiap ketikan memindahkan kursor ke awal pada setiap huruf - itu
- * pertarungan antara dua pemilik DOM yang sama, bukan bug yang bisa
- * diperbaiki dengan `useLayoutEffect`.
- *
- * Karena itu penulisannya dijaga dua syarat, dan keduanya wajib:
- *
- *   1. Kotak ini BUKAN elemen yang sedang difokuskan. Menulis ke dalamnya
- *      saat Guru mengetik adalah tepat penyebab kursor melompat itu.
- *   2. Isinya memang berbeda dari `nilai`.
- *
- * Syarat pertama menutup ketikan; syarat KEDUA membuka jalan bagi perubahan
- * dari LUAR - hasil Generate AI, menghapus satu pilihan di atasnya, atau
- * memuat soal yang sudah ada. Tanpa itu, `contenteditable` yang dipasang
- * sekali akan terus menampilkan huruf lama setelah datanya diganti.
- *
- * Hasilnya tetap berupa string HTML di state Guru, dan string itulah yang
- * dikirim ke server - lalu dibersihkan PembersihHtml sebelum disimpan.
+ * Editor HTML berbasis contenteditable tanpa pustaka eksternal; output dibersihkan server-side oleh PembersihHtml.
+ * Sinkronisasi innerHTML hanya dilakukan saat elemen tidak fokus agar kursor tidak melompat ke awal.
  */
 export function EditorSoal({
     nilai,
@@ -61,13 +27,7 @@ export function EditorSoal({
     galat?: string;
     tinggi?: string;
     placeholder?: string;
-    /**
-     * Bentuk ringkas untuk dipakai SEBARIS, di dalam baris pilihan jawaban:
-     * toolbar lebih sedikit, tanpa label di atasnya, tanpa bingkai Field, dan
-     * melebar mengisi sisa baris. Tanpa ini, tiap pilihan jawaban membawa
-     * kotak "Teks soal" bertinggi 128px - empat di antaranya menutupi seluruh
-     * layar sebelum Guru sempat menulis pertanyaannya.
-     */
+    /** Mode sebaris tanpa label atau bingkai Field untuk dipakai di baris pilihan jawaban. */
     ringkas?: boolean;
 }) {
     const ref = useRef<HTMLDivElement>(null);
@@ -75,9 +35,7 @@ export function EditorSoal({
     const [ekspresiRumus, setEkspresiRumus] = useState('\\frac{a}{b}');
     const [modeBlokRumus, setModeBlokRumus] = useState(false);
 
-    // Lihat catatan kelas: tulis hanya bila kotaknya tidak sedang difokuskan
-    // dan isinya memang berbeda. Efek ini juga yang mengisi isi saat pertama
-    // dipasang.
+    // Hanya sinkronkan saat tidak fokus dan isi berubah agar kursor tidak melompat.
     useEffect(() => {
         const el = ref.current;
 
@@ -90,7 +48,6 @@ export function EditorSoal({
         }
     }, [nilai]);
 
-    /** Jalankan perintah format pada seleksi yang sedang aktif. */
     const perintah = (cmd: string, arg?: string) => {
         ref.current?.focus();
         document.execCommand(cmd, false, arg);
@@ -99,7 +56,6 @@ export function EditorSoal({
         }
     };
 
-    /** Bungkus atau sisipkan paragraf kanan-ke-kiri (Arab). */
     const sisipRtl = () => {
         const seleksi = window.getSelection();
         const teksTerpilih = seleksi?.toString().trim() ?? '';
@@ -112,7 +68,6 @@ export function EditorSoal({
         perintah('insertHTML', '<p dir="rtl" style="text-align: right">اكتب النص هنا</p>');
     };
 
-    /** Sisipkan sintaks LaTeX ($...$ atau $$...$$) ke dalam editor. */
     const sisipRumus = () => {
         const isi = ekspresiRumus.trim();
         if (isi === '') {
@@ -136,10 +91,7 @@ export function EditorSoal({
         { label: 'Kanan', judul: 'Rata kanan', cmd: 'justifyRight' },
     ];
 
-    // Saat ringkas, ratakan hanya yang muat di baris sempit: format huruf,
-    // pangkat/indeks, dan dua daftar. Perataan dan tabel tetap ada di editor
-    // teks soal - pilihan jawaban jarang butuh tabel, dan toolbar penuh di
-    // setiap baris pilihan membuat barisnya setinggi form.
+    // Mode ringkas menyembunyikan perataan dan tabel agar toolbar muat di baris pilihan.
     const tombol = ringkas
         ? semuaTombol.filter((t) =>
               ['bold', 'italic', 'underline', 'superscript', 'subscript', 'insertUnorderedList', 'insertOrderedList'].includes(t.cmd),
@@ -262,21 +214,11 @@ export function EditorSoal({
     );
 }
 
-/* =================================================================== Opsi */
-
 export type BarisOpsi = { option_key: string; teks: string; media?: MediaButir[] };
 
 const HURUF = 'abcdefghijklmnopqrstuvwxyz'.split('');
 
-/**
- * Penyusun pilihan jawaban.
- *
- * `kunci` adalah daftar huruf yang benar, dan komponen ini TIDAK menyimpan
- * `is_correct` sendiri: server menurunkannya dari kunci (lihat
- * BankSoalService::tulisAnak). Menyimpannya di dua tempat berarti dua nilai
- * yang bisa berbeda, dan yang dinilai mesin adalah kunci - sehingga pilihan
- * yang tampak tercentang di layar bisa saja tidak dihitung benar.
- */
+/** Tidak menyimpan `is_correct` di klien; server menurunkannya dari `kunci` di BankSoalService::tulisAnak. */
 export function OpsiBuilder({
     opsi,
     kunci,
@@ -295,14 +237,7 @@ export function OpsiBuilder({
     /** Satu benar (pilihan ganda) atau boleh banyak (jawaban ganda). */
     tunggal: boolean;
     galat?: string;
-    /**
-     * Galat validasi untuk SATU pilihan, dipanggil dengan INDEKS baris (bukan
-     * `option_key`) karena server menamai galatnya menurut posisi larik:
-     * `opsi.0.content_json.teks`, `opsi.1.…`. Menampilkannya tepat di bawah
-     * pilihan yang bersangkutan, bukan di satu kotak di atas form: pilihan
-     * jawaban yang kosong adalah penyebab paling sering "Simpan tidak terjadi
-     * apa-apa", dan pesannya harus muncul persis di tempat Guru harus mengetik.
-     */
+    /** Dipanggil dengan indeks larik karena validasi server memakai kunci `opsi.{i}.content_json.teks`. */
     galatOpsi?: (indeks: number) => string | undefined;
     /** Id soal tersimpan, atau null untuk soal baru (media draf). */
     soalId?: number | null;
@@ -320,9 +255,7 @@ export function OpsiBuilder({
     const buang = (i: number) => {
         const sisa = opsi
             .filter((_, j) => j !== i)
-            // Hurufnya dinomori ulang supaya celah tidak menumpuk: menghapus
-            // pilihan B dari A-B-C-D menyisakan A-C-D, dan kunci "c" akan
-            // menunjuk pilihan yang tadi D.
+            // Nomori ulang option_key agar tidak ada celah huruf setelah penghapusan.
             .map((o, j) => ({ ...o, option_key: HURUF[j] }));
         padaUbah(sisa);
         padaKunci(kunci.filter((k) => sisa.some((o) => o.option_key === k)));
@@ -367,14 +300,7 @@ export function OpsiBuilder({
                                 {o.option_key}
                             </button>
 
-                            {/* Isi pilihan memakai editor berformat yang SAMA
-                                dengan teks soal, bukan `<input>` polos. Alasannya
-                                bukan kemewahan: pilihan jawaban matematika butuh
-                                pangkat (x², H₂O), dan Bahasa Indonesia butuh
-                                miring untuk judul - keduanya mustahil ditulis di
-                                kotak teks satu baris. Bentuk `ringkas` menjaga
-                                barisnya tetap setinggi daftar, bukan setinggi
-                                form. */}
+                            {/* Memakai editor berformat ringkas agar pilihan mendukung pangkat, indeks, dan format teks. */}
                             <EditorSoal
                                 ringkas
                                 nilai={o.teks}
@@ -393,12 +319,6 @@ export function OpsiBuilder({
                             </Tombol>
                         </div>
 
-                        {/* Media pilihan jawaban, langsung di bawah PILIHAN INI
-                            sendiri - bukan dikumpulkan di satu blok jauh di bawah
-                            seluruh daftar. Dengan begitu gambar yang menempel
-                            pada pilihan B tampil tepat di bawah teks B, sehingga
-                            Guru tidak pernah ragu gambar itu milik pilihan yang
-                            mana. */}
                         <div className="flex items-start gap-2 pl-7">
                             <span className="mt-1 w-4 shrink-0 font-mono text-[10px] text-ink-3 uppercase">
                                 {o.option_key}
@@ -413,10 +333,6 @@ export function OpsiBuilder({
                             />
                         </div>
 
-                        {/* Galat pilihan ini. Ditaruh paling bawah barisnya,
-                            di bawah kotak teks dan media, supaya kalimatnya
-                            terbaca sebagai milik pilihan A/B/C - bukan milik
-                            pilihan sesudahnya. */}
                         {galatOpsi?.(i) && (
                             <p className="pl-7 text-[11px] text-bad">{galatOpsi(i)}</p>
                         )}
@@ -427,8 +343,6 @@ export function OpsiBuilder({
     );
 }
 
-/* ================================================================= Butir */
-
 export type BarisButir = {
     item_key: string;
     item_group: 'kiri' | 'kanan';
@@ -436,7 +350,15 @@ export type BarisButir = {
     correct_match_key: string;
 };
 
-/** Penyusun item jodoh - dua lajur, satu pasangan per baris kiri. */
+function kunciButirBerikutnya(butir: BarisButir[], awalan: string): string {
+    const terpakai = new Set(butir.map((b) => b.item_key));
+    let n = 1;
+    while (terpakai.has(`${awalan}${n}`)) {
+        n += 1;
+    }
+    return `${awalan}${n}`;
+}
+
 export function ButirJodohBuilder({
     butir,
     pasangan,
@@ -454,23 +376,22 @@ export function ButirJodohBuilder({
     const kanan = butir.filter((b) => b.item_group === 'kanan');
 
     const tambah = (grup: 'kiri' | 'kanan') => {
-        const n = butir.filter((b) => b.item_group === grup).length + 1;
+        const awalan = grup === 'kiri' ? 'k' : 'p';
         padaUbah([
             ...butir,
-            { item_key: `${grup[0]}${n}`, item_group: grup, teks: '', correct_match_key: '' },
+            {
+                item_key: kunciButirBerikutnya(butir, awalan),
+                item_group: grup,
+                teks: '',
+                correct_match_key: '',
+            },
         ]);
     };
 
     const ubahTeks = (key: string, teks: string) =>
         padaUbah(butir.map((b) => (b.item_key === key ? { ...b, teks } : b)));
 
-    /**
-     * Menghapus item kiri ikut mencabut pasangannya.
-     *
-     * Tanpa itu, kunci menyimpan pasangan menunjuk item yang sudah tidak ada -
-     * dan SkemaJenisSoal menolaknya sebagai "pasangan menggantung", sehingga
-     * Guru menerima galat yang menyebut item yang tidak ia lihat di layar.
-     */
+    /** Hapus item kiri sekaligus pasangannya agar tidak ditolak SkemaJenisSoal sebagai pasangan menggantung. */
     const buang = (key: string) => {
         padaUbah(butir.filter((b) => b.item_key !== key));
         const salinan = { ...pasangan };
@@ -545,7 +466,6 @@ export function ButirJodohBuilder({
     );
 }
 
-/** Penyusun urutan - satu daftar, disusun ulang dengan tombol, bukan seret. */
 export function UrutanBuilder({
     butir,
     urutan,
@@ -563,21 +483,13 @@ export function UrutanBuilder({
         padaUbah([
             ...butir,
             {
-                item_key: `u${butir.length + 1}`,
+                item_key: kunciButirBerikutnya(butir, 'u'),
                 item_group: 'kiri',
                 teks: '',
                 correct_match_key: '',
             },
         ]);
 
-    /**
-     * Memindahkan satu item satu langkah.
-     *
-     * Tombol, bukan seret-lepas: menyusun urutan adalah pekerjaan yang
-     * dilakukan sambil membaca teksnya, dan seret-lepas menuntut Guru
-     * melepaskan pandangan dari teks untuk mengarahkan tetikus. Tombol naik
-     * dan turun menjaga matanya di tempat yang sama.
-     */
     const geser = (key: string, arah: -1 | 1) => {
         const i = butir.findIndex((b) => b.item_key === key);
         const j = i + arah;
@@ -589,9 +501,7 @@ export function UrutanBuilder({
         const salinan = [...butir];
         [salinan[i], salinan[j]] = [salinan[j], salinan[i]];
 
-        // Urutan yang benar mengikuti perpindahan itu juga: Guru sedang
-        // menyusun JAWABAN, bukan sekadar tampilan, dan memisahkan keduanya
-        // berarti ia harus menyusun dua kali.
+        // Perbarui kunci urutan bersamaan karena posisi item adalah jawaban benarnya.
         padaUbah(salinan);
         padaUrutan(salinan.map((b) => b.item_key));
     };
@@ -648,15 +558,9 @@ export function UrutanBuilder({
     );
 }
 
-/* ============================================================== Rumpang */
-
 /**
- * Nomor penanda `{{n}}` di dalam teks soal, sesuai urutan kemunculannya.
- *
- * Cermin `SkemaJenisSoal::penandaRumpang()`: yang dihitung di layar dan yang
- * dihitung di server harus sama, karena selisihnya adalah galat yang baru
- * muncul setelah menekan Simpan. Polanya menerima spasi di dalam kurung
- * kurawal - guru mengetik `{{ 1 }}` lebih sering daripada yang diduga.
+ * Ekstrak nomor penanda `{{n}}` sesuai urutan kemunculan, selaras dengan `SkemaJenisSoal::penandaRumpang()`.
+ * Mengizinkan spasi di dalam kurung kurawal (mis. `{{ 1 }}`).
  */
 function penandaRumpang(html: string): number[] {
     const hasil: number[] = [];
@@ -671,28 +575,8 @@ function penandaRumpang(html: string): number[] {
 }
 
 /**
- * Penyunting kunci isian rumpang - satu baris per lubang.
- *
- * =====================================================================
- * Jumlahnya tidak ditambah-tambah sendiri, melainkan MENGIKUTI teks
- * =====================================================================
- * Baris kunci disusun dari penanda yang benar-benar ada di teks soal, bukan
- * dari tombol "tambah lubang". Kalau keduanya bisa bertambah sendiri-sendiri,
- * keadaan yang paling sering terjadi adalah teks dengan empat penanda dan
- * kunci berisi dua baris - dan itu ditolak saat simpan, setelah Guru
- * mengetik seluruh jawabannya.
- *
- * Karena itu urutannya: tulis soalnya, sisipkan `{{n}}`, lalu isi kuncinya.
- * Tombol "Selaraskan" menambah atau membuang baris tanpa menyentuh isi yang
- * sudah ada, dan itu yang dipakai Guru yang menyunting soalnya belakangan.
- *
- * =====================================================================
- * Penanda disisipkan dari SINI, bukan diketik di dalam editor
- * =====================================================================
- * `<input>` di dalam `contenteditable` akan rusak oleh perintah format
- * toolbar, dan yang lebih buruk: ia bisa terhapus tanpa Guru sadar.
- * Penyisipan lewat `padaTeks` menambahkan `{{n}}` di AKHIR teks - bentuk
- * yang bisa disunting dan dipindahkan seperti teks biasa.
+ * Jumlah baris kunci mengikuti penanda `{{n}}` di teks soal agar tidak terjadi selisih saat simpan.
+ * Penanda disisipkan sebagai teks biasa lewat `padaTeks` supaya tidak rusak oleh perintah format contenteditable.
  */
 export function RumpangBuilder({
     teks,
@@ -711,10 +595,7 @@ export function RumpangBuilder({
 }) {
     const penanda = penandaRumpang(teks);
     const jumlah = penanda.length;
-    // Baris yang DITAMPILKAN selalu sebanyak penandanya, atau sebanyak
-    // kuncinya - mana yang lebih banyak. Dengan begitu Guru melihat baris
-    // kosong tambahan (butuh kunci) DAN baris berisi yang tidak terpakai
-    // (kunci berlebih) alih-alih salah satunya hilang diam-diam.
+    // Tampilkan jumlah maksimum antara penanda dan kunci agar kunci berlebih tetap terlihat.
     const baris = Math.max(jumlah, rumpang.length);
     const selaras = jumlah > 0 && jumlah === rumpang.length;
 
@@ -747,7 +628,6 @@ export function RumpangBuilder({
         padaUbah(salinan);
     };
 
-    /** Samakan jumlah baris dengan jumlah penanda, tanpa menyentuh isinya. */
     const selaraskan = () => {
         const salinan = rumpang.map((v) => [...v]);
 
@@ -758,7 +638,6 @@ export function RumpangBuilder({
         padaUbah(salinan.slice(0, jumlah));
     };
 
-    /** Sisipkan penanda berikutnya di akhir teks soal. */
     const sisipkan = () => {
         const berikut = (jumlah > 0 ? Math.max(...penanda) : 0) + 1;
         const pemisah = teks.trim() === '' ? '' : ' ';
@@ -878,7 +757,6 @@ export function RumpangBuilder({
     );
 }
 
-/* ================================================================ Rubrik */
 export type BarisRubrik = { criterion: string; description: string; max_score: string };
 
 export function RubrikBuilder({
@@ -901,9 +779,7 @@ export function RubrikBuilder({
 
     const total = rubrik.reduce((n, r) => n + (parseFloat(r.max_score) || 0), 0);
 
-    // Server menolak rubrik yang jumlahnya berbeda dari bobot butir, dan
-    // tanpa penanda di sini Guru baru tahu setelah menekan Simpan. Diperiksa
-    // hanya bila bobotnya memang dikirim - pemanggil lain boleh melewatkannya.
+    // Server menolak rubrik jika total skor tidak sama dengan bobot butir.
     const selisih = bobot !== undefined && rubrik.length > 0 && Math.abs(total - bobot) > 0.01;
 
     return (

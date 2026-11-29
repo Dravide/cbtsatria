@@ -117,7 +117,7 @@ class SimpanSoalRequest extends FormRequest
             'opsi.*.position' => ['nullable', 'integer', 'min:0'],
 
             'butir' => ['nullable', 'array', 'max:60'],
-            'butir.*.item_key' => ['required', 'string', 'max:16'],
+            'butir.*.item_key' => ['required', 'string', 'max:16', 'distinct'],
             'butir.*.item_group' => ['nullable', Rule::in(['kiri', 'kanan'])],
             'butir.*.content_json' => ['required', 'array'],
             'butir.*.content_json.teks' => ['required', 'string', 'max:20000'],
