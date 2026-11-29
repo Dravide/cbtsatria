@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wireframe Peran Baru: Operator CBT (/operator)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root{
+  --paper:#eceff4;
+  --surface:#ffffff;
+  --surface-2:#e4e9f0;
+  --line:#d3d9e2;
+  --ink:#161b24;
+  --ink-2:#4a5565;
+  --ink-3:#77808f;
+  --accent:#1e4fa3;
+  --accent-soft:#e3ebf9;
+  --ok:#186b47; --warn:#8a5a06; --bad:#9b2530; --info:#1f5f7a;
+  --ok-bg:#e2f2e9; --warn-bg:#fbf0d9; --bad-bg:#fae4e6; --info-bg:#e1eff4;
+
+  --wf-bg:#ffffff;
+  --wf-soft:#f2f4f8;
+  --wf-line:#c6cedb;
+  --wf-dash:#a9b5c5;
+  --wf-hair:#e6eaf0;
+  --wf-head:#edf1f7;
+  --wf-ink:#2b3442;
+  --wf-dim:#8892a3;
+  --on-accent:#ffffff;
+
+  --font-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+
+  --gl:max(16px, env(safe-area-inset-left,0px));
+  --gr:max(16px, env(safe-area-inset-right,0px));
+  --r:8px;
+  --shadow:0 1px 2px rgba(16,22,32,.05), 0 10px 26px -18px rgba(16,22,32,.35);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0b0e14; --surface:#151a23; --surface-2:#1c222c; --line:#2a323e;
+    --ink:#e7ecf4; --ink-2:#a4aebd; --ink-3:#7b8596; --accent:#7aa8f0; --accent-soft:#1a2740;
+    --ok:#6ecfa0; --warn:#e0b062; --bad:#f08b93; --info:#79c0da;
+    --ok-bg:#122c22; --warn-bg:#2e2413; --bad-bg:#331a1d; --info-bg:#12252d;
+    --wf-bg:#181d27; --wf-soft:#1f2531; --wf-line:#3a4453; --wf-dash:#4b5666; --wf-hair:#28303c;
+    --wf-head:#1e2430; --wf-ink:#dee4ee; --wf-dim:#8894a5; --on-accent:#0b0e14;
+    --shadow:0 1px 2px rgba(0,0,0,.5), 0 12px 30px -20px rgba(0,0,0,.9);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0b0e14; --surface:#151a23; --surface-2:#1c222c; --line:#2a323e;
+  --ink:#e7ecf4; --ink-2:#a4aebd; --ink-3:#7b8596; --accent:#7aa8f0; --accent-soft:#1a2740;
+  --ok:#6ecfa0; --warn:#e0b062; --bad:#f08b93; --info:#79c0da;
+  --ok-bg:#122c22; --warn-bg:#2e2413; --bad-bg:#331a1d; --info-bg:#12252d;
+  --wf-bg:#181d27; --wf-soft:#1f2531; --wf-line:#3a4453; --wf-dash:#4b5666; --wf-hair:#28303c;
+  --wf-head:#1e2430; --wf-ink:#dee4ee; --wf-dim:#8894a5; --on-accent:#0b0e14;
+  --shadow:0 1px 2px rgba(0,0,0,.5), 0 12px 30px -20px rgba(0,0,0,.9);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font:14px/1.6 var(--font-body);
+  padding-left:var(--gl); padding-right:var(--gr); padding-block:0 56px;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.15;letter-spacing:-.02em}
+p{margin:0}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--surface-2);border:1px solid var(--line);padding:1px 5px;border-radius:4px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto}
+
+.top{border-bottom:1px solid var(--line);background:var(--surface);margin-left:calc(-1 * var(--gl));margin-right:calc(-1 * var(--gr));padding-left:var(--gl);padding-right:var(--gr)}
+.top-in{max-width:1240px;margin:0 auto;padding:12px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.brand{font-family:var(--font-display);font-weight:700}
+.brand span{color:var(--ink-3);font-weight:500}
+.top-in .r{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--ink-3);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.theme-btn{font:500 11px/1 var(--font-mono);padding:5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);cursor:pointer}
+.theme-btn:hover{color:var(--ink);border-color:var(--ink-3)}
+
+.head{padding:28px 0 18px;display:grid;gap:12px}
+.eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);font-weight:500}
+.head h1{font-size:1.85rem}
+.head .lede{color:var(--ink-2);max-width:82ch}
+.scope{display:flex;gap:8px;flex-wrap:wrap}
+.tag{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+
+.filters{display:flex;gap:8px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--line);margin-bottom:24px}
+.fbtn{font:500 12px/1 var(--font-mono);letter-spacing:.04em;padding:7px 11px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer}
+.fbtn:hover{border-color:var(--ink-3);color:var(--ink)}
+.fbtn.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+
+.group{margin-bottom:36px;display:grid;gap:16px}
+.group[hidden]{display:none}
+.ghead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.ghead h2{font-size:1.25rem}
+.ghead .sub{font-size:13px;color:var(--ink-2)}
+
+.plate{background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+.cap{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface-2);flex-wrap:wrap}
+.cap .n{font-family:var(--font-mono);font-size:11px;font-weight:600;padding:2px 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent)}
+.cap h3{font-size:.98rem}
+.cap .path{margin-left:auto;font-family:var(--font-mono);font-size:11px;color:var(--ink-3)}
+.cap-note{padding:10px 14px;border-top:1px solid var(--line);background:var(--wf-soft);font-size:12.5px;color:var(--ink-2)}
+
+.chrome{display:flex;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid var(--wf-hair);background:var(--wf-head)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--wf-line)}
+.url{margin-left:8px;font-family:var(--font-mono);font-size:11px;color:var(--wf-dim);background:var(--wf-bg);border:1px solid var(--wf-hair);padding:2px 10px;border-radius:5px;flex:1;max-width:460px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.wf{background:var(--wf-bg);color:var(--wf-ink);padding:14px;display:grid;gap:12px}
+.wf-shell{display:grid;grid-template-columns:210px 1fr;gap:14px}
+@media (max-width:840px){.wf-shell{grid-template-columns:1fr}}
+.wf-side{border:1px solid var(--wf-hair);background:var(--wf-soft);border-radius:var(--r);padding:10px;display:grid;gap:4px;align-content:start}
+.wf-side .sec{font-family:var(--font-mono);font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--wf-dim);margin:8px 6px 2px}
+.wf-side .sec:first-child{margin-top:2px}
+.wf-nav{padding:6px 8px;border-radius:6px;font-size:12.5px;color:var(--ink-2);display:flex;justify-content:space-between;align-items:center;gap:6px}
+.wf-nav.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.wf-nav .cnt{font-family:var(--font-mono);font-size:10.5px;color:var(--ink-3)}
+.wf-nav.lock{opacity:.55;text-decoration:line-through}
+
+.wf-main{display:grid;gap:12px;align-content:start}
+.wf-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.wf-title{font-family:var(--font-display);font-size:1.1rem;font-weight:700}
+.wf-sub{font-size:12px;color:var(--ink-2)}
+
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{border:1px solid var(--wf-hair);background:var(--wf-soft);border-radius:var(--r);padding:10px 12px}
+.kpi .l{font-family:var(--font-mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3)}
+.kpi .v{font-family:var(--font-display);font-size:1.35rem;font-weight:700;margin-top:2px}
+.kpi .s{font-size:11.5px;color:var(--ink-2);margin-top:2px}
+
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:760px){.grid-2{grid-template-columns:1fr}}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:860px){.grid-3{grid-template-columns:1fr}}
+
+.box{border:1px solid var(--wf-hair);border-radius:var(--r);padding:12px;background:var(--wf-bg);display:grid;gap:10px;align-content:start}
+.box.soft{background:var(--wf-soft)}
+.box-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.box-h h4{font-size:.92rem}
+
+.btn{font:500 12px/1 var(--font-body);padding:7px 10px;border-radius:6px;border:1px solid var(--wf-line);background:var(--wf-bg);color:var(--wf-ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.warn{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+.btn.bad{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.btn.sm{padding:4px 8px;font-size:11px}
+
+.pill{font-family:var(--font-mono);font-size:10.5px;padding:2px 7px;border-radius:99px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);white-space:nowrap}
+.pill.ok{background:var(--ok-bg);border-color:transparent;color:var(--ok)}
+.pill.warn{background:var(--warn-bg);border-color:transparent;color:var(--warn)}
+.pill.bad{background:var(--bad-bg);border-color:transparent;color:var(--bad)}
+.pill.info{background:var(--info-bg);border-color:transparent;color:var(--info)}
+
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th,.tbl td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--wf-hair);vertical-align:middle}
+.tbl th{font-family:var(--font-mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3);background:var(--wf-soft)}
+.tbl tr:last-child td{border-bottom:none}
+.mono{font-family:var(--font-mono);font-size:11.5px}
+
+.token-box{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px dashed var(--wf-dash);border-radius:var(--r);background:var(--wf-soft);flex-wrap:wrap}
+.token-val{font-family:var(--font-mono);font-size:1.35rem;font-weight:700;letter-spacing:.14em;color:var(--accent)}
+
+.input{border:1px solid var(--wf-line);background:var(--wf-bg);border-radius:6px;padding:6px 9px;font:12.5px var(--font-body);color:var(--wf-ink)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+.list{display:grid;gap:8px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--wf-hair);border-radius:6px;background:var(--wf-bg);flex-wrap:wrap}
+.item .meta{font-size:11.5px;color:var(--ink-2)}
+
+.callout{border-left:3px solid var(--accent);background:var(--accent-soft);padding:10px 12px;border-radius:0 var(--r) var(--r) 0;font-size:12.5px}
+.callout.warn{border-left-color:var(--warn);background:var(--warn-bg);color:var(--warn)}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-in">
+    <div class="brand">CBT Satria <span>/ Wireframe Peran Baru</span></div>
+    <div class="r">
+      <span>Rujukan: <code>Role::Operator</code> (<code>/operator</code>)</span>
+      <button type="button" class="theme-btn" id="themeBtn">Tema: Otomatis</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="head">
+    <div class="eyebrow">Arsitektur Peran · Usulan Role ke-5</div>
+    <h1>Peran Operator: Pelaksana Teknis Data &amp; Operasional Ujian</h1>
+    <p class="lede">
+      Di antara <strong>Admin</strong> (kebijakan, konfigurasi sekolah, persetujuan event) dan <strong>Pengawas</strong> (hanya ruang yang ditugaskan),
+      <strong>Operator</strong> berperan sebagai <em>proktor teknis &amp; tata usaha CBT</em>: menyiapkan data master peserta/kelas,
+      menata ruang &amp; sesi, mengendalikan token serta perangkat siswa saat hari-H, dan mencetak dokumen operasional —
+      <strong>tanpa</strong> akses mengubah soal, kunci jawaban, atau nilai akhir Guru.
+    </p>
+    <div class="scope">
+      <span class="tag">Dashboard: /operator</span>
+      <span class="tag">Fokus 1: Data Master &amp; Akun</span>
+      <span class="tag">Fokus 2: Ruang, Sesi &amp; Kartu</span>
+      <span class="tag">Fokus 3: Kontrol Hari-H (Token &amp; Reset Login)</span>
+      <span class="tag">Fokus 4: Susulan &amp; Arsip Cetak</span>
+    </div>
+  </section>
+
+  <nav class="filters" aria-label="Saring bagian wireframe">
+    <button class="fbtn on" data-filter="all">Semua Bagian</button>
+    <button class="fbtn" data-filter="matriks">01 · Matriks Tugas &amp; Batas</button>
+    <button class="fbtn" data-filter="beranda">02 · Beranda Operasional</button>
+    <button class="fbtn" data-filter="master">03 · Data Master &amp; Kartu</button>
+    <button class="fbtn" data-filter="harih">04 · Kontrol Hari-H &amp; Proktor</button>
+    <button class="fbtn" data-filter="cetak">05 · Susulan &amp; Berita Acara</button>
+  </nav>
+
+  <!-- 01 MATRIKS -->
+  <section class="group" data-group="matriks">
+    <div class="ghead">
+      <h2>01 · Posisi Operator Dibanding Peran Lain</h2>
+      <span class="sub">Memastikan pemisahan tugas (separation of duties) tetap bersih dan tidak tumpang tindih dengan Guru maupun Pengawas.</span>
+    </div>
+
+    <div class="plate">
+      <div class="cap">
+        <span class="n">MATRIKS</span>
+        <h3>Batas Kewenangan Peran</h3>
+        <span class="path">Identity · Role::Operator</span>
+      </div>
+      <div class="wf">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Area Tugas</th>
+              <th>Admin</th>
+              <th>Operator (Baru)</th>
+              <th>Guru</th>
+              <th>Pengawas</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Data Siswa, Kelas, Mapel &amp; Impor XLSX</strong></td>
+              <td><span class="pill ok">Penuh</span></td>
+              <td><span class="pill ok">Penuh</span></td>
+              <td><span class="pill">Lihat</span></td>
+              <td><span class="pill">Tidak ada</span></td>
+            </tr>
+            <tr>
+              <td><strong>Reset Password / PIN &amp; Cetak Kartu Peserta</strong></td>
+              <td><span class="pill ok">Penuh</span></td>
+              <td><span class="pill ok">Penuh</span></td>
+              <td><span class="pill">Tidak ada</span></td>
+              <td><span class="pill warn">PIN ruangnya</span></td>
+            </tr>
+            <tr>
+              <td><strong>Ruang Lab, Penempatan Kursi &amp; Jadwal Pengawas</strong></td>
+              <td><span class="pill ok">Penuh</span></td>
+              <td><span class="pill ok">Penuh</span></td>
+              <td><span class="pill">Tidak ada</span></td>
+              <td><span class="pill">Lihat jadwal</span></td>
+            </tr>
+            <tr>
+              <td><strong>Rilis Token, Reset Login Siswa, Buka/Tutup Sesi</strong></td>
+              <td><span class="pill ok">Penuh</span></td>
+              <td><span class="pill ok">Semua ruang</span></td>
+              <td><span class="pill">Tidak ada</span></td>
+              <td><span class="pill warn">Ruang tugas</span></td>
+            </tr>
+            <tr>
+              <td><strong>Buat/Ubah Soal, Kunci Jawaban &amp; Koreksi Esai</strong></td>
+              <td><span class="pill">Baca saja</span></td>
+              <td><span class="pill bad">Dilarang</span></td>
+              <td><span class="pill ok">Penuh</span></td>
+              <td><span class="pill bad">Dilarang</span></td>
+            </tr>
+            <tr>
+              <td><strong>Pengaturan Sistem, Kunci Sekolah &amp; Kelola Admin</strong></td>
+              <td><span class="pill ok">Penuh</span></td>
+              <td><span class="pill bad">Dilarang</span></td>
+              <td><span class="pill bad">Dilarang</span></td>
+              <td><span class="pill bad">Dilarang</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="cap-note">
+        <strong>Prinsip:</strong> Operator menangani <em>siapa ujian di mana, dengan akun apa, dan perangkat apa</em>; Guru menangani <em>apa yang diujikan dan nilainya</em>; Admin menangani <em>kebijakan &amp; persetujuan event</em>.
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 BERANDA -->
+  <section class="group" data-group="beranda">
+    <div class="ghead">
+      <h2>02 · Beranda Operator (/operator)</h2>
+      <span class="sub">Fokus pada kesiapan hari-H: sesi aktif, token berjalan, antrean reset login, dan kelengkapan data peserta.</span>
+    </div>
+
+    <div class="plate">
+      <div class="cap">
+        <span class="n">PLATE 01</span>
+        <h3>Beranda Operasional &amp; Navigasi Konsol Operator</h3>
+        <span class="path">/operator</span>
+      </div>
+      <div class="chrome">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="url">https://cbt.sekolah.sch.id/operator</span>
+      </div>
+      <div class="wf">
+        <div class="wf-shell">
+          <aside class="wf-side">
+            <div class="sec">Operasional Hari-H</div>
+            <div class="wf-nav on">Beranda</div>
+            <div class="wf-nav">Kontrol Sesi &amp; Token <span class="cnt">3 aktif</span></div>
+            <div class="wf-nav">Pantau Semua Ruang <span class="cnt">6 lab</span></div>
+            <div class="wf-nav">Reset Login / Perangkat <span class="cnt">4</span></div>
+            <div class="sec">Penyiapan Ujian</div>
+            <div class="wf-nav">Data Siswa &amp; Kelas <span class="cnt">842</span></div>
+            <div class="wf-nav">Ruang &amp; Penempatan</div>
+            <div class="wf-nav">Jadwal Pengawas</div>
+            <div class="wf-nav">Peserta Susulan <span class="cnt">7</span></div>
+            <div class="sec">Dokumen &amp; Arsip</div>
+            <div class="wf-nav">Cetak Kartu &amp; Denah</div>
+            <div class="wf-nav">Berita Acara &amp; Rekap</div>
+            <div class="sec">Terkunci (Non-Operator)</div>
+            <div class="wf-nav lock">Bank Soal &amp; Kunci</div>
+            <div class="wf-nav lock">Pengaturan Sistem</div>
+          </aside>
+
+          <main class="wf-main">
+            <div class="wf-top">
+              <div>
+                <div class="wf-title">Pusat Kendali Operator · PAS Ganjil 2026</div>
+                <div class="wf-sub">Senin, 30 Nov 2026 · Sesi 1 (07:30 – 09:00) sedang berlangsung</div>
+              </div>
+              <div class="bar">
+                <button class="btn">Cetak Kartu Masal</button>
+                <button class="btn pri">Buka Kontrol Token</button>
+              </div>
+            </div>
+
+            <div class="kpis">
+              <div class="kpi">
+                <div class="l">Peserta Aktif</div>
+                <div class="v">268 / 280</div>
+                <div class="s">12 belum login</div>
+              </div>
+              <div class="kpi">
+                <div class="l">Perlu Reset Login</div>
+                <div class="v" style="color:var(--warn)">4</div>
+                <div class="s">Pindah PC / browser</div>
+              </div>
+              <div class="kpi">
+                <div class="l">Ruang Berjalan</div>
+                <div class="v">6 / 6</div>
+                <div class="s">Semua pengawas hadir</div>
+              </div>
+              <div class="kpi">
+                <div class="l">Kesiapan Data</div>
+                <div class="v" style="color:var(--ok)">99,4%</div>
+                <div class="s">5 siswa belum dapat kursi</div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="box">
+                <div class="box-h">
+                  <h4>Token Sesi Aktif</h4>
+                  <span class="pill ok">Berlaku s.d. 08:15</span>
+                </div>
+                <div class="token-box">
+                  <div>
+                    <div class="wf-sub">Token Sesi 1 · Matematika IX</div>
+                    <div class="token-val">K7M9PQ</div>
+                  </div>
+                  <div class="bar">
+                    <button class="btn sm">Salin</button>
+                    <button class="btn sm pri">Putar Token</button>
+                  </div>
+                </div>
+                <div class="wf-sub">Pemutaran token langsung memutus siswa baru yang memakai token lama; peserta yang sudah masuk tidak terganggu.</div>
+              </div>
+
+              <div class="box">
+                <div class="box-h">
+                  <h4>Antrean Aksi Cepat Operator</h4>
+                  <span class="pill warn">Perlu tindakan</span>
+                </div>
+                <div class="list">
+                  <div class="item">
+                    <div>
+                      <strong>Reset Login · Rina Kusuma (IX-B)</strong>
+                      <div class="meta">Lab Komputer 2 · Chrome terputus saat nomor 14</div>
+                    </div>
+                    <button class="btn sm pri">Izinkan Reset</button>
+                  </div>
+                  <div class="item">
+                    <div>
+                      <strong>5 Siswa Baru Belum Ditempatkan</strong>
+                      <div class="meta">Kelas VII-C · belum masuk denah ruang</div>
+                    </div>
+                    <button class="btn sm">Tempatkan</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 DATA MASTER & KARTU -->
+  <section class="group" data-group="master">
+    <div class="ghead">
+      <h2>03 · Data Master, Penempatan Ruang &amp; Cetak Kartu</h2>
+      <span class="sub">Tugas pra-ujian: memastikan akun siswa bersih, kelas sinkron, ruang/kursi terisi, dan kartu ujian siap dibagikan.</span>
+    </div>
+
+    <div class="plate">
+      <div class="cap">
+        <span class="n">PLATE 02</span>
+        <h3>Kelola Peserta, Reset Kredensial &amp; Cetak Kartu</h3>
+        <span class="path">/operator/peserta</span>
+      </div>
+      <div class="chrome">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="url">https://cbt.sekolah.sch.id/operator/peserta</span>
+      </div>
+      <div class="wf">
+        <div class="bar">
+          <input class="input" style="min-width:220px" value="Cari NISN / nama siswa..." readonly>
+          <select class="input"><option>Semua Kelas</option><option>IX-A</option></select>
+          <select class="input"><option>Status: Semua</option><option>Belum ditempatkan</option></select>
+          <div style="margin-left:auto" class="bar">
+            <button class="btn">Impor Siswa (XLSX)</button>
+            <button class="btn">Sinkron Penempatan</button>
+            <button class="btn pri">Cetak Kartu (PDF)</button>
+          </div>
+        </div>
+
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>NISN</th>
+              <th>Nama Siswa</th>
+              <th>Kelas</th>
+              <th>Ruang / Kursi</th>
+              <th>Status Akun</th>
+              <th>Aksi Operator</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="mono">0094821102</td>
+              <td><strong>Ahmad Fauzan</strong></td>
+              <td>IX-A</td>
+              <td class="mono">Lab 1 · Meja 04</td>
+              <td><span class="pill ok">Siap ujian</span></td>
+              <td>
+                <button class="btn sm">Reset Password</button>
+                <button class="btn sm">Kartu</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="mono">0094821145</td>
+              <td><strong>Siti Nurhaliza</strong></td>
+              <td>IX-B</td>
+              <td class="mono" style="color:var(--warn)">Belum ada kursi</td>
+              <td><span class="pill warn">Belum ditempatkan</span></td>
+              <td>
+                <button class="btn sm pri">Tempatkan Kursi</button>
+              </td>
+            </tr>
+            <tr>
+              <td class="mono">0094821188</td>
+              <td><strong>Bima Pratama</strong></td>
+              <td>IX-C</td>
+              <td class="mono">Lab 2 · Meja 11</td>
+              <td><span class="pill bad">Akun terkunci</span></td>
+              <td>
+                <button class="btn sm warn">Buka Kunci</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 KONTROL HARI-H -->
+  <section class="group" data-group="harih">
+    <div class="ghead">
+      <h2>04 · Kontrol Hari-H (Proktor Lintas Ruang)</h2>
+      <span class="sub">Operator memantau seluruh ruang sekaligus, menangani kendala teknis perangkat, dan membantu pengawas yang kewalahan.</span>
+    </div>
+
+    <div class="plate">
+      <div class="cap">
+        <span class="n">PLATE 03</span>
+        <h3>Kontrol Sesi, Token &amp; Reset Login Peserta</h3>
+        <span class="path">/operator/hari-ini</span>
+      </div>
+      <div class="chrome">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="url">https://cbt.sekolah.sch.id/operator/hari-ini</span>
+      </div>
+      <div class="wf">
+        <div class="callout">
+          <strong>Beda dengan Pengawas:</strong> Pengawas hanya melihat ruang yang ditugaskan padanya; Operator melihat <strong>semua ruang</strong> dalam satu layar untuk koordinasi proktor pusat.
+        </div>
+
+        <div class="grid-3">
+          <div class="box soft">
+            <div class="box-h">
+              <h4>Lab Komputer 1</h4>
+              <span class="pill ok">Berjalan</span>
+            </div>
+            <div class="wf-sub">Pengawas: Ibu Ratna · 40/40 login</div>
+            <div class="bar">
+              <button class="btn sm">Lihat Denah</button>
+              <button class="btn sm">Presensi QR</button>
+            </div>
+          </div>
+          <div class="box soft">
+            <div class="box-h">
+              <h4>Lab Komputer 2</h4>
+              <span class="pill warn">2 kendala</span>
+            </div>
+            <div class="wf-sub">Pengawas: Pak Dedi · 37/39 login</div>
+            <div class="bar">
+              <button class="btn sm pri">Tangani Reset (2)</button>
+              <button class="btn sm">Lihat Denah</button>
+            </div>
+          </div>
+          <div class="box soft">
+            <div class="box-h">
+              <h4>Ruang Teori 04</h4>
+              <span class="pill info">Menunggu mulai</span>
+            </div>
+            <div class="wf-sub">Pengawas: Belum pindai hadir</div>
+            <div class="bar">
+              <button class="btn sm">Ganti Pengawas</button>
+              <button class="btn sm">Buka Sesi</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="box">
+          <div class="box-h">
+            <h4>Log Kendala Perangkat &amp; Reset Login</h4>
+            <span class="wf-sub">Menghindari siswa membuka dua browser/perangkat bersamaan</span>
+          </div>
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Peserta</th>
+                <th>Ruang</th>
+                <th>Status Sesi</th>
+                <th>Tindakan Operator</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">08:04</td>
+                <td><strong>Rina Kusuma</strong> (IX-B)</td>
+                <td>Lab 2 · M-08</td>
+                <td><span class="pill warn">Terkunci di perangkat lama</span></td>
+                <td>
+                  <button class="btn sm pri">Reset Kunci Perangkat</button>
+                  <button class="btn sm">+5 Menit Darurat</button>
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">07:58</td>
+                <td><strong>Galih Saputra</strong> (IX-A)</td>
+                <td>Lab 1 · M-19</td>
+                <td><span class="pill bad">Terputus (offline &gt; 3m)</span></td>
+                <td>
+                  <button class="btn sm">Cek Jawaban Tersimpan (18/40)</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 SUSULAN & BERITA ACARA -->
+  <section class="group" data-group="cetak">
+    <div class="ghead">
+      <h2>05 · Susulan, Berita Acara &amp; Ekspor Operasional</h2>
+      <span class="sub">Tugas pasca-sesi: mencatat siswa izin/sakit untuk jadwal susulan dan mencetak berkas administrasi sekolah.</span>
+    </div>
+
+    <div class="plate">
+      <div class="cap">
+        <span class="n">PLATE 04</span>
+        <h3>Jadwal Susulan &amp; Paket Dokumen Sekolah</h3>
+        <span class="path">/operator/dokumen</span>
+      </div>
+      <div class="chrome">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="url">https://cbt.sekolah.sch.id/operator/dokumen</span>
+      </div>
+      <div class="wf">
+        <div class="grid-2">
+          <div class="box">
+            <div class="box-h">
+              <h4>Antrean Peserta Susulan</h4>
+              <span class="pill warn">7 siswa</span>
+            </div>
+            <div class="list">
+              <div class="item">
+                <div>
+                  <strong>Nadia Putri (VIII-A)</strong>
+                  <div class="meta">Tidak hadir IPA Sesi 1 · keterangan sakit</div>
+                </div>
+                <button class="btn sm pri">Masukkan Sesi Susulan</button>
+              </div>
+              <div class="item">
+                <div>
+                  <strong>Fajar Nugroho (IX-C)</strong>
+                  <div class="meta">Gangguan jaringan total · belum selesai</div>
+                </div>
+                <button class="btn sm pri">Jadwalkan Ulang</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="box">
+            <div class="box-h">
+              <h4>Unduh Dokumen Administrasi</h4>
+              <span class="pill ok">Siap cetak</span>
+            </div>
+            <div class="list">
+              <div class="item">
+                <div>
+                  <strong>Daftar Hadir &amp; Berita Acara per Ruang</strong>
+                  <div class="meta">Otomatis terisi nama pengawas, jumlah hadir/alpha, dan catatan kejadian</div>
+                </div>
+                <button class="btn sm">Unduh PDF</button>
+              </div>
+              <div class="item">
+                <div>
+                  <strong>Rekap Kehadiran &amp; Status Selesai Event</strong>
+                  <div class="meta">Format XLSX untuk laporan tata usaha / wali kelas</div>
+                </div>
+                <button class="btn sm">Unduh XLSX</button>
+              </div>
+            </div>
+            <div class="callout warn">
+              Operator <strong>tidak</strong> mengunduh naskah soal/kunci jawaban atau mengubah nilai koreksi — arsip nilai mentah hanya tersedia setelah Guru memfinalisasi koreksi.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  const root = document.documentElement;
+  const btn = document.getElementById('themeBtn');
+  const modes = ['auto', 'light', 'dark'];
+  let idx = 0;
+
+  function applyTheme(mode){
+    if(mode === 'auto'){
+      root.removeAttribute('data-theme');
+      btn.textContent = 'Tema: Otomatis';
+    }else{
+      root.setAttribute('data-theme', mode);
+      btn.textContent = mode === 'dark' ? 'Tema: Gelap' : 'Tema: Terang';
+    }
+  }
+  btn.addEventListener('click', () => {
+    idx = (idx + 1) % modes.length;
+    applyTheme(modes[idx]);
+  });
+
+  const filterBtns = document.querySelectorAll('.fbtn');
+  const groups = document.querySelectorAll('.group');
+  filterBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      filterBtns.forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      const target = b.getAttribute('data-filter');
+      groups.forEach((g) => {
+        g.hidden = target !== 'all' && g.getAttribute('data-group') !== target;
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

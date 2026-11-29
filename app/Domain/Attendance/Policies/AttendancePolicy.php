@@ -93,7 +93,7 @@ class AttendancePolicy
      */
     public function koreksi(User $user, AttendanceRecord $record): bool
     {
-        if ($user->role->isAdmin()) {
+        if ($user->role->isAdminOrOperator()) {
             return true;
         }
 
@@ -125,19 +125,19 @@ class AttendancePolicy
      */
     public function catatInsiden(User $user, ExamSessionRoom $ruang): bool
     {
-        return $user->role->isAdmin() || $this->mengawas($user, $ruang);
+        return $user->role->isAdminOrOperator() || $this->mengawas($user, $ruang);
     }
 
     /**
-     * Menandatangani berita acara - dan Admin TIDAK termasuk.
+     * Menandatangani berita acara - dan Admin/Operator TIDAK termasuk.
      *
-     * Lihat catatan kelas ini. `$user->role->isAdmin()` sengaja menghasilkan
-     * false, bukan true: tanda tangan Admin atas ruang yang tidak ia masuki
+     * Lihat catatan kelas ini. `$user->role->isAdminOrOperator()` sengaja menghasilkan
+     * false, bukan true: tanda tangan Admin/Operator atas ruang yang tidak ia masuki
      * adalah satu-satunya cara dokumen ini kehilangan artinya.
      */
     public function tandatangani(User $user, SessionReport $laporan): bool
     {
-        if ($user->role->isAdmin()) {
+        if ($user->role->isAdminOrOperator()) {
             return false;
         }
 
@@ -186,7 +186,7 @@ class AttendancePolicy
      */
     public function lihatMonitoring(User $user, ExamSessionRoom $ruang): bool
     {
-        return $user->role->isAdmin() || $this->mengawas($user, $ruang);
+        return $user->role->isAdminOrOperator() || $this->mengawas($user, $ruang);
     }
 
     /** Apakah pengguna ditugaskan pada ruang-sesi ini. */

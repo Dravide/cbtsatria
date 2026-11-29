@@ -41,7 +41,7 @@ class AcademicPolicy
         // Guru perlu melihat kelas, mapel, dan penugasannya - di situlah
         // batas bank soalnya. Melarangnya membaca berarti Fase 4 harus
         // membuka izin yang sebenarnya sudah ada.
-        return in_array($user->role->value, ['admin', 'teacher'], true);
+        return in_array($user->role->value, ['admin', 'operator', 'teacher'], true);
     }
 
     public function view(User $user, AcademicYear|SchoolClass|Subject|TeachingAssignment $model): bool
@@ -51,12 +51,12 @@ class AcademicPolicy
 
     public function create(User $user): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     public function update(User $user, AcademicYear|SchoolClass|Subject|TeachingAssignment $model): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     /**

@@ -2,6 +2,7 @@
 
 use App\Domain\Attendance\Http\Middleware\AksesPengawas;
 use App\Domain\Identity\Http\Middleware\AksesGuru;
+use App\Domain\Identity\Http\Middleware\AksesOperator;
 use App\Domain\Identity\Http\Middleware\AksesSiswa;
 use App\Domain\Tenancy\Http\Middleware\EnsureTenantContext;
 use App\Http\Middleware\AksesSuperAdmin;
@@ -45,6 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'pengawas' => AksesPengawas::class,
             'guru' => AksesGuru::class,
+            'operator' => AksesOperator::class,
             'siswa' => AksesSiswa::class,
             'super_admin' => AksesSuperAdmin::class,
         ]);

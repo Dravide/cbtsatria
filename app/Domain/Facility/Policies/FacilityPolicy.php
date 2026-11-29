@@ -22,7 +22,7 @@ class FacilityPolicy
 {
     public function viewAny(User $user): bool
     {
-        return in_array($user->role->value, ['admin', 'supervisor'], true);
+        return in_array($user->role->value, ['admin', 'operator', 'supervisor'], true);
     }
 
     public function view(User $user, Room|RoomEntryLink $model): bool
@@ -32,12 +32,12 @@ class FacilityPolicy
 
     public function create(User $user): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     public function update(User $user, Room|RoomEntryLink $model): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     public function delete(User $user, Room|RoomEntryLink $model): bool
@@ -47,7 +47,7 @@ class FacilityPolicy
 
     public function terbitkanTautan(User $user, Room $room): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     /**
@@ -65,11 +65,11 @@ class FacilityPolicy
      */
     public function kapasitasMassal(User $user): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     public function cabutTautan(User $user, RoomEntryLink $link): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 }

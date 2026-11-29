@@ -133,7 +133,7 @@ class HandleInertiaRequests extends Middleware
             // membuat Admin mengira ada yang rusak.
             'eventAktif' => fn () => $this->eventAktif($request),
 
-            'daftarEvent' => fn () => $user?->role === Role::Admin
+            'daftarEvent' => fn () => $user?->role->isAdminOrOperator()
                 ? SchoolEvent::query()
                     ->orderByDesc('start_at')
                     ->orderByDesc('id')

@@ -58,7 +58,7 @@ class ExamPolicy
 {
     public function viewAny(User $user): bool
     {
-        return in_array($user->role, [Role::Admin, Role::Teacher, Role::Supervisor], true);
+        return in_array($user->role, [Role::Admin, Role::Operator, Role::Teacher, Role::Supervisor], true);
     }
 
     /**
@@ -82,12 +82,12 @@ class ExamPolicy
     /** Mengelola jadwal, sesi, ruang sesi, penempatan, penugasan, dan token. */
     public function create(User $user): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     public function update(User $user, Model $model): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     /**
@@ -111,7 +111,7 @@ class ExamPolicy
      */
     public function kelolaToken(User $user, Exam $exam): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     /**
@@ -124,7 +124,7 @@ class ExamPolicy
      */
     public function bacaToken(User $user): bool
     {
-        return in_array($user->role, [Role::Admin, Role::Supervisor], true);
+        return in_array($user->role, [Role::Admin, Role::Operator, Role::Supervisor], true);
     }
 
     /**

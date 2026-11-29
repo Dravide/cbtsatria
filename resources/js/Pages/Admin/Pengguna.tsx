@@ -72,6 +72,7 @@ const LABEL_TAB: Record<string, string> = {
     student: 'Siswa',
     teacher: 'Guru',
     supervisor: 'Pengawas',
+    operator: 'Operator',
     admin: 'Admin',
 };
 
@@ -82,6 +83,7 @@ const FIELD_PERAN: Record<string, { nama: string; label: string; kunci: string }
     ],
     teacher: [{ nama: 'nip', label: 'NIP', kunci: 'nip' }],
     supervisor: [{ nama: 'staff_code', label: 'Kode pegawai', kunci: 'staff_code' }],
+    operator: [],
     admin: [],
 };
 
@@ -884,7 +886,7 @@ function FormPengguna({
                 </Field>
 
                 {/* Kolom gender hanya ada pada profil siswa dan guru. */}
-                {data.role !== 'supervisor' && data.role !== 'admin' && (
+                {(data.role === 'student' || data.role === 'teacher') && (
                     <Field label="Jenis kelamin (opsional)" galat={errors.gender}>
                         <select
                             value={data.gender}

@@ -22,22 +22,26 @@ class UserPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     public function view(User $user, User $model): bool
     {
-        return $user->role->isAdmin() || $user->is($model);
+        return $user->role->isAdminOrOperator() || $user->is($model);
     }
 
     public function create(User $user): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     public function update(User $user, User $model): bool
     {
-        return $user->role->isAdmin();
+        if ($user->role->isAdmin()) {
+            return true;
+        }
+
+        return $user->role->isOperator() && $model->role !== Role::Admin;
     }
 
     /**
@@ -54,12 +58,16 @@ class UserPolicy
 
     public function resetPassword(User $user, User $model): bool
     {
-        return $user->role === Role::Admin;
+        if ($user->role === Role::Admin) {
+            return true;
+        }
+
+        return $user->role === Role::Operator && $model->role !== Role::Admin;
     }
 
     public function import(User $user): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 
     /**
@@ -84,6 +92,6 @@ class UserPolicy
      */
     public function ekspor(User $user): bool
     {
-        return $user->role->isAdmin();
+        return $user->role->isAdminOrOperator();
     }
 }

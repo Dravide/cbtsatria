@@ -268,7 +268,7 @@ class BuatEksporPengguna implements ShouldQueue
             Role::Student => $user->studentProfile,
             Role::Teacher => $user->teacherProfile,
             Role::Supervisor => $user->supervisorProfile,
-            Role::Admin => null,
+            Role::Admin, Role::Operator => null,
         };
 
         $nilai = [

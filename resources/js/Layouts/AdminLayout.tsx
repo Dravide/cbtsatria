@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { ReactNode } from 'react';
 import KonsolLayout, { ItemNav, KelompokNav } from './KonsolLayout';
+import OperatorLayout from './OperatorLayout';
 
 /**
  * Kerangka konsol Admin - anatomi beranotasi di wireframe-admin.html.
@@ -112,13 +113,18 @@ const EVENT_EVALUASI: MenuEvent[] = [
 ];
 
 export default function AdminLayout({ judul, breadcrumb, aksi, children }: Props) {
-    // Event aktif dibaca di sini untuk menyusun ALAMAT menu; KonsolLayout
-    // membacanya sendiri untuk kartu sidebar dan pemilih di bar atas. Dua
-    // pembacaan, satu bentuk - dan bentuknya sama karena keduanya membaca
-    // prop yang sama, bukan karena satu menitipkan hasilnya ke yang lain.
-    const { eventAktif } = usePage().props as unknown as {
+    const { auth, eventAktif } = usePage().props as unknown as {
+        auth?: { pengguna?: { peran?: string } | null };
         eventAktif: { id: number; kode: string; nama: string; status_label: string } | null;
     };
+
+    if (auth?.pengguna?.peran === 'operator') {
+        return (
+            <OperatorLayout judul={judul} breadcrumb={breadcrumb} aksi={aksi}>
+                {children}
+            </OperatorLayout>
+        );
+    }
 
     const dasarEvent = eventAktif ? `/admin/events/${eventAktif.id}` : null;
 

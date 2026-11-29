@@ -131,6 +131,10 @@ class UserController
 
         $data = $request->validate($this->aturan(), [], $this->label());
 
+        if ($request->user()->role->isOperator() && ($data['role'] ?? null) === Role::Admin->value) {
+            abort(403, 'Operator tidak berhak membuat akun Admin.');
+        }
+
         $sekolah = $request->user()->school;
 
         $user = $registrar->buat(
@@ -624,7 +628,7 @@ class UserController
             Role::Student => 'studentProfile',
             Role::Teacher => 'teacherProfile',
             Role::Supervisor => 'supervisorProfile',
-            Role::Admin => 'studentProfile',
+            Role::Admin, Role::Operator => 'studentProfile',
         };
     }
 
@@ -646,7 +650,7 @@ class UserController
             Role::Student => $u->studentProfile,
             Role::Teacher => $u->teacherProfile,
             Role::Supervisor => $u->supervisorProfile,
-            Role::Admin => null,
+            Role::Admin, Role::Operator => null,
         };
 
         return [
@@ -686,7 +690,7 @@ class UserController
             Role::Student => $u->studentProfile?->nis ?? $u->studentProfile?->nisn,
             Role::Teacher => $u->teacherProfile?->nip,
             Role::Supervisor => $u->supervisorProfile?->staff_code,
-            Role::Admin => null,
+            Role::Admin, Role::Operator => null,
         };
     }
 

@@ -39,6 +39,7 @@ class EventPolicy
         // sebenarnya sudah ada di sini.
         return in_array($user->role, [
             Role::Admin,
+            Role::Operator,
             Role::Teacher,
             Role::Supervisor,
         ], true);
@@ -50,7 +51,7 @@ class EventPolicy
             return false;
         }
 
-        if ($user->role->isAdmin()) {
+        if ($user->role->isAdminOrOperator()) {
             return true;
         }
 
