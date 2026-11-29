@@ -2,6 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Chip, Modal, Tombol, kelasInput, nadaStatus, pakaiFilter } from '@/Components/ui';
+import { Html } from '@/Components/PratinjauButir';
 
 /**
  * Bank soal versi Admin (Laman 2: Daftar Bank Soal per Mapel + Modal Detail).
@@ -703,8 +704,7 @@ function IsiModalSoal({
     padaBerikutnya: () => void;
     padaTutup: () => void;
 }) {
-    const teks = stripTag(s.prompt?.teks ?? '');
-    const pembahasan = stripTag(s.pembahasan?.teks ?? '');
+    const adaPembahasan = stripTag(s.pembahasan?.teks ?? '') !== '';
 
     return (
         <div className="space-y-3">
@@ -736,11 +736,7 @@ function IsiModalSoal({
             </dl>
 
             <Bagian judul="Teks soal">
-                {teks ? (
-                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-ink">{teks}</p>
-                ) : (
-                    <p className="text-xs text-ink-3">Teks soal kosong.</p>
-                )}
+                <Html nilai={s.prompt?.teks} kosong="Teks soal kosong." />
             </Bagian>
 
             {s.opsi.length > 0 && (
@@ -761,8 +757,8 @@ function IsiModalSoal({
                                     <span className="font-mono text-xs font-medium text-ink-3">
                                         {o.option_key.toUpperCase()}
                                     </span>
-                                    <span className="min-w-0 flex-1 text-xs text-ink">
-                                        {stripTag(String(o.content_json?.teks ?? '')) || '—'}
+                                    <span className="min-w-0 flex-1">
+                                        <Html nilai={o.content_json?.teks} />
                                     </span>
                                     {o.is_correct && <Chip nada="ok">kunci</Chip>}
                                 </li>
@@ -777,11 +773,13 @@ function IsiModalSoal({
                         {[...s.butir]
                             .sort((a, b) => a.position - b.position)
                             .map((b, i) => (
-                                <li key={i} className="text-xs text-ink">
-                                    <span className="mr-1.5 font-mono text-[10px] text-ink-3">
+                                <li key={i} className="flex items-start gap-1.5 text-xs text-ink">
+                                    <span className="mt-1 font-mono text-[10px] text-ink-3">
                                         {b.item_key ?? b.position}
                                     </span>
-                                    {stripTag(String(b.content_json?.teks ?? '')) || '—'}
+                                    <span className="min-w-0 flex-1">
+                                        <Html nilai={b.content_json?.teks} />
+                                    </span>
                                 </li>
                             ))}
                     </ul>
@@ -827,11 +825,9 @@ function IsiModalSoal({
                 </Bagian>
             )}
 
-            {pembahasan && (
+            {adaPembahasan && (
                 <Bagian judul="Pembahasan">
-                    <p className="whitespace-pre-wrap text-xs leading-relaxed text-ink-2">
-                        {pembahasan}
-                    </p>
+                    <Html nilai={s.pembahasan?.teks} />
                 </Bagian>
             )}
 
