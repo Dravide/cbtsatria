@@ -121,7 +121,7 @@ export default function KonsolLayout({
     children,
 }: Props) {
     const { auth, tahunAktif, eventAktif, daftarEvent, identitasAplikasi } = usePage().props as unknown as {
-        auth: { pengguna: { nama: string; peran_label: string } | null };
+        auth: { pengguna: { nama: string; peran?: string; peran_label: string } | null };
         tahunAktif: string | null;
         eventAktif: { id: number; kode: string; nama: string; status_label: string } | null;
         daftarEvent?: { id: number; kode: string; nama: string; status_label: string }[];
@@ -375,7 +375,11 @@ export default function KonsolLayout({
                                     }))}
                                     padaPilih={(id) => {
                                         if (id !== null && id !== eventAktif?.id) {
-                                            router.visit(`/admin/events/${id}`);
+                                            const prefix =
+                                                auth.pengguna?.peran === 'operator'
+                                                    ? '/operator'
+                                                    : '/admin';
+                                            router.visit(`${prefix}/events/${id}`);
                                         }
                                     }}
                                     placeholder="Pilih event…"

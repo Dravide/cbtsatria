@@ -52,10 +52,10 @@ type Props = {
 };
 
 const KPI: { kunci: keyof Props['ringkasan']; label: string; ikon: NamaIkon; href: string }[] = [
-    { kunci: 'siswa', label: 'Siswa aktif', ikon: 'peserta', href: '/admin/pengguna?tab=student' },
-    { kunci: 'ruang', label: 'Ruang aktif', ikon: 'ruang', href: '/admin/ruang' },
-    { kunci: 'pengawas', label: 'Pengawas', ikon: 'perisai', href: '/admin/pengguna?tab=supervisor' },
-    { kunci: 'guru', label: 'Guru', ikon: 'pengguna', href: '/admin/pengguna?tab=teacher' },
+    { kunci: 'siswa', label: 'Siswa aktif', ikon: 'peserta', href: '/operator/pengguna?tab=student' },
+    { kunci: 'ruang', label: 'Ruang aktif', ikon: 'ruang', href: '/operator/ruang' },
+    { kunci: 'pengawas', label: 'Pengawas', ikon: 'perisai', href: '/operator/pengguna?tab=supervisor' },
+    { kunci: 'guru', label: 'Guru', ikon: 'pengguna', href: '/operator/pengguna?tab=teacher' },
 ];
 
 export default function OperatorDashboard({
@@ -69,7 +69,7 @@ export default function OperatorDashboard({
         eventAktif: { id: number; kode: string; nama: string; status_label: string } | null;
     };
 
-    const dasarEvent = event_aktif_id ? `/admin/events/${event_aktif_id}` : null;
+    const dasarEvent = event_aktif_id ? `/operator/events/${event_aktif_id}` : null;
 
     return (
         <OperatorLayout judul="Pusat Kendali Operator" breadcrumb={sekolah.nama}>
@@ -204,28 +204,28 @@ export default function OperatorDashboard({
                     </h2>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                         <Link
-                            href="/admin/pengguna?tab=student"
+                            href="/operator/pengguna?tab=student"
                             className="rounded-wf border border-line px-3 py-2.5 text-xs hover:border-accent/40 hover:bg-surface-2/40"
                         >
                             <p className="font-medium text-ink">Peserta &amp; Reset Password</p>
                             <p className="mt-0.5 text-ink-3">Kelola akun siswa, guru, pengawas</p>
                         </Link>
                         <Link
-                            href="/admin/pengguna/impor"
+                            href="/operator/pengguna/impor"
                             className="rounded-wf border border-line px-3 py-2.5 text-xs hover:border-accent/40 hover:bg-surface-2/40"
                         >
                             <p className="font-medium text-ink">Impor Data XLSX</p>
                             <p className="mt-0.5 text-ink-3">Unggah massal peserta &amp; pengawas</p>
                         </Link>
                         <Link
-                            href="/admin/ruang"
+                            href="/operator/ruang"
                             className="rounded-wf border border-line px-3 py-2.5 text-xs hover:border-accent/40 hover:bg-surface-2/40"
                         >
                             <p className="font-medium text-ink">Ruang &amp; Tautan Pengawas</p>
                             <p className="mt-0.5 text-ink-3">Atur kapasitas &amp; kode pintu ruang</p>
                         </Link>
                         <Link
-                            href="/admin/kelas"
+                            href="/operator/kelas"
                             className="rounded-wf border border-line px-3 py-2.5 text-xs hover:border-accent/40 hover:bg-surface-2/40"
                         >
                             <p className="font-medium text-ink">Data Kelas &amp; Kartu</p>

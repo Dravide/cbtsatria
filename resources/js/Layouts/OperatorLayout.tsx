@@ -19,10 +19,10 @@ type Props = {
 
 const OPERASIONAL_MASTER: ItemNav[] = [
     { label: 'Beranda', href: '/operator', awalan: false, ikon: 'dashboard' },
-    { label: 'Data Kelas', href: '/admin/kelas', awalan: false, ikon: 'kelas' },
-    { label: 'Mata Pelajaran', href: '/admin/mapel', awalan: false, ikon: 'buku' },
-    { label: 'Ruang Ujian', href: '/admin/ruang', awalan: true, ikon: 'ruang' },
-    { label: 'Akun & Pengguna', href: '/admin/pengguna', awalan: false, ikon: 'pengguna' },
+    { label: 'Data Kelas', href: '/operator/kelas', awalan: false, ikon: 'kelas' },
+    { label: 'Mata Pelajaran', href: '/operator/mapel', awalan: false, ikon: 'buku' },
+    { label: 'Ruang Ujian', href: '/operator/ruang', awalan: true, ikon: 'ruang' },
+    { label: 'Akun & Pengguna', href: '/operator/pengguna', awalan: false, ikon: 'pengguna' },
 ];
 
 type MenuEvent = {
@@ -55,7 +55,7 @@ export default function OperatorLayout({ judul, breadcrumb, aksi, children }: Pr
         eventAktif: { id: number; kode: string; nama: string; status_label: string } | null;
     };
 
-    const dasarEvent = eventAktif ? `/admin/events/${eventAktif.id}` : null;
+    const dasarEvent = eventAktif ? `/operator/events/${eventAktif.id}` : null;
 
     const kelompok: KelompokNav[] = [
         { judul: 'Data Operasional', item: OPERASIONAL_MASTER },
