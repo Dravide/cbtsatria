@@ -9,28 +9,6 @@
     <title>Kartu peserta {{ $event['kode'] }}</title>
     <style>
         @include('partials.pdf-fonts')
-        @include('partials.pdf-tema')
-        @php
-            $identitasKartu = \App\Domain\Tenancy\Support\IdentitasAplikasi::nilai();
-            $warnaTema = $identitasKartu['warna'] ?? '#1e4fa3';
-            $hexTema = ltrim($warnaTema, '#');
-            $temaGelap = true;
-
-            if (preg_match('/^[0-9a-f]{6}$/i', $hexTema) === 1) {
-                $kanal = array_map(static function (int $i) use ($hexTema): float {
-                    $c = hexdec(substr($hexTema, $i, 2)) / 255;
-
-                    return $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
-                }, [0, 2, 4]);
-
-                $temaGelap = (0.2126 * $kanal[0] + 0.7152 * $kanal[1] + 0.0722 * $kanal[2]) < 0.22;
-            }
-
-            $headerTeks = $temaGelap ? '#ffffff' : '#161b24';
-            $headerSub = $temaGelap ? '#e3ebf9' : '#4a5565';
-            $lencanaBg = $temaGelap ? '#ffffff' : '#161b24';
-            $lencanaTeks = $temaGelap ? $warnaTema : '#ffffff';
-        @endphp
 
         @page { margin: 5mm; }
 
@@ -65,21 +43,22 @@
 
         .kartu-box {
             height: 91mm;
-            border: 1px solid #c6cedb;
+            border: 1px solid #4a5565;
             border-radius: 2mm;
             background: #ffffff;
             overflow: hidden;
         }
 
         .kartu-box.kosong {
-            border: 1px dashed #e6eaf0;
-            background: #fafbfd;
+            border: 1px dashed #d3d9e2;
+            background: #ffffff;
         }
 
-        /* Kop kartu */
+        /* Kop kartu (monokrom hemat tinta) */
         .kartu-kop {
-            background: {{ $warnaTema }};
-            color: {{ $headerTeks }};
+            background: #ffffff;
+            color: #161b24;
+            border-bottom: 1.5pt solid #161b24;
             padding: 2.2mm 3.5mm;
         }
 
@@ -89,31 +68,34 @@
         .kop-logo-box {
             display: inline-block;
             background: #ffffff;
-            border-radius: 1.4mm;
-            padding: 0.8mm 1.2mm;
+            border: 1px solid #d3d9e2;
+            border-radius: 1.2mm;
+            padding: 0.6mm 1mm;
         }
 
         .kop-logo-img { max-height: 8.5mm; max-width: 12mm; display: block; }
-        .kop-sekolah { font-size: 9.8px; font-weight: bold; color: {{ $headerTeks }}; line-height: 1.2; }
-        .kop-sub { font-size: 6.8px; color: {{ $headerSub }}; margin-top: 0.3mm; }
+        .kop-sekolah { font-size: 9.8px; font-weight: bold; color: #161b24; line-height: 1.2; }
+        .kop-sub { font-size: 6.8px; color: #4a5565; margin-top: 0.3mm; }
 
         .kop-lencana {
             display: inline-block;
-            padding: 0.8mm 2mm;
-            border-radius: 1.2mm;
+            padding: 0.7mm 1.8mm;
+            border-radius: 1mm;
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
             font-size: 6.5px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            background: {{ $lencanaBg }};
-            color: {{ $lencanaTeks }};
+            background: #ffffff;
+            color: #161b24;
+            border: 1pt solid #161b24;
         }
 
         .kop-event {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
             font-size: 6.8px;
-            color: {{ $headerSub }};
+            font-weight: bold;
+            color: #4a5565;
             margin-top: 0.6mm;
         }
 
@@ -150,9 +132,9 @@
 
         /* Kotak Ruangan */
         .ruang-box {
-            background: #f2f4f8;
-            border: 1px solid #d3d9e2;
-            border-radius: 1.8mm;
+            background: #ffffff;
+            border: 1px solid #9aa5b5;
+            border-radius: 1.6mm;
             padding: 1.8mm 2mm;
             text-align: center;
         }
@@ -161,7 +143,7 @@
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
             font-size: 13px;
             font-weight: bold;
-            color: {{ $warnaTema }};
+            color: #161b24;
             margin-top: 0.4mm;
             line-height: 1.15;
         }
@@ -207,9 +189,9 @@
         table.bawah-tbl td { vertical-align: bottom; padding: 0; }
 
         .kred-box {
-            background: #f2f4f8;
-            border: 1px solid #d3d9e2;
-            border-radius: 1.8mm;
+            background: #ffffff;
+            border: 1px solid #9aa5b5;
+            border-radius: 1.6mm;
             padding: 1.8mm 2.2mm;
         }
 
@@ -270,13 +252,13 @@
             margin: 0.5mm 0;
             padding: 0.3mm 1.2mm;
             border-radius: 0.8mm;
-            background: #edf1f7;
-            border: 1px solid #d3d9e2;
+            background: #ffffff;
+            border: 1px solid #161b24;
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
             font-size: 5.8px;
             font-weight: bold;
             text-transform: uppercase;
-            color: {{ $warnaTema }};
+            color: #161b24;
         }
         .ttd-nama { font-size: 7px; font-weight: bold; color: #161b24; line-height: 1.2; }
         .ttd-nip { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 6px; color: #77808f; margin-top: 0.2mm; }
@@ -285,8 +267,8 @@
         .tatib {
             margin-top: 1.8mm;
             padding: 1.4mm 2.2mm;
-            background: #f8fafc;
-            border: 1px solid #d3d9e2;
+            background: #ffffff;
+            border: 1px solid #9aa5b5;
             border-radius: 1.4mm;
         }
         .tatib-judul {
