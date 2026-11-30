@@ -11,38 +11,44 @@
         @include('partials.pdf-fonts')
         @include('partials.pdf-tema')
 
-        @page { margin: 10mm; }
+        @page { margin: 6mm 8mm; }
 
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
             color: #161b24;
-            font-size: 9px;
+            font-size: 8.5px;
         }
 
         .halaman { page-break-after: always; }
         .halaman.terakhir { page-break-after: auto; }
 
-        .logo { max-height: 11mm; max-width: 24mm; display: block; }
+        .pdf-kop-bar { padding: 2mm 4mm; margin-bottom: 1.8mm; }
+        .pdf-kop-logo-img { max-height: 8.5mm; max-width: 14mm; }
+        .pdf-kop-sekolah { font-size: 10px; }
+        .pdf-kop-sub { font-size: 7px; margin-top: 0.3mm; }
+        .pdf-meta-bar { padding: 1.5mm 3mm; margin-bottom: 1.8mm; }
 
-        .judul { font-size: 12.5px; font-weight: bold; color: #161b24; margin: 0 0 0.8mm; }
-        .anak { font-size: 8.5px; color: #4a5565; margin: 0; }
+        .logo { max-height: 9mm; max-width: 20mm; display: block; }
+
+        .judul { font-size: 11px; font-weight: bold; color: #161b24; margin: 0 0 0.4mm; }
+        .anak { font-size: 7.5px; color: #4a5565; margin: 0; }
 
         .papan {
-            margin: 3mm 0 2mm;
+            margin: 1.5mm 0 1.2mm;
             border: 1px solid #d3d9e2;
             background: #edf1f7;
             border-radius: 1.5mm;
             text-align: center;
-            padding: 1.4mm;
-            font-size: 7.2px;
+            padding: 0.9mm;
+            font-size: 6.8px;
             font-weight: bold;
             letter-spacing: 0.1em;
             text-transform: uppercase;
             color: #4a5565;
         }
 
-        table.denah { width: 100%; border-collapse: separate; border-spacing: 1.6mm; }
+        table.denah { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 1mm; }
 
         table.denah td.baris-kosong {
             border: none;
@@ -51,18 +57,18 @@
 
         .meja {
             border: 1px solid #d3d9e2;
-            border-radius: 1.5mm;
+            border-radius: 1.2mm;
             background: #f2f4f8;
-            padding: 1mm;
+            padding: 0.7mm;
         }
 
-        table.kursi { width: 100%; border-collapse: separate; border-spacing: 1mm; }
+        table.kursi { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0.6mm; }
 
         td.kursi {
             border: 1px solid #d3d9e2;
-            border-radius: 1mm;
+            border-radius: 0.8mm;
             background: #ffffff;
-            padding: 1.2mm 1.2mm;
+            padding: 0.8mm 1mm;
             vertical-align: top;
             width: 50%;
         }
@@ -72,25 +78,52 @@
             background: #f8fafc;
         }
 
-        .nomor { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 7.8px; color: #77808f; }
-        .nama { font-size: 8.8px; font-weight: bold; color: #161b24; }
-        .kecil { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 7px; color: #77808f; }
+        .nomor { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 6.8px; line-height: 1.1; color: #77808f; }
+        .nama {
+            font-size: 7.8px;
+            line-height: 1.15;
+            font-weight: bold;
+            color: #161b24;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .kecil {
+            font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
+            font-size: 6.5px;
+            line-height: 1.1;
+            color: #77808f;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        table.bawah { width: 100%; border-collapse: collapse; margin-top: 1.5mm; }
+        table.bawah td { vertical-align: bottom; padding: 0; }
 
         .kaki {
-            margin-top: 3mm;
-            padding: 2mm 3mm;
+            padding: 1.5mm 2.5mm;
             background: #f2f4f8;
             border: 1px solid #d3d9e2;
-            border-radius: 1.5mm;
-            font-size: 7.8px;
+            border-radius: 1.2mm;
+            font-size: 7px;
+            line-height: 1.3;
             color: #4a5565;
         }
 
         .kaki .mono { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-weight: bold; color: #161b24; }
 
-        .tanda { margin-top: 7mm; text-align: right; }
-        .tanda .nama { margin-top: 13mm; border-top: 1px solid #161b24; padding-top: 1mm; display: inline-block; min-width: 55mm; font-weight: normal; }
-        .tanda .label { font-size: 8px; color: #4a5565; }
+        .tanda { text-align: right; padding-left: 4mm; }
+        .tanda .nama {
+            margin-top: 8.5mm;
+            border-top: 1px solid #161b24;
+            padding-top: 0.8mm;
+            display: inline-block;
+            min-width: 48mm;
+            font-weight: normal;
+            font-size: 7.5px;
+        }
+        .tanda .label { font-size: 7.2px; color: #4a5565; }
     </style>
 </head>
 <body>
@@ -150,17 +183,24 @@
                 @endforeach
             </table>
 
-            <div class="kaki">
-                Kursi terisi: <span class="mono">{{ $h['terisi'] }}</span>
-                &nbsp;·&nbsp; Kursi kosong: <span class="mono">{{ max(0, $h['kapasitas'] - $h['terisi']) }}</span>
-                &nbsp;·&nbsp; Nomor kursi sama dengan yang dibaca pengawas di daftar hadir.
-                &nbsp;·&nbsp; Lembar ini memuat nama: simpan di dalam ruang, jangan di koridor.
-            </div>
-
-            <div class="tanda">
-                <div class="label">Pengawas ruang {{ $h['kode'] }}</div>
-                <div class="nama">&nbsp;</div>
-            </div>
+            <table class="bawah">
+                <tr>
+                    <td style="width: 72%;">
+                        <div class="kaki">
+                            Kursi terisi: <span class="mono">{{ $h['terisi'] }}</span>
+                            &nbsp;·&nbsp; Kursi kosong: <span class="mono">{{ max(0, $h['kapasitas'] - $h['terisi']) }}</span>
+                            &nbsp;·&nbsp; Nomor kursi sama dengan yang dibaca pengawas di daftar hadir.
+                            &nbsp;·&nbsp; Lembar ini memuat nama: simpan di dalam ruang, jangan di koridor.
+                        </div>
+                    </td>
+                    <td style="width: 28%;">
+                        <div class="tanda">
+                            <div class="label">Pengawas ruang {{ $h['kode'] }}</div>
+                            <div class="nama">&nbsp;</div>
+                        </div>
+                    </td>
+                </tr>
+            </table>
         </div>
     @endforeach
 </body>
