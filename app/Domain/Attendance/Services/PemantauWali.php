@@ -120,9 +120,10 @@ class PemantauWali
      *
      * @return array{kelas: array<string, mixed>, sesi: array<string, mixed>|null, siswa: array<int, array<string, mixed>>}
      */
-    public function ringkas(School $sekolah, SchoolClass $kelas): array
+    public function ringkas(School $sekolah, SchoolClass $kelas, ?int $sesiId = null): array
     {
-        $sesi = $this->sesiKelas($sekolah, $kelas);
+        $semuaSesi = $this->daftarSesiKelas($sekolah, $kelas);
+        $sesi = $this->pilihSesi($semuaSesi, $sesiId);
         $penempatan = $this->siswa($sekolah, $kelas, $sesi);
         $kursi = $this->kursi($penempatan);
 
@@ -132,6 +133,7 @@ class PemantauWali
                 'nama' => $kelas->name,
             ],
             'sesi' => $sesi === null ? null : $this->ringkasSesi($sesi),
+            'daftar_sesi' => $semuaSesi->map(fn (ExamSession $s) => $this->ringkasSesi($s))->values()->all(),
             'siswa' => $penempatan
                 ->map(fn (ExamParticipant $p) => [
                     'id' => (int) $p->id,
@@ -149,9 +151,10 @@ class PemantauWali
      *
      * @return array<string, mixed>
      */
-    public function rincian(School $sekolah, SchoolClass $kelas): array
+    public function rincian(School $sekolah, SchoolClass $kelas, ?int $sesiId = null): array
     {
-        $sesi = $this->sesiKelas($sekolah, $kelas);
+        $semuaSesi = $this->daftarSesiKelas($sekolah, $kelas);
+        $sesi = $this->pilihSesi($semuaSesi, $sesiId);
         $penempatan = $this->siswa($sekolah, $kelas, $sesi);
 
         $idPenempatan = $penempatan->pluck('id')->all();
@@ -185,6 +188,7 @@ class PemantauWali
         return [
             'kelas' => ['id' => (int) $kelas->id, 'nama' => $kelas->name],
             'sesi' => $sesi === null ? null : $this->ringkasSesi($sesi),
+            'daftar_sesi' => $semuaSesi->map(fn (ExamSession $s) => $this->ringkasSesi($s))->values()->all(),
             'rekap' => $this->rekap($baris),
             'siswa' => $baris,
             'pengawas' => $sesi === null ? [] : $this->pengawas($sesi),
@@ -269,42 +273,56 @@ class PemantauWali
             ->whereIn('status', $statusAktif)
             ->where('hard_end_at', '>=', now()->subMinutes(self::MENIT_JEDA_SELESAI));
 
-        $berjalan = ExamSession::query()
-            ->withoutGlobalScopes()
-            ->whereHas('exam.event', $layak)
-            ->where('status', StatusSesi::Berjalan->value)
-            ->with(['exam:id,title,subject_id,event_id', 'exam.subject:id,name'])
-            ->orderBy('access_opens_at')
-            ->get();
-
-        if ($berjalan->isNotEmpty()) {
-            return $berjalan;
-        }
-
         return ExamSession::query()
             ->withoutGlobalScopes()
             ->whereHas('exam.event', $layak)
             ->with(['exam:id,title,subject_id,event_id', 'exam.subject:id,name'])
-            ->orderByDesc('hard_end_at')
-            ->limit(10)
+            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [StatusSesi::Berjalan->value])
+            ->orderBy('access_opens_at')
+            ->limit(30)
             ->get();
     }
 
     /**
-     * Sesi yang sedang/baru berlangsung untuk satu kelas.
+     * Seluruh sesi aktif/terdekat yang memuat siswa kelas ini.
      *
-     * Dipilih dari sesi aktif yang benar-benar memuat siswa kelas ini -
-     * bukan sesi pertama sekolah. Kelas yang tidak ikut ujian pagi ini
-     * harus melihat sesinya sendiri, atau kalimat "belum ada ujian".
+     * @return Collection<int, ExamSession>
      */
-    private function sesiKelas(School $sekolah, SchoolClass $kelas): ?ExamSession
+    private function daftarSesiKelas(School $sekolah, SchoolClass $kelas): Collection
     {
-        return $this->sesiAktif($sekolah)
-            ->first(fn (ExamSession $s) => ExamParticipant::query()
-                ->withoutGlobalScopes()
-                ->where('exam_session_id', $s->id)
-                ->whereHas('pesertaEvent', fn ($q) => $q->where('class_id', $kelas->id))
-                ->exists());
+        $kandidat = $this->sesiAktif($sekolah);
+
+        if ($kandidat->isEmpty()) {
+            return collect();
+        }
+
+        $sesiPunyaKelas = ExamParticipant::query()
+            ->withoutGlobalScopes()
+            ->whereIn('exam_session_id', $kandidat->pluck('id')->all())
+            ->whereHas('pesertaEvent', fn ($q) => $q->where('class_id', $kelas->id))
+            ->distinct()
+            ->pluck('exam_session_id')
+            ->flip();
+
+        return $kandidat->filter(fn (ExamSession $s) => $sesiPunyaKelas->has($s->id))->values();
+    }
+
+    /**
+     * Pilih sesi sesuai query ?sesi= atau jatuh ke sesi pertama (berjalan / terdekat).
+     *
+     * @param  Collection<int, ExamSession>  $semuaSesi
+     */
+    private function pilihSesi(Collection $semuaSesi, ?int $sesiId): ?ExamSession
+    {
+        if ($sesiId !== null) {
+            $cocok = $semuaSesi->firstWhere('id', $sesiId);
+
+            if ($cocok !== null) {
+                return $cocok;
+            }
+        }
+
+        return $semuaSesi->first();
     }
 
     /** @return Collection<int, ExamParticipant> */
@@ -507,6 +525,7 @@ class PemantauWali
             'label' => $sesi->label(),
             'ujian' => $sesi->exam?->title,
             'mapel' => $sesi->exam?->subject?->name,
+            'tanggal' => $sesi->access_opens_at?->locale('id')->translatedFormat('l, d M'),
             'jam' => $sesi->access_opens_at->format('H:i').'–'.$sesi->hard_end_at->format('H:i'),
             'status' => $sesi->status->value,
         ];

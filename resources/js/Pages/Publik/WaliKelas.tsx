@@ -1,4 +1,4 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { FormEvent, useState } from 'react';
 
 /**
@@ -56,6 +56,7 @@ type Sesi = {
     label: string;
     ujian: string | null;
     mapel: string | null;
+    tanggal?: string | null;
     jam: string;
     status: string;
 };
@@ -67,6 +68,7 @@ type Props = {
     boleh_foto: boolean;
     kelas: { id: number; nama: string };
     sesi: Sesi | null;
+    daftar_sesi?: Sesi[];
     siswa: Siswa[] | SiswaRinci[];
     rekap?: { total: number; hadir: number; mengerjakan: number; selesai: number };
     pengawas?: { ruang: string | null; nama: string }[];
@@ -115,6 +117,7 @@ export default function WaliKelas({
     boleh_foto,
     kelas,
     sesi,
+    daftar_sesi,
     siswa,
     rekap,
     pengawas,
@@ -186,11 +189,43 @@ export default function WaliKelas({
                         ) : (
                             <>
                                 <div className="mb-3 rounded-wf border border-line bg-surface px-4 py-3">
+                                    {daftar_sesi && daftar_sesi.length > 1 && (
+                                        <div className="mb-2.5 border-b border-line pb-2.5">
+                                            <label
+                                                htmlFor="pilih-mapel-wali"
+                                                className="mb-1 block font-mono text-[10px] uppercase tracking-wide text-ink-3"
+                                            >
+                                                Pilih mata pelajaran
+                                            </label>
+                                            <select
+                                                id="pilih-mapel-wali"
+                                                value={String(sesi.id)}
+                                                onChange={(e) =>
+                                                    router.get(
+                                                        `/wali/${slug}/kelas/${kelas.id}`,
+                                                        { sesi: e.target.value },
+                                                        { preserveScroll: true },
+                                                    )
+                                                }
+                                                className="w-full rounded-wf border border-line bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-ink"
+                                            >
+                                                {daftar_sesi.map((ds) => (
+                                                    <option key={ds.id} value={String(ds.id)}>
+                                                        {ds.mapel ?? ds.ujian ?? ds.label}
+                                                        {ds.tanggal ? ` · ${ds.tanggal}` : ''} ·{' '}
+                                                        {ds.jam}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
+
                                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                                         <span className="text-xs font-semibold text-ink">
                                             {sesi.mapel ?? sesi.ujian ?? sesi.label}
                                         </span>
                                         <span className="font-mono text-[11px] text-ink-2">
+                                            {sesi.tanggal ? `${sesi.tanggal} · ` : ''}
                                             {sesi.jam}
                                         </span>
                                     </div>

@@ -65,20 +65,21 @@ class WaliPublikController
         ]);
     }
 
-    public function kelas(string $slug, int $kelas): Response
+    public function kelas(Request $request, string $slug, int $kelas): Response
     {
         $sekolah = $this->sekolah($slug);
         $model = $this->kelasMilik($sekolah, $kelas);
 
         $terbuka = $this->terbuka($kelas);
+        $sesiId = $request->integer('sesi') ?: null;
 
         // Satu laman untuk dua keadaan, dan yang membedakannya kode - bukan
         // URL. Dua alamat berarti dua tautan yang bisa dibagikan, dan yang
         // kedua akan membuka rincian tanpa kode kepada siapa pun yang
         // menemukannya.
         $isi = $terbuka
-            ? $this->pemantau->rincian($sekolah, $model)
-            : $this->pemantau->ringkas($sekolah, $model);
+            ? $this->pemantau->rincian($sekolah, $model, $sesiId)
+            : $this->pemantau->ringkas($sekolah, $model, $sesiId);
 
         return Inertia::render('Publik/WaliKelas', [
             'sekolah' => $sekolah->name,
