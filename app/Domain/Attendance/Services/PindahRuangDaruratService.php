@@ -244,6 +244,7 @@ final class PindahRuangDaruratService
                 'sesi_terpilih' => null,
                 'slot' => $slot,
                 'peserta_hp' => [],
+                'kandidat_pc' => [],
             ];
         }
 
@@ -322,6 +323,28 @@ final class PindahRuangDaruratService
 
         $s = $terpilih->session;
 
+        $kandidatPc = ExamParticipant::query()
+            ->with([
+                'student:id,name',
+                'student.studentProfile:id,user_id,nis',
+                'pesertaEvent.kelas:id,name',
+                'room.eventRoom.room:id,code,name',
+            ])
+            ->where('exam_session_id', $terpilih->exam_session_id)
+            ->where('exam_session_room_id', '!=', $terpilih->id)
+            ->whereHas('pesertaEvent', fn ($q) => $q->where('butuh_perangkat', true))
+            ->orderBy('id')
+            ->get()
+            ->map(fn (ExamParticipant $p): array => [
+                'peserta_id' => (int) $p->id,
+                'nama' => $p->student?->name ?? 'Peserta',
+                'nis' => $p->student?->studentProfile?->nis,
+                'kelas' => $p->pesertaEvent?->kelas?->name,
+                'ruang_asal' => $p->room?->eventRoom?->room?->code ?? '—',
+            ])
+            ->values()
+            ->all();
+
         return [
             'sesi_pilihan' => $pilihan,
             'sesi_terpilih' => [
@@ -334,7 +357,117 @@ final class PindahRuangDaruratService
             ],
             'slot' => $slot,
             'peserta_hp' => $pesertaHp,
+            'kandidat_pc' => $kandidatPc,
         ];
+    }
+
+    /**
+     * Tempatkan satu atau semua siswa bertanda `butuh_perangkat` pada sesi yang sama ke PC kosong di ruang ini
+     * tanpa mengocok ulang penempatan siswa lain.
+     */
+    public function tempatkanButuhPerangkat(
+        ExamSessionRoom $ruangTujuan,
+        ?int $pesertaId = null,
+        ?int $nomorPc = null,
+    ): int {
+        $ruangTujuan->loadMissing('eventRoom.room:id,capacity,device_count');
+        $jumlahPc = (int) ($ruangTujuan->eventRoom?->kursiBerPerangkat() ?? $ruangTujuan->eventRoom?->room?->device_count ?? 0);
+
+        if ($jumlahPc <= 0) {
+            throw new DomainException('Ruang ini tidak memiliki unit PC.');
+        }
+
+        if ($pesertaId !== null) {
+            $peserta = ExamParticipant::query()
+                ->with('room')
+                ->where('id', $pesertaId)
+                ->where('exam_session_id', $ruangTujuan->exam_session_id)
+                ->first();
+
+            if ($peserta === null || $peserta->room === null) {
+                throw new DomainException('Peserta tidak ditemukan pada sesi ujian ini.');
+            }
+
+            if ((int) $peserta->exam_session_room_id === (int) $ruangTujuan->id) {
+                throw new DomainException('Peserta sudah berada di ruang ini.');
+            }
+
+            if ($nomorPc === null) {
+                $penghuni = ExamParticipant::query()
+                    ->where('exam_session_room_id', $ruangTujuan->id)
+                    ->get(['id', 'student_id', 'emergency_device_mode', 'emergency_seat_number']);
+                $terpakai = $this->pcTerpakai($ruangTujuan, $penghuni);
+
+                for ($n = 1; $n <= $jumlahPc; $n++) {
+                    if (! isset($terpakai[$n])) {
+                        $nomorPc = $n;
+                        break;
+                    }
+                }
+            }
+
+            if ($nomorPc === null) {
+                throw new DomainException('Semua unit PC di ruang ini sudah terisi.');
+            }
+
+            $this->pindahkan($peserta, $peserta->room, $ruangTujuan, self::MODE_PC, $nomorPc, 'Siswa butuh perangkat');
+
+            return 1;
+        }
+
+        return DB::transaction(function () use ($ruangTujuan, $jumlahPc): int {
+            $penghuni = ExamParticipant::query()
+                ->where('exam_session_room_id', $ruangTujuan->id)
+                ->lockForUpdate()
+                ->get(['id', 'student_id', 'emergency_device_mode', 'emergency_seat_number']);
+
+            $terpakai = $this->pcTerpakai($ruangTujuan, $penghuni);
+            $pcKosong = [];
+
+            for ($n = 1; $n <= $jumlahPc; $n++) {
+                if (! isset($terpakai[$n])) {
+                    $pcKosong[] = $n;
+                }
+            }
+
+            if ($pcKosong === []) {
+                throw new DomainException('Semua unit PC di ruang ini sudah terisi.');
+            }
+
+            $kandidat = ExamParticipant::query()
+                ->where('exam_session_id', $ruangTujuan->exam_session_id)
+                ->where('exam_session_room_id', '!=', $ruangTujuan->id)
+                ->whereHas('pesertaEvent', fn ($q) => $q->where('butuh_perangkat', true))
+                ->orderBy('id')
+                ->limit(count($pcKosong))
+                ->lockForUpdate()
+                ->get();
+
+            $jumlah = 0;
+
+            foreach ($kandidat as $i => $p) {
+                $pc = $pcKosong[$i] ?? null;
+
+                if ($pc === null) {
+                    break;
+                }
+
+                $asalId = (int) $p->exam_session_room_id;
+
+                $p->forceFill([
+                    'exam_session_room_id' => $ruangTujuan->id,
+                    'emergency_device_mode' => self::MODE_PC,
+                    'emergency_seat_number' => $pc,
+                    'emergency_origin_room_id' => $p->emergency_origin_room_id ?? $asalId,
+                    'emergency_reason' => 'Siswa butuh perangkat',
+                    'emergency_moved_at' => now(),
+                ])->save();
+
+                $jumlah++;
+            }
+
+            return $jumlah;
+        });
     }
 
     /**

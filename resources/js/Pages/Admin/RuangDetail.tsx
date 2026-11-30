@@ -81,6 +81,13 @@ type KiosData = {
         darurat: boolean;
         alasan_darurat: string | null;
     }[];
+    kandidat_pc: {
+        peserta_id: number;
+        nama: string;
+        nis: string | null;
+        kelas: string | null;
+        ruang_asal: string;
+    }[];
 };
 
 type Props = {
@@ -229,6 +236,28 @@ export default function RuangDetail({ ruang, tautan, aktif, kios = null }: Props
                                     </p>
                                 )}
 
+                                {kios.sesi_terpilih && kios.kandidat_pc.length > 0 && (
+                                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-wf border border-warn/40 bg-warn-bg px-3 py-2">
+                                        <p className="text-xs text-ink">
+                                            Ada <strong>{kios.kandidat_pc.length}</strong> siswa
+                                            bertanda <strong>butuh perangkat</strong> di sesi ini
+                                            yang masih berada di ruang lain.
+                                        </p>
+                                        <Tombol
+                                            nada="pri"
+                                            onClick={() =>
+                                                router.post(
+                                                    `/admin/ruang/${ruang.id}/kios/tempatkan`,
+                                                    { sesi_ruang_id: kios.sesi_terpilih!.id },
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                        >
+                                            Tempatkan semua ke PC kosong
+                                        </Tombol>
+                                    </div>
+                                )}
+
                                 <Tabel<SlotKios>
                                     hal={{ data: kios.slot, total: kios.slot.length }}
                                     kunci={(s) => s.nomor}
@@ -269,7 +298,58 @@ export default function RuangDetail({ ruang, tautan, aktif, kios = null }: Props
                                                         </p>
                                                     </div>
                                                 ) : (
-                                                    <Chip nada="mute">Kosong</Chip>
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Chip nada="mute">Kosong</Chip>
+                                                        {kios.sesi_terpilih &&
+                                                            kios.kandidat_pc.length > 0 && (
+                                                                <select
+                                                                    aria-label={`Tempatkan siswa ke PC ${s.nomor}`}
+                                                                    value=""
+                                                                    onChange={(e) => {
+                                                                        const pid = Number(
+                                                                            e.target.value,
+                                                                        );
+
+                                                                        if (!pid) {
+                                                                            return;
+                                                                        }
+
+                                                                        router.post(
+                                                                            `/admin/ruang/${ruang.id}/kios/tempatkan`,
+                                                                            {
+                                                                                sesi_ruang_id:
+                                                                                    kios
+                                                                                        .sesi_terpilih!
+                                                                                        .id,
+                                                                                peserta_id: pid,
+                                                                                nomor_pc: s.nomor,
+                                                                            },
+                                                                            {
+                                                                                preserveScroll: true,
+                                                                            },
+                                                                        );
+                                                                    }}
+                                                                    className="rounded-wf border border-line bg-surface px-2 py-0.5 text-[11px] text-ink-2"
+                                                                >
+                                                                    <option value="">
+                                                                        + Tempatkan siswa butuh
+                                                                        perangkat
+                                                                    </option>
+                                                                    {kios.kandidat_pc.map((k) => (
+                                                                        <option
+                                                                            key={k.peserta_id}
+                                                                            value={k.peserta_id}
+                                                                        >
+                                                                            {k.nama}
+                                                                            {k.kelas
+                                                                                ? ` (${k.kelas})`
+                                                                                : ''}
+                                                                            {` · dari ${k.ruang_asal}`}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                            )}
+                                                    </div>
                                                 ),
                                         },
                                         {

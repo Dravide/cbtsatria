@@ -4,6 +4,7 @@ namespace App\Domain\Admin\Http\Controllers;
 
 use App\Domain\Attendance\Services\PindahRuangDaruratService;
 use App\Domain\Audit\Services\ActivityLogger;
+use App\Domain\Exam\Models\ExamSessionRoom;
 use App\Domain\Facility\Models\Room;
 use App\Domain\Facility\Models\RoomEntryLink;
 use App\Domain\Facility\Services\KartuPintu;
@@ -12,6 +13,7 @@ use App\Domain\Tenancy\Models\School;
 use App\Support\Cetak\KopSekolah;
 use App\Support\Cetak\NomorRuangPdf;
 use App\Support\TabelQuery;
+use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -373,6 +375,51 @@ class RoomController
         return back()->with('sukses', $jumlah > 0
             ? 'Tautan ruang dicabut. Kartu pintu yang beredar tidak lagi berlaku.'
             : 'Tidak ada tautan yang sedang berlaku.');
+    }
+
+    /**
+     * Tempatkan siswa bertanda butuh perangkat ke PC kosong di ruang ini tanpa mengocok ulang penempatan.
+     */
+    public function tempatkanPc(
+        Request $request,
+        Room $ruang,
+        PindahRuangDaruratService $pindahDarurat,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('terbitkanTautan', $ruang);
+
+        $data = $request->validate([
+            'sesi_ruang_id' => ['required', 'integer'],
+            'peserta_id' => ['nullable', 'integer'],
+            'nomor_pc' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $sesiRuang = ExamSessionRoom::query()
+            ->where('id', (int) $data['sesi_ruang_id'])
+            ->whereHas('eventRoom', fn ($q) => $q->where('room_id', $ruang->id))
+            ->firstOrFail();
+
+        try {
+            $jumlah = $pindahDarurat->tempatkanButuhPerangkat(
+                $sesiRuang,
+                isset($data['peserta_id']) ? (int) $data['peserta_id'] : null,
+                isset($data['nomor_pc']) ? (int) $data['nomor_pc'] : null,
+            );
+        } catch (DomainException $e) {
+            return back()->with('galat', $e->getMessage());
+        }
+
+        if ($jumlah === 0) {
+            return back()->with('sukses', 'Tidak ada siswa butuh perangkat yang perlu ditempatkan pada sesi ini.');
+        }
+
+        $logger->log('Menempatkan siswa butuh perangkat ke PC kios', $ruang, [
+            'kode' => $ruang->code,
+            'sesi_ruang_id' => $sesiRuang->id,
+            'jumlah' => $jumlah,
+        ]);
+
+        return back()->with('sukses', "{$jumlah} siswa butuh perangkat berhasil ditempatkan ke PC ruang {$ruang->code}.");
     }
 
     /**
