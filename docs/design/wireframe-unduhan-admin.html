@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wireframe Laman Unduhan Admin (Tata Tertib Peserta &amp; Pengawas PDF) — School CBT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+  :root {
+    --paper: #eceff4;
+    --surface: #ffffff;
+    --surface-2: #e4e9f0;
+    --line: #d3d9e2;
+    --ink: #161b24;
+    --ink-2: #4a5565;
+    --ink-3: #77808f;
+    --accent: #1e4fa3;
+    --accent-soft: #e3ebf9;
+    --soft: #f2f4f8;
+    --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    --shadow: 0 1px 2px rgba(16, 22, 32, .05), 0 12px 28px -18px rgba(16, 22, 32, .3);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 13.5px/1.5 var(--font-body);
+  }
+
+  /* Shell Aplikasi Admin */
+  .shell {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    min-height: 100vh;
+  }
+
+  /* Sidebar Admin */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    padding: 16px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font: 700 12px/1 var(--font-display);
+  }
+  .brand-title { font: 700 13px/1.2 var(--font-display); }
+  .brand-sub { font: 11px/1.2 var(--font-mono); color: var(--ink-3); }
+
+  .nav-group-title {
+    padding: 0 8px 6px;
+    font: 600 10.5px/1.2 var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--ink-3);
+  }
+  .nav-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .nav-item a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 7px;
+    text-decoration: none;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .nav-item a:hover { background: var(--soft); color: var(--ink); }
+  .nav-item a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .badge-baru {
+    font: 600 9.5px/1 var(--font-mono);
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: var(--accent);
+    color: #fff;
+  }
+
+  /* Area Konten Utama */
+  .main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .breadcrumb { font: 11.5px/1.2 var(--font-mono); color: var(--ink-3); }
+  .topbar h1 { margin: 3px 0 0; font: 700 18px/1.25 var(--font-display); }
+
+  .content {
+    padding: 22px 24px 48px;
+    max-width: 1120px;
+    width: 100%;
+    display: grid;
+    gap: 20px;
+  }
+
+  /* Kartu Unduhan */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: 16px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .doc-tag {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    font: 600 10.5px/1.2 var(--font-mono);
+    color: var(--ink-2);
+  }
+
+  .card h2 {
+    margin: 8px 0 4px;
+    font: 700 15.5px/1.3 var(--font-display);
+  }
+
+  .card p {
+    margin: 0;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font: 11px/1.2 var(--font-mono);
+    color: var(--ink-3);
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .btn {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 7px 12px;
+    border-radius: 7px;
+    font: 500 12.5px/1.2 var(--font-body);
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  .btn.primary:hover { filter: brightness(1.06); color: #fff; }
+  .btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+  /* Panel Pratinjau PDF */
+  .preview-wrap {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .preview-bar {
+    background: var(--soft);
+    border-bottom: 1px solid var(--line);
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .preview-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  .preview-stage {
+    background: #dde3ec;
+    padding: 24px 16px;
+    display: flex;
+    justify-content: center;
+    overflow-x: auto;
+  }
+
+  /* Lembar A4 Portrait Simulasi */
+  .a4-doc {
+    width: 210mm;
+    min-height: 297mm;
+    background: #ffffff;
+    border: 1px solid #c6cedb;
+    box-shadow: 0 8px 28px rgba(16, 22, 32, .14);
+    padding: 14mm 16mm;
+    color: #161b24;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .pdf-kop {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #ffffff;
+    margin-bottom: 16px;
+  }
+  .a4-doc.mono .pdf-kop {
+    background: #ffffff;
+    color: #161b24;
+    border: 1.5px solid #161b24;
+    border-bottom-width: 3px;
+    border-radius: 0;
+    padding: 8px 4px 10px;
+  }
+  .pdf-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--accent);
+    border: 1px solid #d3d9e2;
+    display: grid;
+    place-items: center;
+    font: 700 12px/1 var(--font-display);
+    flex: 0 0 auto;
+  }
+  .a4-doc.mono .pdf-logo { color: #161b24; }
+  .pdf-kop-nama { font: 700 14px/1.25 var(--font-display); }
+  .pdf-kop-sub { font-size: 10.5px; opacity: .9; }
+  .pdf-kop-badge {
+    margin-left: auto;
+    padding: 4px 9px;
+    border-radius: 4px;
+    background: #fff;
+    color: var(--accent);
+    font: 700 9.5px/1.2 var(--font-mono);
+    text-transform: uppercase;
+  }
+  .a4-doc.mono .pdf-kop-badge {
+    background: #161b24;
+    color: #fff;
+  }
+
+  .doc-title {
+    text-align: center;
+    margin: 4px 0 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #d3d9e2;
+  }
+  .doc-title h3 {
+    margin: 0;
+    font: 700 16px/1.3 var(--font-display);
+    letter-spacing: .02em;
+    text-transform: uppercase;
+  }
+  .doc-title p {
+    margin: 3px 0 0;
+    font-size: 11px;
+    color: #4a5565;
+  }
+
+  .sec-head {
+    margin: 14px 0 6px;
+    font: 700 11.5px/1.3 var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--accent);
+  }
+  .a4-doc.mono .sec-head { color: #161b24; }
+
+  .rule-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 11px;
+    line-height: 1.52;
+    color: #161b24;
+  }
+  .rule-list li { margin-bottom: 3.5px; }
+
+  .info-box {
+    margin-top: 12px;
+    padding: 9px 12px;
+    border: 1px solid #c6cedb;
+    border-radius: 6px;
+    background: #f2f4f8;
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  .a4-doc.mono .info-box { background: #ffffff; border-color: #161b24; }
+  .info-box-title {
+    font: 700 10px/1.2 var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--accent);
+    margin-bottom: 5px;
+  }
+  .a4-doc.mono .info-box-title { color: #161b24; }
+  .link-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 14px;
+  }
+  .link-row code {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    background: #ffffff;
+    border: 1px solid #d3d9e2;
+    padding: 1px 4px;
+    border-radius: 3px;
+    color: #161b24;
+  }
+
+  .doc-footer {
+    margin-top: 20px;
+    padding-top: 12px;
+    border-top: 1px dashed #c6cedb;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 10.5px;
+    color: #4a5565;
+  }
+
+  .ttd-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+  }
+  .qr-box {
+    width: 56px;
+    height: 56px;
+    border: 1px solid #c6cedb;
+    border-radius: 4px;
+    padding: 3px;
+    background: #fff;
+  }
+  .qr-box svg { width: 100%; height: 100%; display: block; }
+
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; }
+    .sidebar { border-right: none; border-bottom: 1px solid var(--line); }
+  }
+
+  @media print {
+    body { background: #fff; }
+    .sidebar, .topbar, .cards, .preview-bar { display: none !important; }
+    .content, .preview-wrap, .preview-stage { padding: 0; border: none; box-shadow: none; background: #fff; }
+    .a4-doc { border: none; box-shadow: none; width: 100%; min-height: auto; padding: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- Sidebar Konsol Admin -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">CBT</div>
+      <div>
+        <div class="brand-title">SMPN 1 Cipanas</div>
+        <div class="brand-sub">Konsol Admin</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="nav-group-title">Master Data</div>
+      <ul class="nav-list">
+        <li class="nav-item"><a href="#">Beranda</a></li>
+        <li class="nav-item"><a href="#">Profil Sekolah</a></li>
+        <li class="nav-item"><a href="#">Identitas &amp; Logo</a></li>
+        <li class="nav-item"><a href="#">Data Kelas</a></li>
+        <li class="nav-item"><a href="#">Ruang Ujian</a></li>
+        <li class="nav-item"><a href="#">Akun &amp; Pengguna</a></li>
+      </ul>
+    </div>
+
+    <div>
+      <div class="nav-group-title">Pengaturan Sistem</div>
+      <ul class="nav-list">
+        <li class="nav-item"><a href="#" class="active">Unduhan <span class="badge-baru">BARU</span></a></li>
+        <li class="nav-item"><a href="#">Log Aktivitas</a></li>
+        <li class="nav-item"><a href="#">Pengaturan Sekolah</a></li>
+      </ul>
+    </div>
+  </aside>
+
+  <!-- Konten Laman /admin/unduhan -->
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <div class="breadcrumb">/admin · Pengaturan Sistem · Unduhan</div>
+        <h1>Pusat Unduhan Dokumen Ujian</h1>
+      </div>
+      <div class="card-actions">
+        <button type="button" class="btn" id="btn-tema" onclick="toggleMono()">Mode PDF: Berwarna</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <section class="cards">
+        <article class="card">
+          <div>
+            <div class="card-head">
+              <span class="doc-tag">PDF · A4 Portrait</span>
+            </div>
+            <h2>Tata Tertib Peserta Ujian</h2>
+            <p>
+              Lembar tata tertib resmi untuk peserta ujian CBT: kewajiban sebelum ujian,
+              aturan saat mengerjakan, serta larangan dan sanksi pelanggaran. Cocok ditempel
+              di papan pengumuman atau ruang ujian.
+            </p>
+          </div>
+          <div>
+            <div class="card-meta">
+              <span>Kop Sekolah + TTD QR Kepsek</span>
+              <span>·</span>
+              <span>1 Halaman A4</span>
+            </div>
+            <div class="card-actions" style="margin-top: 12px;">
+              <button type="button" class="btn active" id="tab-peserta" onclick="pilihDok('peserta')">Pratinjau di bawah</button>
+              <button type="button" class="btn primary" onclick="cetakDok('peserta')">Unduh PDF</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div>
+            <div class="card-head">
+              <span class="doc-tag">PDF · A4 Portrait</span>
+            </div>
+            <h2>Tata Tertib Pengawas Ruang</h2>
+            <p>
+              Panduan tugas dan kewajiban pengawas ruang ujian CBT: persiapan ruang,
+              verifikasi presensi QR siswa, penanganan pelanggaran/reset, hingga penutupan
+              sesi dan berita acara.
+            </p>
+          </div>
+          <div>
+            <div class="card-meta">
+              <span>Kop Sekolah + TTD QR Kepsek</span>
+              <span>·</span>
+              <span>1 Halaman A4</span>
+            </div>
+            <div class="card-actions" style="margin-top: 12px;">
+              <button type="button" class="btn" id="tab-pengawas" onclick="pilihDok('pengawas')">Pratinjau di bawah</button>
+              <button type="button" class="btn primary" onclick="cetakDok('pengawas')">Unduh PDF</button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="preview-wrap">
+        <div class="preview-bar">
+          <div class="preview-tabs">
+            <button type="button" class="btn active" id="bar-peserta" onclick="pilihDok('peserta')">Tata Tertib Peserta</button>
+            <button type="button" class="btn" id="bar-pengawas" onclick="pilihDok('pengawas')">Tata Tertib Pengawas</button>
+          </div>
+          <button type="button" class="btn primary" onclick="window.print()">Cetak Pratinjau</button>
+        </div>
+
+        <div class="preview-stage">
+          <div class="a4-doc" id="doc-sheet"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+  let dokAktif = "peserta";
+  let modeMono = false;
+
+  const isiDokumen = {
+    peserta: {
+      badge: "Tata Tertib Peserta",
+      judul: "Tata Tertib Peserta Ujian CBT",
+      sub: "Berlaku di seluruh ruang ujian berbasis komputer / gawai pada sistem School CBT",
+      bagian: [
+        {
+          judul: "A. Persiapan, Cek Ruang & Masuk Sistem",
+          butir: [
+            "Peserta hadir di lokasi ujian paling lambat 15 (lima belas) menit sebelum jadwal sesi dimulai dan memeriksa ruang serta nomor kursi melalui portal sekolah atau papan informasi.",
+            "Peserta wajib membawa Kartu Peserta Ujian yang sah dan dilarang mencoret-coret, melipat berlebihan, atau merusak kartu.",
+            "Peserta duduk sesuai nomor meja dan nomor kursi pada denah ruang, lalu membuka halaman login CBT dan masuk menggunakan Username serta Password masing-masing.",
+            "Peserta menunggu verifikasi kehadiran (pindai QR / konfirmasi pengawas) dan memasukkan Token Sesi yang dibagikan pengawas apabila ujian mewajibkan token."
+          ]
+        },
+        {
+          judul: "B. Aturan Mengerjakan & Sistem Proteksi (Blokir Otomatis)",
+          butir: [
+            "Sistem mengaktifkan Kunci Klik Kanan & Salin (Copy/Paste): peserta dilarang menyalin soal, membuka DevTools/inspeksi, atau mengambil tangkapan layar (layar soal memuat tanda air/watermark identitas peserta).",
+            "Sistem mengaktifkan Deteksi Keluar Tab / Pindah Aplikasi: peserta dilarang berpindah tab browser, meminimalkan layar, membuka aplikasi lain, atau menggunakan notifikasi pop-up selama ujian.",
+            "Sistem memblokir Layar Terbagi (Split Screen) & Jendela Mengambang (Floating Window): peserta wajib menutup mode split screen/floating sebelum memulai ujian.",
+            "Jawaban tersimpan otomatis berkala; peserta tetap wajib menekan tombol Selesai / Kirim Jawaban sebelum meninggalkan ruang ujian."
+          ]
+        },
+        {
+          judul: "C. Pelanggaran, Penguncian Sesi & Sanksi",
+          butir: [
+            "Setiap pelanggaran proteksi dihitung oleh sistem. Apabila mencapai ambang batas pelanggaran (mis. 5 kali), sesi ujian peserta otomatis TERKUNCI / TERBLOKIR.",
+            "Peserta yang sesinya terkunci atau mengalami kendala teknis wajib melapor dengan tenang kepada Pengawas Ruang untuk verifikasi dan pembukaan kunci (bila dinilai wajar).",
+            "Kecurangan berat yang dicatat pada Berita Acara Ujian dapat berakibat pembatalan keikutsertaan atau nilai pada mata pelajaran terkait."
+          ]
+        }
+      ],
+      tautanJudul: "Tautan Resmi Sistem untuk Peserta",
+      tautan: [
+        { label: "Login & Ruang Ujian", url: "https://domain-sekolah/login" },
+        { label: "Cek Ruang & Nomor Kursi", url: "https://domain-sekolah/ruang/smpn-1-cipanas-lk6i" },
+        { label: "Jadwal Ujian Sekolah", url: "https://domain-sekolah/jadwal/smpn-1-cipanas-lk6i" },
+        { label: "Portal Informasi & Wali", url: "https://domain-sekolah/info/smpn-1-cipanas-lk6i" }
+      ],
+      catatan: "Tempel di papan pengumuman atau pintu masuk ruang ujian."
+    },
+    pengawas: {
+      badge: "Tata Tertib Pengawas",
+      judul: "Tata Tertib Pengawas Ruang Ujian CBT",
+      sub: "Pedoman pengawasan, verifikasi presensi, penanganan blokir, dan pelaporan sesi",
+      bagian: [
+        {
+          judul: "A. Persiapan Sebelum Sesi Dimulai",
+          butir: [
+            "Pengawas hadir di ruang panitia paling lambat 20 (dua puluh) menit sebelum ujian dimulai untuk mengambil map ruang, daftar hadir, dan akun/kode akses pengawas.",
+            "Memeriksa kesiapan fisik ruang, kesesuaian nomor meja & kursi dengan Denah Ruang, serta memastikan perangkat/lab atau koneksi Wi-Fi ruang berfungsi normal.",
+            "Membuka konsol Pengawas di browser, memilih ruang tugas, dan memastikan daftar peserta pada sesi tersebut sudah termuat."
+          ]
+        },
+        {
+          judul: "B. Verifikasi Presensi, Token & Pengawasan Aktif",
+          butir: [
+            "Mempersilakan peserta duduk sesuai denah, memeriksa Kartu Peserta, lalu memverifikasi kehadiran melalui menu Presensi (pindai QR atau konfirmasi manual di menu Koreksi).",
+            "Membagikan atau membacakan Token Sesi dari menu Token Ruang apabila sesi mewajibkan token, dan memastikan tidak dibagikan ke luar ruang.",
+            "Memantau layar Monitoring Ruang secara berkala untuk melihat status peserta: belum hadir, sedang mengerjakan, selesai, terputus, atau terkunci/terblokir."
+          ]
+        },
+        {
+          judul: "C. Penanganan Pelanggaran, Blokir & Insiden Teknis",
+          butir: [
+            "Jika peserta terblokir karena melewati ambang pelanggaran (keluar tab, split screen, floating window), periksa perangkat peserta terlebih dahulu sebelum membuka kunci sesi.",
+            "Jika perangkat peserta bermasalah (hang/ganti HP atau PC), lakukan Reset Sesi / pindah perangkat dari halaman detail peserta di menu Monitoring, dan catat kejadiannya.",
+            "Dilarang membocorkan soal, memotret layar soal, atau meninggalkan ruang ujian tanpa pengawas pengganti selama sesi berlangsung."
+          ]
+        },
+        {
+          judul: "D. Penutupan Sesi & Berita Acara",
+          butir: [
+            "Memastikan seluruh peserta yang hadir telah berstatus Selesai sebelum meninggalkan ruangan.",
+            "Mengisi dan menandatangani Berita Acara Pelaksanaan Ujian serta Daftar Hadir, lalu menyerahkannya ke Panitia/Operator CBT."
+          ]
+        }
+      ],
+      tautanJudul: "Tautan Konsol & Menu Pengawas di Sistem",
+      tautan: [
+        { label: "Login & Papan Tugas", url: "/login → /pengawas" },
+        { label: "Presensi & Koreksi", url: "/pengawas/ruang/{id}/presensi" },
+        { label: "Token Sesi Ruang", url: "/pengawas/ruang/{id}/token" },
+        { label: "Monitoring & Buka Blokir", url: "/pengawas/ruang/{id}/monitoring" },
+        { label: "Berita Acara Ruang", url: "/pengawas/ruang/{id}/berita-acara" },
+        { label: "Papan Pengawas Publik", url: "/papan/smpn-1-cipanas-lk6i" }
+      ],
+      catatan: "Disimpan di dalam map pengawas ruang ujian."
+    }
+  };
+
+  function buatQrSvg(seed) {
+    const n = 21;
+    let rects = "";
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        const finder =
+          (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+        const isi = finder
+          ? (r % 6 === 0 || c % 6 === 0 || (r >= 2 && r <= 4 && c >= 2 && c <= 4) ||
+             (r >= 2 && r <= 4 && c >= n - 5 && c <= n - 3) ||
+             (r >= n - 5 && r <= n - 3 && c >= 2 && c <= 4))
+          : ((r * 13 + c * 7 + seed.length) % 3 === 0);
+        if (isi) rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#161b24"/>`;
+      }
+    }
+    return `<svg viewBox="0 0 ${n} ${n}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">${rects}</svg>`;
+  }
+
+  function renderDok() {
+    const d = isiDokumen[dokAktif];
+    const sheet = document.getElementById("doc-sheet");
+    sheet.className = "a4-doc" + (modeMono ? " mono" : "");
+    sheet.innerHTML = `
+      <div>
+        <div class="pdf-kop">
+          <div class="pdf-logo">SMP</div>
+          <div>
+            <div class="pdf-kop-nama">SMP NEGERI 1 CIPANAS</div>
+            <div class="pdf-kop-sub">NPSN 20203779 · Jl. Raya Cipanas · Konsol Ujian CBT</div>
+          </div>
+          <div class="pdf-kop-badge">${d.badge}</div>
+        </div>
+
+        <div class="doc-title">
+          <h3>${d.judul}</h3>
+          <p>${d.sub}</p>
+        </div>
+
+        ${d.bagian.map((b) => `
+          <div class="sec-head">${b.judul}</div>
+          <ol class="rule-list">
+            ${b.butir.map((t) => `<li>${t}</li>`).join("")}
+          </ol>
+        `).join("")}
+
+        <div class="info-box">
+          <div class="info-box-title">${d.tautanJudul}</div>
+          <div class="link-grid">
+            ${d.tautan.map((l) => `
+              <div class="link-row">
+                <strong>${l.label}:</strong><br>
+                <code>${l.url}</code>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div class="doc-footer">
+        <div>${d.catatan}</div>
+        <div class="ttd-box">
+          <div class="qr-box">${buatQrSvg(dokAktif)}</div>
+          <div>
+            <div>Kepala Sekolah,</div>
+            <div style="font-weight:700;color:#161b24;margin-top:2px;">Drs. H. Hendra Wijaya, M.Pd.</div>
+            <div style="font-family:var(--font-mono);font-size:9.5px;">NIP 19720415 199802 1 003</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function pilihDok(jenis) {
+    dokAktif = jenis;
+    document.getElementById("tab-peserta").classList.toggle("active", jenis === "peserta");
+    document.getElementById("tab-pengawas").classList.toggle("active", jenis === "pengawas");
+    document.getElementById("bar-peserta").classList.toggle("active", jenis === "peserta");
+    document.getElementById("bar-pengawas").classList.toggle("active", jenis === "pengawas");
+    renderDok();
+  }
+
+  function toggleMono() {
+    modeMono = !modeMono;
+    document.getElementById("btn-tema").textContent =
+      modeMono ? "Mode PDF: Monokrom" : "Mode PDF: Berwarna";
+    renderDok();
+  }
+
+  function cetakDok(jenis) {
+    pilihDok(jenis);
+    window.print();
+  }
+
+  renderDok();
+</script>
+</body>
+</html>
