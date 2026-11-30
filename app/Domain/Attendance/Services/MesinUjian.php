@@ -9,6 +9,7 @@ use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Exam\Services\TokenSesi;
+use App\Domain\Question\Enums\JenisSoal;
 use App\Domain\Tenancy\Models\School;
 use App\Domain\Tenancy\Support\PengaturanBawaan;
 use DomainException;
@@ -256,7 +257,20 @@ class MesinUjian
             throw new DomainException('Ujian ini tidak punya butir soal. Hubungi Admin sebelum memulai.');
         }
 
-        if ($ujian?->shuffle_questions) {
+        if ($ujian?->group_questions_by_type) {
+            $urutanJenis = array_flip(array_map(
+                fn (JenisSoal $j) => $j->value,
+                JenisSoal::cases(),
+            ));
+
+            $kelompok = $soal
+                ->groupBy(fn (ExamQuestion $b) => $b->jenis instanceof JenisSoal ? $b->jenis->value : (string) $b->jenis)
+                ->sortBy(fn (Collection $items, string $jenis) => $urutanJenis[$jenis] ?? PHP_INT_MAX);
+
+            $soal = $kelompok->flatMap(
+                fn (Collection $items) => $ujian->shuffle_questions ? $items->shuffle() : $items,
+            );
+        } elseif ($ujian?->shuffle_questions) {
             $soal = $soal->shuffle();
         }
 

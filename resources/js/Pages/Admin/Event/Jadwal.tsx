@@ -264,6 +264,7 @@ function FormUjian({
         instructions: ujianAwal?.instruksi ?? '',
         allow_back_navigation: ujianAwal?.boleh_kembali ?? true,
         shuffle_questions: ujianAwal?.acak_soal ?? false,
+        group_questions_by_type: ujianAwal?.urut_jenis_soal ?? false,
         shuffle_options: ujianAwal?.acak_opsi ?? false,
         allow_late_entry: ujianAwal?.boleh_terlambat ?? false,
     }));
@@ -552,6 +553,11 @@ function FormUjian({
                     label="Acak urutan soal"
                     nilai={isi.shuffle_questions}
                     pada={(v) => setIsi({ ...isi, shuffle_questions: v })}
+                />
+                <Sakelar
+                    label="Urutkan jenis soal (PG lebih dulu)"
+                    nilai={isi.group_questions_by_type}
+                    pada={(v) => setIsi({ ...isi, group_questions_by_type: v })}
                 />
                 <Sakelar
                     label="Acak pilihan jawaban"

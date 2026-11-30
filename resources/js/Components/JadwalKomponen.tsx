@@ -34,6 +34,7 @@ export type Ujian = {
     instruksi: string | null;
     percobaan: number;
     acak_soal: boolean;
+    urut_jenis_soal: boolean;
     acak_opsi: boolean;
     boleh_kembali: boolean;
     boleh_terlambat: boolean;

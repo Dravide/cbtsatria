@@ -11,59 +11,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Pembuatan dan perubahan ujian - PRD §9.2.
- *
- * ---------------------------------------------------------------------
- * Kode ujian dibangkitkan, dan polanya disalin dari EventRegistrar
- * ---------------------------------------------------------------------
- * Bentuknya `UJ-2026-001`, dan urutannya diambil dari KODE TERTINGGI yang
- * sudah ada - bukan dari jumlah baris. Alasannya sama persis dengan kode
- * event: ujian yang pernah dihapus membuat jumlah baris menurun, dan kode
- * berikutnya menabrak kode yang masih dipakai.
- *
- * Yang menyalin pola ini, bukan menyatukannya jadi satu kelas generik, adalah
- * keputusan sadar: kedua kode itu punya awalan, panjang urutan, dan sumber
- * tahun yang berbeda, dan satu kelas generik untuk dua bentuk berarti tiga
- * parameter yang tidak bisa ditebak dari namanya.
- *
- * ---------------------------------------------------------------------
- * Tahun diambil dari EVENT, bukan dari ujian yang diketik
- * ---------------------------------------------------------------------
- * Ujian tidak punya tahun ajarannya sendiri. Ia milik event, dan event milik
- * tahun ajaran - jadi bertanya "ujian ini tahun berapa" berarti menanyakan
- * eventnya. Menyimpan salinan tahun di exams berarti dua tempat yang bisa
- * berselisih saat event dipindahkan ke tahun ajaran lain.
- *
- * ---------------------------------------------------------------------
- * bekukanPaket: sambungan Fase 5 yang Fase 4 isi
- * ---------------------------------------------------------------------
- * PRD §9.2 menyebut "paket soal" sebagai field ujian, dan kriteria selesai
- * blueprint untuk Fase 5 berbunyi "...mengganti isi paket asli tidak mengubah
- * snapshot".
- *
- * Snapshot itu milik Fase 4, karena yang perlu dibekukan adalah SOALNYA.
- * Metode ini ADA dan DIPANGGIL dari `buat()` sejak Fase 5, isinya kosong saat
- * itu, dan Fase 4 menggantinya dengan pemanggilan `PembekuPaket` - pemanggilnya
- * tidak berubah, dan itu seluruh gunanya.
- *
- * Yang tetap berlaku meski isinya sudah berisi: PEMBUATAN UJIAN dan PEMBEKUAN
- * SOALNYA berada di satu transaksi. Ujian yang lahir tanpa snapshotnya adalah
- * ujian yang tidak punya soal, dan keadaan itu tidak boleh pernah tersimpan.
+ * Pembuatan dan pembaruan ujian beserta pembekuan snapshot paket soal dalam satu transaksi.
  */
 class ExamRegistrar
 {
     /**
-     * Ujian lahir tanpa status, dan itu memang bentuknya.
-     *
-     * Sejak Fase 5 kolom `exams.status` diisi `'draft'` di sini dengan alasan
-     * "ujian yang lahir terbit berarti jendela sesinya tidak pernah ditinjau".
-     * Alasan itu tetap benar - tetapi ia menjelaskan mengapa ujian **tidak
-     * punya** tombol terbit, bukan mengapa ia butuh kolomnya sendiri. Yang
-     * ditinjau adalah SESINYA, dan sesi punya status sendiri yang benar-benar
-     * bergerak (`StatusSesi`) dan benar-benar dibaca.
-     *
-     * Kolomnya dijatuhkan 2026-11-07; lihat migrasi 0016_01_01_000030.
-     *
      * @param  array<string, mixed>  $data
      */
     public function buat(SchoolEvent $event, array $data, int $userId): Exam
@@ -78,11 +30,6 @@ class ExamRegistrar
                     ?? $this->paketMapelEvent((int) $event->id, (int) $data['subject_id']),
                 'created_by' => $userId,
                 'code' => $data['code'] ?? $this->kodeBerikutnya($event),
-
-                // Judul dibangkitkan saat Admin tidak mengetiknya - dan
-                // sejak laman Jadwal berhenti menampilkan kolomnya, itulah
-                // jalur yang dipakai setiap ujian baru. Lihat
-                // `judulOtomatis()` di bawah.
                 'title' => filled($data['title'] ?? null)
                     ? $data['title']
                     : $this->judulOtomatis(
@@ -91,37 +38,21 @@ class ExamRegistrar
                         $data['exam_type'] ?? $event->event_type,
                         $data['class_id'] ?? [],
                     ),
-
-                // Jenis ujian kini milik EVENT (`school_events.event_type`,
-                // disunting di laman Ubah event), bukan pilihan per ujian.
-                // Ujian baru menyalinnya supaya kolom `exam_type` tetap terisi
-                // untuk laporan lama yang sudah membacanya; yang MENENTUKAN
-                // jenis adalah eventnya.
+                // Salin jenis dari event agar laporan lama yang membaca exam_type tetap terisi.
                 'exam_type' => $data['exam_type'] ?? $event->event_type,
                 'instructions' => $data['instructions'] ?? null,
                 'duration_minutes' => (int) ($data['duration_minutes'] ?? 60),
-                // NULL berarti tidak ada batas minimal, dan itu bawaan untuk
-                // ujian baru: menahan siswa di dalam ujian hanya masuk akal
-                // bila Admin menyatakannya.
+                // Null berarti tanpa batas waktu minimal.
                 'min_duration_minutes' => isset($data['min_duration_minutes'])
                     ? (int) $data['min_duration_minutes']
                     : null,
                 'max_attempts' => (int) ($data['max_attempts'] ?? 1),
                 'shuffle_questions' => (bool) ($data['shuffle_questions'] ?? false),
+                'group_questions_by_type' => (bool) ($data['group_questions_by_type'] ?? false),
                 'shuffle_options' => (bool) ($data['shuffle_options'] ?? false),
                 'allow_back_navigation' => (bool) ($data['allow_back_navigation'] ?? true),
                 'allow_late_entry' => (bool) ($data['allow_late_entry'] ?? false),
                 'late_entry_deadline' => $data['late_entry_deadline'] ?? null,
-
-                // Tidak ada `publish_results` di sini. Publikasi hasil adalah
-                // aksi SATU EVENT (plate 21, `school_events.results_published_at`),
-                // dan kolom per ujian sudah dijatuhkan di Fase 8 - lihat catatan
-                // kepala `Exam` dan migrasi 0008_01_01_000019.
-
-                // Tidak ada `status` di sini sejak 2026-11-07. Kolomnya
-                // dijatuhkan karena hanya pernah berisi satu nilai dan tidak
-                // dibaca siapa pun; lihat migrasi 0016_01_01_000030 dan
-                // catatan kepala `Exam`.
             ]);
 
             $this->simpanKelas($ujian, $data['class_id'] ?? []);
@@ -136,10 +67,8 @@ class ExamRegistrar
      */
     public function perbarui(Exam $ujian, array $data): Exam
     {
-        // Perhatikan yang TIDAK ada di sini: `code` dan `question_package_id`
-        // tidak ikut berubah lewat jalur ini. Kode adalah identitas yang sudah
-        // dipakai di jadwal tercetak, dan paket soal hanya berpindah lewat
-        // bekukanPaket() supaya pembekuannya tidak bisa terlewat.
+        // Sengaja tidak mengubah code (identitas jadwal tercetak) maupun
+        // question_package_id (harus lewat bekukanPaket() agar snapshot ikut terbarui).
         $kolom = [];
 
         foreach ([
@@ -160,11 +89,7 @@ class ExamRegistrar
             }
         }
 
-        // Batas minimal bisa DIKOSONGKAN kembali, dan `array_key_exists` yang
-        // membedakannya dari "tidak dikirim": `null` yang eksplisit berarti
-        // Admin menghapus batasnya, sementara kunci yang tidak ada berarti
-        // form ini tidak mengurusnya. Memakai `isset()` di sini akan membuat
-        // batas yang sudah dihapus tetap berlaku.
+        // Pakai array_key_exists agar nilai null eksplisit bisa menghapus batas minimal.
         if (array_key_exists('min_duration_minutes', $data)) {
             $kolom['min_duration_minutes'] = $data['min_duration_minutes'] === null
                 || $data['min_duration_minutes'] === ''
@@ -173,7 +98,7 @@ class ExamRegistrar
         }
 
         foreach ([
-            'shuffle_questions', 'shuffle_options', 'allow_back_navigation',
+            'shuffle_questions', 'group_questions_by_type', 'shuffle_options', 'allow_back_navigation',
             'allow_late_entry',
         ] as $kunci) {
             if (array_key_exists($kunci, $data)) {
@@ -197,43 +122,8 @@ class ExamRegistrar
     }
 
     /**
-     * Judul ujian yang dibangkitkan dari jenis event dan mapelnya.
-     *
-     * ---------------------------------------------------------------------
-     * Mengapa dibangkitkan, bukan diketik
-     * ---------------------------------------------------------------------
-     * "Judul ujian" adalah kolom yang isinya bisa diturunkan dari dua hal
-     * yang SUDAH ditentukan Admin di tempat lain - jenis event dan mata
-     * pelajaran. Yang terjadi saat ia diketik: 40 ujian dalam satu event
-     * berjudul "ujian", "Ujian 2", "FISIKA FIX", dan "ujian fisika beneran" -
-     * lalu laman koreksi, laporan, dan kartu peserta menampilkan keempatnya
-     * apa adanya. Judul yang konsisten lebih berharga daripada judul yang
-     * boleh apa saja.
-     *
-     * ---------------------------------------------------------------------
-     * Jenisnya milik EVENT
-     * ---------------------------------------------------------------------
-     * Sejak 2026-11-12 jenis ujian tidak dipilih per ujian di laman Jadwal:
-     * `school_events.event_type` sudah menyimpannya, dan satu event berisi
-     * satu jenis kegiatan. Memilihnya lagi di tiap ujian hanya menciptakan
-     * dua tempat yang bisa berselisih. `$jenis` tetap diterima sebagai
-     * parameter supaya pemanggil lama yang mengirim `exam_type` eksplisit
-     * (test, impor) tidak berubah perilakunya.
-     *
-     * Bentuknya: `{jenis} - {mapel} #{tingkat}`, dan bagian yang kosong
-     * dilewati. Tingkat diambil dari kelas sasaran ujian (lihat `tingkat()`),
-     * karena dalam satu event ada mapel yang sama untuk tiga tingkat dan yang
-     * membedakan ujiannya adalah kelas yang mengerjakannya. `exams.title` NOT
-     * NULL, jadi hasilnya tidak pernah string kosong: mapel yang tidak
-     * ditemukan pun menghasilkan "Ujian", bukan pelanggaran constraint dengan
-     * pesan yang tidak menjelaskan apa pun.
-     *
-     * ---------------------------------------------------------------------
-     * Judul lama TIDAK ditimpa
-     * ---------------------------------------------------------------------
-     * Yang dibangkitkan hanya nilai saat ujian LAHIR. Nama mapel yang berubah
-     * sesudahnya tidak menarik judul ujian yang sudah dipakai di jadwal
-     * tercetak dan di berita acara - alasan yang sama dengan `code`.
+     * Bangkitkan judul `{jenis} - {mapel} #{tingkat}` saat ujian dibuat.
+     * Jatuh ke "Ujian" jika jenis dan mapel kosong agar memenuhi constraint NOT NULL.
      */
     public function judulOtomatis(
         SchoolEvent $event,
@@ -260,18 +150,8 @@ class ExamRegistrar
     }
 
     /**
-     * Tingkat yang dicantumkan di judul: `#9`.
-     *
-     * Diambil dari KELAS SASARAN lebih dulu, bukan dari mapelnya: satu mapel
-     * "Informatika" ada untuk tingkat 7, 8, dan 9, dan yang membedakan dua
-     * ujian Informatika di event yang sama adalah kelas yang mengerjakannya.
-     * Ujian tanpa kelas sasaran berarti "seluruh peserta event", jadi
-     * tingkatnya tidak bisa dijawab dan judulnya berhenti di nama mapel.
-     *
-     * Kelas sasaran yang mencampur dua tingkat juga tidak dijawab - menulis
-     * "#8" untuk ujian 8 dan 9 sekaligus lebih menyesatkan daripada tidak
-     * menulis apa pun. Fallback ke tingkat mapel hanya dipakai saat ujiannya
-     * memang tidak punya kelas sasaran.
+     * Ambil tingkat dari kelas sasaran bila seragam, atau fallback ke tingkat mapel jika tanpa kelas.
+     * Mengembalikan null bila kelas sasaran mencampur beberapa tingkat.
      *
      * @param  array<int, int>  $classId
      */
@@ -296,15 +176,6 @@ class ExamRegistrar
         return blank($tingkat) ? null : trim((string) $tingkat);
     }
 
-    /**
-     * Bentuk judul: `{jenis} - {mapel}`.
-     *
-     * Pemisahnya ` - ` dan bukan spasi, karena `ASESMEN SUMATIF AKHIR TAHUN
-     * Informatika` terbaca sebagai satu nama kegiatan yang panjang. Bagian
-     * yang kosong dilewati, sehingga jenis yang tidak diisi menghasilkan nama
-     * mapel saja - dan keduanya kosong menghasilkan "Ujian", bukan string
-     * kosong yang melanggar `exams.title` NOT NULL.
-     */
     private function gabung(?string $jenis, ?string $mapel): string
     {
         $bagian = array_filter([
@@ -316,7 +187,7 @@ class ExamRegistrar
     }
 
     /**
-     * `UJ-2026-001`, dari tahun ajaran event dan urutan tertinggi yang ada.
+     * Format `UJ-2026-001`, mengambil urutan tertinggi agar kode yang dihapus tidak bertabrakan.
      */
     public function kodeBerikutnya(SchoolEvent $event): string
     {
@@ -324,10 +195,7 @@ class ExamRegistrar
         $tahunAngka = $tahun ? substr($tahun->name, 0, 4) : (string) now()->year;
         $awalan = 'UJ-'.$tahunAngka.'-';
 
-        // Dicari lintas event pada tahun ajaran yang sama, bukan hanya di
-        // dalam event ini: dua ujian di event berbeda tetap muncul berdampingan
-        // di daftar jadwal sekolah, dan kode yang sama di dua baris membuat
-        // percakapan "UJ-2026-003 itu yang mana" tidak punya jawaban.
+        // Cari lintas event pada tahun ajaran yang sama agar kode unik di daftar sekolah.
         $terakhir = Exam::query()
             ->where('code', 'like', $awalan.'%')
             ->orderByDesc('code')
@@ -339,21 +207,8 @@ class ExamRegistrar
     }
 
     /**
-     * Paket yang sedang terpasang pada mapel event ini, atau null.
-     *
-     * Dipakai `buat()`. Sejak Fase 4 Admin memasang paket di plate 15 lewat
-     * `PemasanganPaket`, dan UNTUK MAPEL YANG SAMA ujiannya lahir di plate 16 -
-     * jadi paket itu memang sudah diketahui pada saat ujiannya dibuat. Yang
-     * membuatnya tidak terbaca sampai 07 Nov 2026 hanyalah kenyataan bahwa
-     * tidak ada satu pun baris yang membacanya: `buat()` menerima
-     * `question_package_id` dari formulir yang tidak pernah mengirimkannya,
-     * sehingga ujian selalu lahir dengan paket null - walau mapelnya sudah
-     * dipasangi satu paket yang berstatus Siap.
-     *
-     * Dua kolom dibaca langsung, dan itu bukan jalan pintas. Modul Exam tidak
-     * boleh menyentuh model modul lain kecuali lewat kontrak atau service -
-     * peta di DomainBoundariesTest menegakkannya - dan yang dibutuhkan di sini
-     * hanyalah satu nilai dari satu baris `event_subjects`.
+     * Baca question_package_id terpasang dari event_subjects secara langsung
+     * agar modul Exam tidak bergantung pada model modul lain (DomainBoundariesTest).
      */
     private function paketMapelEvent(int $eventId, int $subjectId): ?int
     {
@@ -366,46 +221,8 @@ class ExamRegistrar
     }
 
     /**
-     * Bekukan paket yang TERPASANG di mapel, tiap kali sesinya akan dibuka.
-     *
-     * ---------------------------------------------------------------------
-     * Mengapa pembekuan tidak cukup dikerjakan sekali saat ujian lahir
-     * ---------------------------------------------------------------------
-     * `bekukanPaket()` sudah dipanggil `buat()`, dan itu tidak cukup untuk
-     * urutan kerja yang docblock-nya sendiri janjikan: "Admin menyusun jadwal
-     * lebih dulu, dan paketnya dipasang Gurunya belakangan". Ujian yang lahir
-     * sebelum paketnya dipasang tidak pernah dibekukan ulang oleh apa pun -
-     * sehingga snapshotnya tetap kosong, dan kegagalannya baru muncul di
-     * gerbang siswa sebagai "Ujian ini tidak punya butir soal. Hubungi Admin
-     * sebelum memulai." Ujian yang bisa dijadwalkan, ditempati 300 siswa, dan
-     * baru ketahuan kosong saat tokennya dibuka.
-     *
-     * ---------------------------------------------------------------------
-     * Mengapa di sini, bukan di tombol "Pasang paket"
-     * ---------------------------------------------------------------------
-     * `PemasanganPaket` hidup di modul Question, dan Question TIDAK boleh
-     * menunjuk Exam - arah itu yang membuat bank soal bisa diuji sendirian.
-     * Memanggil pembekuan dari sana akan menambahkan baris `Question -> Exam`
-     * ke peta modul, dan lingkaran itu tepat yang dijaga
-     * DomainBoundariesTest. Yang diubah adalah tabel Event, dan yang membaca
-     * perubahannya adalah Exam - jadi pembekuannya memang urusan di sisi ini.
-     *
-     * ---------------------------------------------------------------------
-     * Admin yang sudah memasang paket lewat laman Jadwal juga tertolong
-     * ---------------------------------------------------------------------
-     * `ExamRegistrar::perbarui()` sengaja tidak menulis `question_package_id`.
-     * Tanpa method ini, paket yang dipasang SETELAH ujiannya lahir tidak akan
-     * pernah masuk ke ujian mana pun, dan satu-satunya cara memperbaikinya
-     * adalah menghapus ujiannya lalu membuatnya ulang.
-     *
-     * Amannya: `PembekuPaket::bekukan()` menghapus snapshot lama di dalam
-     * transaksi sebelum menulis yang baru, dan method ini hanya menulis bila
-     * paketnya memang berpindah. Sesi yang di-`siapkan()` dua kali, atau yang
-     * kembali ke Draft lalu disiapkan lagi, tidak membekukan ulang apa pun.
-     *
-     * Yang TIDAK dikerjakan di sini, dan tetap tugas `mulai()`: memeriksa ruang
-     * dan pengawas. `siapkan()` menandai jendelanya sudah final; kelayakan
-     * menjalankannya diperiksa di tempat yang memang menjalankannya.
+     * Sinkronkan dan bekukan paket soal mapel saat sesi disiapkan.
+     * Dijalankan di sisi Exam agar modul Question tidak bergantung balik ke Exam.
      */
     public function bekukanPaketMapel(ExamSession $sesi): void
     {
@@ -417,53 +234,20 @@ class ExamRegistrar
 
         $terpasang = $this->paketMapelEvent((int) $ujian->event_id, (int) $ujian->subject_id);
 
-        // Mapelnya belum dipasangi paket, atau paketnya sudah yang ini. Yang
-        // kedua adalah keadaan normal - sesi yang disiapkan, dikembalikan ke
-        // Draft, lalu disiapkan lagi - dan membekukan ulang di situ berarti
-        // menulis ulang snapshot yang isinya sama persis.
+        // Lewati jika belum ada paket atau paket tidak berubah agar tidak membekukan ulang.
         if ($terpasang === null || $terpasang === (int) $ujian->question_package_id) {
             return;
         }
 
         $ujian->forceFill(['question_package_id' => $terpasang])->save();
 
-        // Snapshot lama dibuang oleh PembekuPaket, dan paket kosong ditolak di
-        // sana dengan ValidationException - sebelum sesinya berstatus Siap.
+        // PembekuPaket menghapus snapshot lama dan melempar ValidationException jika paket kosong.
         $this->bekukanPaket($ujian);
     }
 
     /**
-     * Membekukan isi paket soal ke dalam ujian - PRD §9.2, blueprint `:312`.
-     *
-     * ---------------------------------------------------------------------
-     * Isinya diganti di Fase 4, PEMANGGILNYA TIDAK - dan itu seluruh gunanya
-     * ---------------------------------------------------------------------
-     * Fase 5 menulis metode ini kosong dengan satu log, sengaja: yang perlu
-     * dibekukan adalah SOALNYA, dan bank soal belum ada. Bentuknya sudah
-     * dipanggil dari `buat()` sejak saat itu, sehingga Fase 4 hanya mengganti
-     * isinya - tidak menambah pemanggil di seluruh alur.
-     *
-     * ---------------------------------------------------------------------
-     * Ujian TANPA paket tetap boleh lahir
-     * ---------------------------------------------------------------------
-     * Dan itu bukan kelonggaran, melainkan urutan kerja yang nyata: Admin
-     * menyusun jadwal lebih dulu, dan paketnya dipasang Gurunya belakangan.
-     * Yang menegakkan "ujian harus punya soal" bukan tempat ini, melainkan
-     * gerbang kesiapan event - dan gerbang itulah yang menahan status event
-     * berpindah ke Siap selama masih ada mapel tanpa paket.
-     *
-     * Paket yang sudah dipasang tetapi MASIH KOSONG ditolak `PembekuPaket`
-     * dengan ValidationException, dan penolakan itu terjadi di dalam transaksi
-     * `buat()` - sehingga ujiannya tidak pernah tersimpan.
-     *
-     * ---------------------------------------------------------------------
-     * Jalur SESUDAHNYA, dan mengapa ia harus ada
-     * ---------------------------------------------------------------------
-     * Ujian yang lahir tanpa paket - karena Admin menyusunnya lebih dulu -
-     * datang kembali lewat `bekukanPaketMapel()`, yang dipanggil
-     * `SesiService::siapkan()`. Tanpa jalur itu, janji di atas hanya benar
-     * untuk ujian yang paketnya sudah ada SEBELUM jadwalnya, dan sisanya
-     * berakhir sebagai ujian kosong yang gempanya berbunyi di depan siswa.
+     * Bekukan snapshot butir soal ke ujian.
+     * Ujian boleh dibuat tanpa paket; paket yang dipasang belakangan dibekukan lewat bekukanPaketMapel().
      */
     public function bekukanPaket(Exam $ujian): void
     {
@@ -487,12 +271,7 @@ class ExamRegistrar
     }
 
     /**
-     * Kelas sasaran ujian.
-     *
-     * Kosong berarti "seluruh peserta event" - bukan "tidak ada yang ikut".
-     * Perbedaan itu penting di PenempatanService: ujian tanpa kelas sasaran
-     * menarik semua peserta event, dan menjadikannya "tidak ada kelas berarti
-     * tidak ada peserta" akan membuat ujian umum tidak pernah punya peserta.
+     * Daftar kosong berarti berlaku untuk seluruh peserta event, bukan tanpa peserta.
      *
      * @param  array<int, int>  $classId
      */
@@ -504,8 +283,7 @@ class ExamRegistrar
             return;
         }
 
-        // Kelas milik sekolah lain tidak lolos SchoolScope, sehingga tidak
-        // ikut tersimpan - bukan galat yang membocorkan keberadaannya.
+        // SchoolScope menyaring kelas milik sekolah lain secara diam-diam.
         $sah = SchoolClass::query()
             ->whereIn('id', $classId)
             ->pluck('id')

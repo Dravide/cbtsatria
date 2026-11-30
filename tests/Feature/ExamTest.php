@@ -53,33 +53,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 
 /**
- * Fase 5 - Manajemen ujian. Wireframe plate 16-18, PRD §9.2-§9.7.
- *
- * ---------------------------------------------------------------------
- * Apa yang dijaga berkas ini, dan mengapa bukan sekadar "fitur jalan"
- * ---------------------------------------------------------------------
- * Kriteria selesai blueprint Fase 5 berbunyi: "satu ujian dengan 3 sesi x 8
- * ruang x 300 peserta tersusun tanpa peserta ganda, tanpa ruang melebihi
- * kapasitas, dan tanpa pengawas bentrok."
- *
- * Ketiga kalimat terakhir itu adalah KALIMAT NEGATIF - "tanpa X" - dan itulah
- * yang menentukan bentuk test di sini. Test yang membuktikan penolakan lebih
- * penting daripada test yang membuktikan kebahagiaan, karena yang pertama
- * adalah satu-satunya yang membuktikan sistemnya benar-benar memeriksa.
- * Sistem yang tidak memeriksa apa pun akan lulus setiap test "bahagia".
- *
- * Karena itu setiap aturan kritis di bawah punya test yang MEMBUKTIKAN
- * PENOLAKANNYA, sesuai gate kualitas blueprint: "Setiap aturan kritis punya
- * test yang membuktikan penolakannya."
- *
- * ---------------------------------------------------------------------
- * Empat kelompok
- * ---------------------------------------------------------------------
- *   1. Kriteria blueprint - nol temuan pada jadwal yang benar, dan setiap
- *      temuan muncul saat jadwalnya memang salah.
- *   2. Isolasi tenant - 404, bukan 403, di setiap route ter-bind.
- *   3. Jalur tulis - token, jendela sesi, penempatan, penugasan.
- *   4. Gerbang kesiapan - menolak Siap selama masih ada benturan.
+ * Pengujian manajemen ujian: konflik jadwal, isolasi tenant, token, sesi, penempatan, dan gerbang kesiapan.
  */
 beforeEach(function () {
     $this->sekolah = School::factory()->create();
@@ -105,12 +79,7 @@ beforeEach(function () {
 });
 
 /**
- * Satu event lengkap sampai jadwal: kelas, mapel, ruang, dan peserta.
- *
- * Sengaja berhenti SEBELUM ujian dibuat. Test yang menguji jalur tulis ujian
- * harus mulai dari keadaan yang belum punya ujian - kalau helper ini membuatnya
- * lebih jauh, test "menambah ujian" akan mulai dari event yang sudah punya
- * ujian, dan jumlah ujiannya tidak lagi membuktikan apa pun.
+ * Menyiapkan event lengkap (kelas, mapel, ruang, peserta) tanpa membuat ujian.
  */
 function siapkanEvent(
     School $sekolah,
@@ -129,13 +98,7 @@ function siapkanEvent(
         'end_at' => '2026-12-12 12:00:00',
     ], $sekolah->id, $admin->id, []);
 
-    // Nama kelas dan kode ruang memuat id eventnya, dan itu bukan hiasan.
-    // unique(school_id, academic_year_id, name) pada `classes` - dan
-    // kemungkinan yang sama pada `rooms` - berarti dua event di sekolah yang
-    // sama pada tahun ajaran yang sama tidak boleh punya kelas bernama sama.
-    // Tanpa akhiran ini, setiap test yang menyiapkan event KEDUA di sekolah
-    // yang sama gagal dengan pelanggaran integritas yang tidak menyebut
-    // sebabnya sama sekali.
+    // Sertakan id event pada nama kelas dan kode ruang agar tidak melanggar unique saat membuat event kedua.
     $kelas = SchoolClass::factory()->create([
         'school_id' => $sekolah->id,
         'academic_year_id' => $tahun->id,
@@ -160,8 +123,7 @@ function siapkanEvent(
         'subject_id' => $mapel->id,
     ]);
 
-    // Kapasitas 40 per ruang: cukup untuk seluruh siswa di setiap test, supaya
-    // test yang bukan tentang kapasitas tidak gagal karena kapasitas.
+    // Kapasitas 40 per ruang agar test non-kapasitas tidak gagal karena kursi penuh.
     foreach (range(1, $jumlahRuang) as $i) {
         $ruang = Room::factory()->create([
             'school_id' => $sekolah->id,
@@ -251,15 +213,7 @@ function jadwalkan(
 }
 
 /**
- * Satu pengawas per ruang, dan pengawas PERTAMA tetap orang yang diberikan.
- *
- * Satu per ruang bukan pilihan gaya: satu orang tidak bisa berdiri di dua
- * ruang pada jendela yang sama, dan PengawasService menolaknya - sehingga
- * ruang kedua yang diberi pengawas yang sama membuat test gagal dengan
- * ValidationException alih-alih menguji apa yang seharusnya diuji.
- *
- * Yang pertama dipertahankan supaya test bisa menamai seseorang dan
- * mencarinya kembali; sisanya dibuat baru di sekolah yang sama.
+ * Menugaskan satu pengawas berbeda per ruang untuk menghindari benturan jadwal, dengan mempertahankan $pertama di ruang pertama.
  *
  * @param  Illuminate\Support\Collection<int, ExamSessionRoom>  $ruang
  */
@@ -294,15 +248,10 @@ function tugaskanTiapRuang(
     }
 }
 
-/* ------------------------------------------------- Kriteria blueprint Fase 5 */
-
 it('menyusun satu ujian tiga sesi tanpa satu pun temuan', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Sesi 2 dan 3 memakai ruang yang sama pada HARI yang berbeda. Itu
-    // penyusunan jadwal yang benar - dan justru itu yang harus dibuktikan:
-    // pemeriksaan benturan yang membandingkan ruang saja, tanpa melihat
-    // jendelanya, akan melaporkan tiga sesi ini sebagai bentrok.
+    // Sesi 2 dan 3 memakai ruang yang sama pada hari berbeda (bukan benturan).
     foreach ([2, 3] as $nomor) {
         $hari = '2026-12-0'.$nomor;
 
@@ -316,11 +265,7 @@ it('menyusun satu ujian tiga sesi tanpa satu pun temuan', function () {
 
         app(PenempatanService::class)->sebar($data['ujian'], $sesi);
 
-        // Pengawas per sesi, bukan orang yang sama sepanjang tiga hari.
-        // Jendelanya berbeda hari sehingga satu orang SEBENARNYA boleh
-        // mengawas ketiganya - tetapi memakai orang yang sama berarti test
-        // ini tidak pernah membuktikan bahwa penugasannya menempel pada
-        // ruang-SESI, dan bukan pada ruangnya saja.
+        // Pakai pengawas berbeda per sesi untuk membuktikan penugasan menempel pada ruang-sesi.
         tugaskanTiapRuang($sesi->rooms()->orderBy('id')->get(), $this->event, $this->admin);
     }
 
@@ -333,9 +278,7 @@ it('menyusun satu ujian tiga sesi tanpa satu pun temuan', function () {
 it('menolak peserta ganda di satu ujian', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Menarik ulang TIDAK boleh menggandakan: unique(exam_id, student_id)
-    // menahannya di basis data, dan tarikPeserta memakai updateOrCreate -
-    // bukan create.
+    // tarikPeserta memakai updateOrCreate sehingga penarikan ulang tidak menggandakan peserta.
     $lagi = app(PenempatanService::class)->tarikPeserta($data['ujian']);
 
     $baris = ExamParticipant::query()->where('exam_id', $data['ujian']->id)->get();
@@ -345,8 +288,7 @@ it('menolak peserta ganda di satu ujian', function () {
 });
 
 it('melaporkan ruang yang melebihi kapasitas', function () {
-    // Satu ruang berkapasitas dua kursi untuk empat peserta. Penyebarannya
-    // ditolak SEBELUM satu baris pun ditulis - lihat PenempatanService.
+    // Satu ruang 2 kursi untuk 4 peserta harus ditolak sebelum baris penempatan ditulis.
     $ruangKecil = $this->ruang->first();
     $ruangKecil->forceFill(['capacity_override' => 2])->save();
 
@@ -364,9 +306,7 @@ it('melaporkan ruang yang melebihi kapasitas', function () {
 it('melaporkan pengawas yang ditugaskan di dua ruang bersamaan', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Sesi kedua menumpang jendela sesi pertama di ruang yang BERBEDA. Satu
-    // orang tidak bisa berdiri di dua ruang sekaligus, dan KonflikJadwal
-    // memeriksanya lewat jendela penugasan - yang null berarti "ikuti sesi".
+    // Sesi kedua menumpang jendela sesi pertama di ruang berbeda dengan pengawas yang sama.
     $sesi2 = app(SesiService::class)->buat($data['ujian'], [
         'session_number' => 2,
         'access_opens_at' => '2026-12-01 08:00:00',
@@ -384,13 +324,11 @@ it('melaporkan pengawas yang ditugaskan di dua ruang bersamaan', function () {
         $temuan = $e->validator->errors()->first();
     }
 
-    // Ditolak SAAT ditugaskan, bukan hanya dilaporkan kemudian - dan itu
-    // bagian yang membedakan pencegahan dari laporan.
+    // Ditolak langsung saat penugasan (pencegahan pertama).
     expect($temuan)->toContain('ruang lain pada jam yang sama')
         ->and(SupervisionAssignment::query()->where('supervisor_id', $data['pengawas']->id)->count())->toBe(1);
 
-    // Sesudah penugasan yang bentrok dilewati, pemeriksaannya masih menemukan
-    // benturan itu bila barisnya ditulis langsung - jaring kedua.
+    // Jika baris ditulis langsung melewati service, KonflikJadwal tetap mendeteksinya.
     $asesmen = $ruangSesi2->supervisors()->create([
         'school_id' => $this->sekolah->id,
         'supervisor_id' => $data['pengawas']->id,
@@ -408,8 +346,6 @@ it('melaporkan pengawas yang ditugaskan di dua ruang bersamaan', function () {
 it('melaporkan ruang yang dipakai dua sesi pada jam yang sama', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Jendela yang BERTUMPANG di ruang yang SAMA. Inilah satu-satunya bentuk
-    // benturan yang benar-benar benturan ruang.
     $sesi2 = app(SesiService::class)->buat($data['ujian'], [
         'session_number' => 2,
         'access_opens_at' => '2026-12-01 08:00:00',
@@ -424,8 +360,7 @@ it('melaporkan ruang yang dipakai dua sesi pada jam yang sama', function () {
     expect($temuan)->not->toBeEmpty()
         ->and($temuan->first()['pesan'])->toContain('sudah dipakai');
 
-    // Temuannya menempel pada SESI, bukan hanya pada event: itulah yang
-    // membuat barisnya bisa ditandai di tabel plate 16.
+    // Temuan harus menempel pada sesi_id untuk penandaan baris di tabel jadwal.
     expect($temuan->first()['sesi_id'])->not->toBeNull()
         ->and($temuan->contains(fn (array $t) => $t['sesi_id'] === $sesi2->id))->toBeTrue();
 });
@@ -433,9 +368,7 @@ it('melaporkan ruang yang dipakai dua sesi pada jam yang sama', function () {
 it('menerima dua sesi yang jendelanya bersentuhan tepat di batas', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Sesi kedua dibuka TEPAT ketika sesi pertama berakhir. Perbandingannya
-    // ketat (< bukan <=), karena menandai ini sebagai benturan berarti
-    // menghukum sekolah yang memakai ruangnya efisien.
+    // Perbandingan jendela bersifat ketat (< bukan <=), sehingga batas yang tepat bersentuhan tidak bentrok.
     app(SesiService::class)->buat($data['ujian'], [
         'session_number' => 2,
         'access_opens_at' => '2026-12-01 09:30:00',
@@ -450,13 +383,8 @@ it('menerima dua sesi yang jendelanya bersentuhan tepat di batas', function () {
     expect($benturan)->toBeEmpty();
 });
 
-/* =====================================================================
- | Benturan PESERTA dihitung per TINGKAT
- |===================================================================== */
-
 /**
- * Ujian kedua untuk mapel lain, pada jam yang SAMA, dengan kelas sasaran
- * tertentu.
+ * Membuat ujian kedua pada jam yang sama dengan kelas sasaran tertentu.
  *
  * @param  array<int, int>  $kelasIds  kelas sasaran; kosong = seluruh peserta event
  * @return array{ujian: Exam, sesi: ExamSession}
@@ -482,12 +410,6 @@ function ujianJamSama(SchoolEvent $event, Subject $mapel, User $admin, array $ke
 }
 
 it('TIDAK melaporkan benturan peserta untuk dua ujian di tingkat berbeda pada jam yang sama', function () {
-    // Inti aturannya. Bahasa Indonesia kelas 7 dan kelas 8 pada jam 07:00
-    // bukan benturan: siswanya berbeda, dan menjalankan dua ujian serentak
-    // untuk tingkat berbeda justru cara memampatkan jadwal ujian.
-    //
-    // Kedua ujian sengaja TANPA kelas sasaran yang sama: kelas 7 dan kelas 8
-    // adalah dua kelas berbeda di event ini.
     $kelas7 = SchoolClass::query()->where('id', $this->event->classes()->pluck('class_id'))->firstOrFail();
     $kelas7->forceFill(['grade_level' => '7'])->save();
 
@@ -504,7 +426,6 @@ it('TIDAK melaporkan benturan peserta untuk dua ujian di tingkat berbeda pada ja
         'class_id' => $kelas8->id,
     ]);
 
-    // Ujian pertama: mapel bawaan, kelas 7 saja.
     $pertama = app(ExamRegistrar::class)->buat($this->event, [
         'subject_id' => $this->mapel->id,
         'title' => 'B. Indonesia 7',
@@ -519,7 +440,6 @@ it('TIDAK melaporkan benturan peserta untuk dua ujian di tingkat berbeda pada ja
         'event_room_id' => $this->ruang->pluck('id')->all(),
     ]);
 
-    // Ujian kedua: mapel lain, kelas 8 saja, JAM YANG SAMA.
     $mapel2 = Subject::factory()->create([
         'school_id' => $this->sekolah->id,
         'code' => 'BIN8-'.$this->event->id,
@@ -541,15 +461,12 @@ it('TIDAK melaporkan benturan peserta untuk dua ujian di tingkat berbeda pada ja
 });
 
 it('melaporkan benturan peserta untuk dua ujian di TINGKAT YANG SAMA pada jam yang sama', function () {
-    // Bahasa Indonesia kelas 8 dan Bahasa Sunda kelas 8 pada jam 07:00 adalah
-    // benturan: siswa yang sama tidak bisa berada di dua ruang.
     $kelas8 = SchoolClass::query()
         ->where('id', $this->event->classes()->pluck('class_id'))
         ->firstOrFail();
 
     $kelas8->forceFill(['grade_level' => '8'])->save();
 
-    // Dua ujian, dua mapel, kelas sasaran SAMA, jam sama.
     $pertama = app(ExamRegistrar::class)->buat($this->event, [
         'subject_id' => $this->mapel->id,
         'title' => 'B. Indonesia 8',
@@ -578,9 +495,7 @@ it('melaporkan benturan peserta untuk dua ujian di TINGKAT YANG SAMA pada jam ya
 
     ujianJamSama($this->event, $mapel2, $this->admin, [$kelas8->id]);
 
-    // Peserta DITEMPATKAN ke sesinya, bukan sekadar ditarik: `benturanPeserta`
-    // membandingkan `exam_session_id`, dan baris yang belum ditempatkan tidak
-    // punya sesi untuk dibandingkan.
+    // Peserta harus disebar ke sesi karena benturanPeserta membandingkan exam_session_id.
     foreach ($this->event->exams()->with('sessions')->get() as $u) {
         app(PenempatanService::class)->tarikPeserta($u);
 
@@ -596,14 +511,7 @@ it('melaporkan benturan peserta untuk dua ujian di TINGKAT YANG SAMA pada jam ya
 });
 
 it('TIDAK melaporkan benturan ruang untuk dua ujian tingkat berbeda di ruang yang sama', function () {
-    // Inti aturan yang diminta sekolah: R-01 untuk B. Indonesia kelas 7 dan
-    // R-01 untuk B. Indonesia kelas 8 pada jam yang sama BUKAN benturan.
-    // Ruangnya memang dipakai bergantian oleh dua rombongan berbeda, dan
-    // sekolah menjalankannya begitu.
-    //
-    // Sebelum ini, setiap sesi baru mencentang SELURUH ruang event, sehingga
-    // dua belas sesi menghasilkan enam puluh enam pasangan bentrok - dan panel
-    // validasi menolak menandai event Siap karena jadwal yang sebenarnya sah.
+    // Dua ujian tingkat berbeda boleh memakai ruang dan jam yang sama tanpa dianggap benturan ruang.
     $kelas7 = SchoolClass::query()->where('id', $this->event->classes()->pluck('class_id'))->firstOrFail();
     $kelas7->forceFill(['grade_level' => '7'])->save();
 
@@ -620,7 +528,6 @@ it('TIDAK melaporkan benturan ruang untuk dua ujian tingkat berbeda di ruang yan
         'class_id' => $kelas8->id,
     ]);
 
-    // Dua ujian, dua tingkat, RUANG DAN JAM YANG SAMA.
     $pertama = app(ExamRegistrar::class)->buat($this->event, [
         'subject_id' => $this->mapel->id,
         'title' => 'B. Indonesia 7',
@@ -668,9 +575,6 @@ it('TIDAK melaporkan benturan ruang untuk dua ujian tingkat berbeda di ruang yan
 });
 
 it('tetap melaporkan benturan ruang untuk dua ujian di TINGKAT YANG SAMA', function () {
-    // Dua ujian di tingkat yang sama memperebutkan ruang yang sama pada jam
-    // yang sama - di situ ruangnya benar-benar kurang, dan sekolah harus
-    // menambah ruang atau menggeser jam.
     $kelas8 = SchoolClass::query()
         ->where('id', $this->event->classes()->pluck('class_id'))
         ->firstOrFail();
@@ -724,8 +628,7 @@ it('tetap melaporkan benturan ruang untuk dua ujian di TINGKAT YANG SAMA', funct
 });
 
 it('memperlakukan ujian tanpa kelas sasaran sebagai SEMUA tingkat', function () {
-    // Ujian tanpa kelas sasaran berlaku untuk seluruh peserta event, sehingga
-    // ia bersinggungan dengan setiap tingkat - bukan "tidak punya tingkat".
+    // Kelas sasaran kosong berarti seluruh peserta event sehingga bersinggungan dengan semua tingkat.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
     $mapel2 = Subject::factory()->create([
         'school_id' => $this->sekolah->id,
@@ -739,8 +642,6 @@ it('memperlakukan ujian tanpa kelas sasaran sebagai SEMUA tingkat', function () 
         'subject_id' => $mapel2->id,
     ]);
 
-    // Ujian kedua TANPA kelas sasaran = semua kelas event, termasuk kelas yang
-    // sudah dipegang ujian pertama.
     ujianJamSama($this->event, $mapel2, $this->admin, []);
 
     foreach ($this->event->exams()->with('sessions')->get() as $u) {
@@ -759,8 +660,6 @@ it('memperlakukan ujian tanpa kelas sasaran sebagai SEMUA tingkat', function () 
     expect($data['ujian']->id)->not->toBeNull();
 });
 
-/* --------------------------------------------------------- Isolasi tenant */
-
 it('membalas 404 untuk ujian milik sekolah lain', function () {
     $tahunLain = AcademicYear::factory()->untukSekolah($this->lain)->create();
     $semesterLain = Semester::factory()->create([
@@ -771,8 +670,7 @@ it('membalas 404 untuk ujian milik sekolah lain', function () {
     $eventLain = siapkanEvent($this->lain, $tahunLain, $semesterLain, $adminLain);
     $data = jadwalkan($eventLain, $eventLain->subjects()->first()->subject, $adminLain);
 
-    // 404 dan bukan 403: 403 membuktikan barisnya ada, dan itu sudah
-    // membocorkan satu bit tentang sekolah lain.
+    // Mengembalikan 404 (bukan 403) agar keberadaan resource sekolah lain tidak bocor.
     masukSebagai($this, $this->admin)->get("/admin/events/{$eventLain->id}/jadwal")
         ->assertNotFound();
 
@@ -789,9 +687,7 @@ it('membalas 404 untuk ujian milik sekolah lain', function () {
 });
 
 it('menolak ujian milik event lain di sekolah yang sama', function () {
-    // Scope tenant TIDAK menutup ini: sekolahnya memang sama. Yang menutupnya
-    // adalah abort_unless di controller, dan tanpa test ini pemeriksaan itu
-    // bisa hilang tanpa satu pun test gagal.
+    // Sekolah sama sehingga tidak tertangkap scope tenant; harus ditolak oleh pemeriksaan milik event di controller.
     $lain = siapkanEvent($this->sekolah, $this->tahun, $this->semester, $this->admin);
     $data = jadwalkan($lain, $lain->subjects()->first()->subject, $this->admin);
 
@@ -811,8 +707,7 @@ it('menolak sesi milik ujian lain di URL ujian yang sama', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
     $lain = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Kedua sesi ada di event yang sama, sehingga pastikanMilikEvent lolos -
-    // yang menangkapnya adalah pastikanSesiMilikUjian.
+    // Kedua sesi di event sama sehingga harus ditangkap oleh pastikanSesiMilikUjian.
     masukSebagai($this, $this->admin)->post("/admin/events/{$this->event->id}/ujian/{$data['ujian']->id}/sesi/{$lain['sesi']->id}/mulai")
         ->assertNotFound();
 });
@@ -840,8 +735,6 @@ it('menolak ruang-sesi milik event lain saat menugaskan pengawas', function () {
         ->assertNotFound();
 });
 
-/* -------------------------------------------------------------- Token §9.7 */
-
 it('menerbitkan satu token per sesi dan mencabut yang lama', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
@@ -851,9 +744,7 @@ it('menerbitkan satu token per sesi dan mencabut yang lama', function () {
 
     $kedua = app(TokenSesi::class)->terbitkan($data['sesi'], $this->admin->id);
 
-    // Keputusan §24 #6. Menerbitkan ulang MENCABUT yang lama: tanpa itu,
-    // token yang sudah difoto siswa tetap berlaku, dan tidak ada yang tahu
-    // berapa banyak token sah yang beredar untuk satu sesi.
+    // Menerbitkan ulang harus mencabut token lama agar hanya satu token aktif per sesi.
     expect($pertama->refresh()->revoked_at)->not->toBeNull()
         ->and($kedua['token']->revoked_at)->toBeNull()
         ->and(ExamToken::query()->where('exam_session_id', $data['sesi']->id)->whereNull('revoked_at')->count())->toBe(1);
@@ -864,8 +755,7 @@ it('menolak token di luar jendela berlakunya', function () {
 
     $token = ExamToken::query()->where('exam_session_id', $data['sesi']->id)->first();
 
-    // Diterbitkan untuk sesi Desember, dan hari ini bukan Desember - sehingga
-    // tokennya belum masuk jendelanya.
+    // Sesi dijadwalkan untuk Desember sehingga token belum masuk jendela berlakunya.
     expect($token->berlaku())->toBeFalse()
         ->and($token->status(false))->toBe(StatusToken::Draft)
         ->and(app(TokenSesi::class)->bacaBerwenang($token, $this->admin))->toBeNull();
@@ -873,9 +763,7 @@ it('menolak token di luar jendela berlakunya', function () {
     masukSebagai($this, $this->admin)->post("/admin/events/{$this->event->id}/token/{$token->id}/baca")
         ->assertRedirect();
 
-    // Tidak ada baris riwayat yang ditulis: pembacaan yang DITOLAK bukan
-    // pembukaan, dan mencatatnya akan membuat riwayat plate 18 memuat
-    // kejadian yang tidak pernah terjadi.
+    // Pembacaan yang ditolak tidak boleh menulis baris riwayat.
     expect($token->views()->count())->toBe(0);
 });
 
@@ -893,8 +781,6 @@ it('mencatat setiap pembacaan token yang berwenang', function () {
         ->assertRedirect()
         ->assertSessionHas('kode_token');
 
-    // Anotasi plate 18: "setiap pembukaan token dicatat: kalau token bocor,
-    // asalnya bisa ditelusuri ke satu akun."
     expect($token->views()->count())->toBe(1)
         ->and($token->views()->first()->user_id)->toBe($this->admin->id)
         ->and($token->status(true))->toBe(StatusToken::Dibuka);
@@ -911,8 +797,7 @@ it('tidak memengaruhi token sesi lain saat satu token dicabut', function () {
         'event_room_id' => $this->ruang->pluck('id')->all(),
     ]);
 
-    // Token hanya bisa terbit untuk sesi yang setiap ruangnya sudah diawasi
-    // (lihat TokenSesi) - jadi pengawasnya ditugaskan lebih dulu.
+    // TokenSesi mensyaratkan setiap ruang sesi sudah memiliki pengawas.
     tugaskanTiapRuang($sesi2->rooms()->orderBy('id')->get(), $this->event, $this->admin);
 
     $token2 = app(TokenSesi::class)->terbitkan($sesi2, $this->admin->id)['token'];
@@ -927,9 +812,6 @@ it('tidak memengaruhi token sesi lain saat satu token dicabut', function () {
 });
 
 it('menolak menerbitkan token untuk sesi yang belum punya pengawas', function () {
-    // Sesi dibangun tanpa penugasan sama sekali. Token yang terbit untuk ruang
-    // tanpa pengawas adalah token yang tidak ada yang memverifikasi - dan ia
-    // terbit tanpa satu pun tanda bahwa ada yang kurang.
     $ujian = app(ExamRegistrar::class)->buat($this->event, [
         'subject_id' => $this->mapel->id,
         'title' => 'Tanpa Pengawas',
@@ -956,8 +838,6 @@ it('menolak menerbitkan token untuk sesi yang belum punya pengawas', function ()
         ->and(ExamToken::query()->where('exam_session_id', $sesi->id)->count())->toBe(0);
 });
 
-/* ------------------------------------------------------------- Sesi §9.3 */
-
 it('menolak sesi yang batas mulainya mendahului pembukaannya', function () {
     $ujian = app(ExamRegistrar::class)->buat($this->event, [
         'subject_id' => $this->mapel->id,
@@ -966,9 +846,7 @@ it('menolak sesi yang batas mulainya mendahului pembukaannya', function () {
         'class_id' => [],
     ], $this->admin->id);
 
-    // Diperiksa di SesiService, bukan hanya di Form Request: seeder,
-    // penggandaan jadwal, dan impor juga membuat sesi, dan ketiganya tidak
-    // melewati Form Request.
+    // Validasi ditegakkan di SesiService agar berlaku juga di luar Form Request.
     expect(fn () => app(SesiService::class)->buat($ujian, [
         'access_opens_at' => '2026-12-01 09:00:00',
         'access_closes_at' => '2026-12-01 07:30:00',
@@ -984,9 +862,6 @@ it('menolak batas akhir mutlak yang lebih awal dari batas mulai', function () {
         'class_id' => [],
     ], $this->admin->id);
 
-    // Yang paling mudah terlewat: jendela masuknya masih terbuka ketika
-    // ujiannya sudah harus berhenti, dan siswa yang memakainya kehilangan
-    // waktu mengerjakan tanpa ada yang tahu mengapa.
     expect(fn () => app(SesiService::class)->buat($ujian, [
         'access_opens_at' => '2026-12-01 07:30:00',
         'access_closes_at' => '2026-12-01 10:00:00',
@@ -1017,13 +892,8 @@ it('menolak membuka sesi yang ruangnya belum punya pengawas', function () {
     expect($sesi->refresh()->status)->toBe(StatusSesi::Siap);
 });
 
-/* ------------------------------------------------- Siapkan sesi (2026-11-07) */
-
 it('menyiapkan sesi lalu membukanya', function () {
-    // Test ini yang membuktikan bugnya tertutup dari ujung ke ujung, bukan
-    // sekadar bahwa methodnya ada. Sebelum `siapkan()`, langkah kedua di sini
-    // SELALU ditolak: sesi yang lahir dari laman jadwal berstatus Draft, dan
-    // graf StatusSesi melarang Draft -> Berjalan.
+    // Memverifikasi transisi lengkap Draft -> Siap -> Berjalan lewat rute.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     expect($data['sesi']->refresh()->status)->toBe(StatusSesi::Draft);
@@ -1042,8 +912,7 @@ it('menyiapkan sesi lalu membukanya', function () {
 });
 
 it('menolak menyiapkan sesi yang sudah berjalan', function () {
-    // Graf menolak Berjalan -> Siap, dan penolakannya harus muncul sebagai
-    // pesan yang bisa dibaca Admin - bukan 500.
+    // Transisi ilegal Berjalan -> Siap harus mengembalikan flash galat, bukan 500.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     app(SesiService::class)->siapkan($data['sesi']);
@@ -1067,17 +936,6 @@ it('menolak sesi milik ujian lain lewat rute siapkan', function () {
     expect($lain['sesi']->refresh()->status)->toBe(StatusSesi::Draft);
 });
 
-/* -------------------------------------------------- Batalkan sesi (2026-11-11) */
-
-/*
- * Pembatalan sesi punya penulisnya sejak 2026-11-11.
- *
- * Sebelumnya `StatusSesi::Batal` hanya ADA: enumnya, grafnya, dan lima
- * pembacanya sudah benar sejak Fase 5, tetapi tidak ada satu pun yang bisa
- * memindahkan sesi ke sana. Satu-satunya jalan keluar untuk sesi yang batal
- * terselenggara adalah menghapus - dan penghapusan itulah yang ditolak
- * `PembersihRuangSesiService` ketika ruangnya berisi berita acara.
- */
 it('membatalkan sesi, mencatat alasannya, dan mencabut tokennya', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
@@ -1094,15 +952,12 @@ it('membatalkan sesi, mencatat alasannya, dan mencabut tokennya', function () {
     expect($sesi->status)->toBe(StatusSesi::Batal)
         ->and($sesi->cancel_reason)->toBe('Listrik padam di seluruh gedung')
         ->and($sesi->cancelled_at)->not->toBeNull()
-        // Token yang sudah beredar TIDAK boleh tetap sah: sesi yang batal
-        // tidak punya pintu masuk, dan token yang masih berlaku berarti
-        // kredensial yang dibacakan pengawas tetap membuka gerbang.
+        // Membatalkan sesi harus sekaligus mencabut token aktifnya.
         ->and($sesi->tokenAktif())->toBeNull();
 });
 
 it('membatalkan sesi tanpa alasan, dan menyimpannya sebagai kosong', function () {
-    // Alasan memang tidak wajib, tetapi kolomnya harus tetap null - bukan
-    // string kosong yang harus diingat-ingat setiap kali dibaca.
+    // Alasan opsional harus tersimpan sebagai null, bukan string kosong.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     masukSebagai($this, $this->admin)
@@ -1113,9 +968,6 @@ it('membatalkan sesi tanpa alasan, dan menyimpannya sebagai kosong', function ()
 });
 
 it('membatalkan sesi yang sudah berjalan', function () {
-    // Sesi yang sedang berjalan tetap bisa dibatalkan - grafnya memang
-    // mengizinkan, dan itulah kejadian yang paling sering: ujiannya sudah
-    // dimulai ketika ruangnya harus dikosongkan.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     app(SesiService::class)->siapkan($data['sesi']);
@@ -1157,9 +1009,6 @@ it('menolak sesi milik ujian lain lewat rute batal', function () {
 });
 
 it('membatalkan sesi yang berita acaranya sudah final - satu-satunya jalan keluar', function () {
-    // Inilah alasan fiturnya ada. `hapusSesi()` menolaknya dengan pesan
-    // "Batalkan sesinya alih-alih menghapusnya", dan sampai sekarang tidak
-    // ada tombol "Batalkan" mana pun.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     SessionReport::create([
@@ -1180,27 +1029,12 @@ it('membatalkan sesi yang berita acaranya sudah final - satu-satunya jalan kelua
         ->assertSessionHas('sukses');
 
     expect($data['sesi']->refresh()->status)->toBe(StatusSesi::Batal)
-        // Berita acaranya TETAP ADA. Itu seluruh gunanya: sesi yang batal
-        // bukan berarti ruangannya tidak pernah kejadian apa-apa.
+        // Berita acara final tetap dipertahankan saat sesi dibatalkan.
         ->and(SessionReport::query()->where('exam_session_room_id', $data['ruang']->first()->id)->exists())->toBeTrue();
 });
 
 it('menghapus sesi yang kode pindainya sudah punya pengakuan siswa', function () {
-    // Regresi 2026-11-15. Rantai FK-nya menjebak dengan cara yang tidak
-    // terbaca dari kode mana pun:
-    //
-    //   exam_sessions        CASCADE  -> exam_session_rooms
-    //   exam_session_rooms   CASCADE  -> attendance_scan_codes
-    //   attendance_scan_codes RESTRICT -> attendance_acknowledgements
-    //
-    // `PembersihRuangSesiService` membersihkan berita acara dan insiden,
-    // tetapi tidak kedua tabel Fase 6 itu - sehingga penghapusan berhenti di
-    // pengakuannya dengan galat 1451 yang menyebut `pengakuan_kode`, tanpa
-    // menyebut kode pindai sama sekali.
-    //
-    // Kode pindai terbit sendiri setiap laman presensi dimuat, TANPA syarat
-    // status sesi - jadi pengakuan bisa ada untuk ujian yang belum pernah
-    // berjalan. Menahannya berarti jadwal yang salah tidak bisa dibuang.
+    // Penghapusan sesi harus membersihkan attendance_scan_codes dan attendance_acknowledgements sebelum FK RESTRICT memblokir.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $ruang = $data['ruang']->first();
@@ -1229,11 +1063,7 @@ it('menghapus sesi yang kode pindainya sudah punya pengakuan siswa', function ()
         ->assertSessionHas('sukses');
 
     expect(ExamSession::query()->find($data['sesi']->id))->toBeNull()
-        // Kode pindainya ikut hilang - ia tidak bermakna di luar ruangnya.
         ->and(AttendanceScanCode::query()->where('id', $kode->id)->exists())->toBeFalse()
-        // Dan pengakuannya juga, karena RESTRICT-nya menuntut urutan itu.
-        // Ia lahir dari tindakan siswa memindai, bukan dari pengamatan
-        // pengawas - sehingga berbeda dari insiden, yang tetap MEMBLOKIR.
         ->and(AttendanceAcknowledgement::query()->where('exam_participant_id', $peserta->id)->exists())->toBeFalse();
 });
 
@@ -1254,10 +1084,7 @@ it('mengirim alasan pembatalan di baris jadwal', function () {
 });
 
 it('tidak memindahkan event saat sesinya dibatalkan', function () {
-    // `tutup()` memindahkan event ke Selesai bila sesi terakhir ditutup;
-    // pembatalan TIDAK. Sesi yang batal adalah sesi yang tidak jadi
-    // dijalankan, dan Admin harus tetap bisa menyusun sesi penggantinya di
-    // event yang sama - lihat docblock SesiService::batalkan().
+    // Berbeda dengan tutup(), membatalkan sesi tidak memindahkan status event.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $sebelum = $this->event->refresh()->status;
@@ -1268,9 +1095,7 @@ it('tidak memindahkan event saat sesinya dibatalkan', function () {
 });
 
 it('tidak lagi mengirim status ujian ke panel', function () {
-    // `exams.status` dijatuhkan 2026-11-07 (migrasi 0016_01_01_000030). Kalau
-    // propnya muncul lagi di sini, berarti ada yang menambahkan kolomnya
-    // kembali - dan chip yang selalu berbunyi "draft" ikut kembali bersamanya.
+    // Kolom exams.status sudah dihapus sehingga tidak boleh dikirim lagi sebagai prop.
     jadwalkan($this->event, $this->mapel, $this->admin);
 
     masukSebagai($this, $this->admin)->get("/admin/events/{$this->event->id}/jadwal")
@@ -1283,16 +1108,7 @@ it('tidak lagi mengirim status ujian ke panel', function () {
 });
 
 it('mewarisi paket yang sudah terpasang di mapel saat ujian dibuat', function () {
-    // Cacat 07 Nov 2026, dan bentuknya satu baris yang tidak ada.
-    //
-    // Admin memasang paket di plate 15 lewat `PemasanganPaket`, lalu membuat
-    // ujiannya di plate 16 untuk mapel YANG SAMA. Paket itu sudah diketahui
-    // pada saat ujiannya lahir - tetapi `simpanUjian()` tidak pernah
-    // mengirimkan `question_package_id` (field itu tidak ada di daftar
-    // validasinya), sehingga setiap ujian lahir dengan paket null, snapshot
-    // `exam_questions` kosong, dan anak yang membuka gerbangnya menerima
-    // "Ujian ini tidak punya butir soal. Hubungi Admin sebelum memulai." -
-    // di ruang ujian, pada hari ujian.
+    // Jika mapel sudah dipasangi paket di event, pembuatan ujian otomatis mewarisi paket dan membekukan snapshotnya.
     $sekolah = School::find($this->event->school_id);
     $guru = User::factory()->guru()->untukSekolah($sekolah)->create();
 
@@ -1320,13 +1136,9 @@ it('mewarisi paket yang sudah terpasang di mapel saat ujian dibuat', function ()
     $ujian = Exam::query()->orderByDesc('id')->firstOrFail();
 
     expect($ujian->question_package_id)->toBe($paket->id)
-        // Dan yang menentukan bagi siswa: SNAPSHOTNYA benar-benar tertulis.
-        // Paket yang tercatat di kolom tetapi tidak dibekukan menghasilkan
-        // gerbang yang menerima ujiannya dan pengerjaan yang kosong.
+        // Pastikan snapshot exam_questions ikut tertulis, bukan hanya kolom question_package_id.
         ->and(ExamQuestion::query()->where('exam_id', $ujian->id)->count())->toBe(1);
 
-    // Panel jadwal membacanya sebagai "sudah dibekukan" - dan itu yang
-    // mengunci mapelnya dari penggantian.
     masukSebagai($this, $this->admin)->get("/admin/events/{$this->event->id}/jadwal")
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
@@ -1336,20 +1148,10 @@ it('mewarisi paket yang sudah terpasang di mapel saat ujian dibuat', function ()
 });
 
 it('membangkitkan judul ujian dari jenis event, mapel, dan tingkat', function () {
-    // Kolom "Judul ujian" tidak lagi tampil di panel Tambah ujian. Yang
-    // dibangkitkan server harus memakai jenis dari EVENT, bukan jenis
-    // per-ujian yang sudah tidak dipilih di mana pun: memakai pilihan lokal
-    // berarti satu event bisa berisi dua jenis ujian yang berbeda, dan judul
-    // yang dibaca di jadwal serta berita acara ikut berselisih.
-    //
-    // Tingkatnya ikut, karena satu event memuat mapel yang sama untuk tiga
-    // tingkat - "Informatika" saja tidak membedakan ujian 7 dan ujian 9.
+    // Tanpa judul eksplisit, server membangkitkan judul dari jenis event, mapel, dan tingkat.
     $this->event->forceFill(['event_type' => 'Ujian tengah semester'])->save();
 
-    // Kelas sasaran kosong berarti "seluruh peserta event", jadi tingkatnya
-    // diambil dari mapelnya - dan `SubjectFactory` memilih dari
-    // ['X', 'XI', 'XII', null], sehingga nilainya ditetapkan di sini
-    // daripada bergantung pada undian.
+    // Tetapkan grade_level eksplisit karena SubjectFactory mengacak nilainya (termasuk null).
     $this->mapel->forceFill(['grade_level' => 'IX'])->save();
 
     masukSebagai($this, $this->admin)->post("/admin/events/{$this->event->id}/ujian", [
@@ -1361,15 +1163,11 @@ it('membangkitkan judul ujian dari jenis event, mapel, dan tingkat', function ()
     $ujian = Exam::query()->orderByDesc('id')->firstOrFail();
 
     expect($ujian->title)->toBe('Ujian tengah semester - '.$this->mapel->name.' #IX')
-        // `exam_type` ikut menyalin jenis event - kolomnya masih dibaca
-        // laporan lama, dan nilai kosong di sana berarti laporan yang tidak
-        // menyebut jenis ujiannya sama sekali.
+        // exam_type tetap menyalin jenis event untuk kompatibilitas laporan.
         ->and($ujian->exam_type)->toBe('Ujian tengah semester');
 });
 
 it('mengambil tingkat dari kelas sasaran, bukan dari mapelnya', function () {
-    // Kelas yang dicentang lebih menentukan daripada mapel: ujian yang
-    // ditargetkan ke satu kelas harus menyebut tingkat kelas ITU.
     $kelas = SchoolClass::query()
         ->where('id', $this->event->classes()->pluck('class_id'))
         ->firstOrFail();
@@ -1392,8 +1190,6 @@ it('mengambil tingkat dari kelas sasaran, bukan dari mapelnya', function () {
 });
 
 it('tidak menulis tingkat bila kelas sasarannya mencampur dua tingkat', function () {
-    // "#7" untuk ujian yang dikerjakan kelas 7 DAN 9 lebih menyesatkan
-    // daripada tidak menyebut tingkat sama sekali.
     $kelas = SchoolClass::query()
         ->where('id', $this->event->classes()->pluck('class_id'))
         ->firstOrFail();
@@ -1424,9 +1220,6 @@ it('tidak menulis tingkat bila kelas sasarannya mencampur dua tingkat', function
 });
 
 it('tetap memakai judul eksplisit yang dikirim pemanggil', function () {
-    // Test, impor, dan service lain mengirim judul sendiri. Membangkitkan
-    // ulang di atas nilai yang sudah diberikan berarti menimpa judul yang
-    // memang disengaja.
     $ujian = app(ExamRegistrar::class)->buat($this->event, [
         'subject_id' => $this->mapel->id,
         'title' => 'Susulan '.$this->mapel->name,
@@ -1438,10 +1231,7 @@ it('tetap memakai judul eksplisit yang dikirim pemanggil', function () {
 });
 
 it('mengirim jenis event ke panel jadwal untuk pratinjau judul', function () {
-    // Pratinjau judul di panel Tambah ujian dihitung di peramban dari jenis
-    // event dan mapel terpilih. Tanpa `event.jenis`, pratinjaunya berbunyi
-    // hanya nama mapel - dan Admin melihat bentuk yang berbeda dari yang
-    // benar-benar tersimpan.
+    // Prop event.jenis diperlukan frontend untuk pratinjau judul ujian.
     masukSebagai($this, $this->admin)->get("/admin/events/{$this->event->id}/jadwal")
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
@@ -1452,13 +1242,7 @@ it('mengirim jenis event ke panel jadwal untuk pratinjau judul', function () {
 });
 
 it('membekukan paket yang dipasang sesudah ujiannya lahir, saat sesinya disiapkan', function () {
-    // Urutan kerja yang docblock `ExamRegistrar::bekukanPaket()` janjikan
-    // sendiri: "Admin menyusun jadwal lebih dulu, dan paketnya dipasang
-    // Gurunya belakangan." Janji itu tidak punya pelaksananya sampai
-    // 07 Nov 2026 - `bekukanPaket()` hanya dipanggil `buat()`, sekali, pada
-    // saat paketnya belum ada. Ujian seperti itu tetap kosong selamanya,
-    // walau paketnya kemudian dipasang, dan kegagalannya baru muncul di
-    // depan siswa.
+    // Paket yang dipasang setelah ujian dibuat harus dibekukan saat sesi disiapkan.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     expect($data['ujian']->question_package_id)->toBeNull()
@@ -1482,7 +1266,6 @@ it('membekukan paket yang dipasang sesudah ujiannya lahir, saat sesinya disiapka
 
     $baris = $this->event->subjects()->where('subject_id', $this->mapel->id)->firstOrFail();
 
-    // Dipasang SESUDAH ujian dan sesinya ada.
     app(PemasanganPaket::class)->pasang((int) $baris->id, $paket->id, $this->admin->id);
 
     masukSebagai($this, $this->admin)
@@ -1495,12 +1278,7 @@ it('membekukan paket yang dipasang sesudah ujiannya lahir, saat sesinya disiapka
 });
 
 it('menolak menyiapkan sesi ketika paket mapelnya belum berisi butir soal', function () {
-    // Paket kosong adalah ujian yang bisa dijadwalkan, ditempati 300 siswa,
-    // dan baru ketahuan kosong saat tokennya dibuka. `PembekuPaket` sudah
-    // menolaknya dengan ValidationException sejak Fase 4 - yang belum ada
-    // sampai 07 Nov 2026 adalah jalur yang MEMANGGILNYA sesudah ujian lahir,
-    // sehingga penolakan itu tidak pernah sampai ke Admin yang menyiapkan
-    // sesinya.
+    // Paket tanpa butir soal harus ditolak saat menyiapkan sesi sebelum status berpindah.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $sekolah = School::find($this->event->school_id);
@@ -1518,14 +1296,9 @@ it('menolak menyiapkan sesi ketika paket mapelnya belum berisi butir soal', func
         ->post("/admin/events/{$this->event->id}/ujian/{$data['ujian']->id}/sesi/{$data['sesi']->id}/siapkan")
         ->assertSessionHasErrors('question_package_id');
 
-    // Dan sesinya TETAP Draft. Penolakannya terjadi sebelum statusnya
-    // berpindah - sesi yang berstatus Siap dengan snapshot kosong adalah sesi
-    // yang dilaporkan siap dijalankan padahal tidak.
     expect($data['sesi']->refresh()->status)->toBe(StatusSesi::Draft)
         ->and(ExamQuestion::query()->where('exam_id', $data['ujian']->id)->count())->toBe(0);
 });
-
-/* --------------------------------------------------------- Penempatan §9.5 */
 
 it('menolak menyebar peserta ketika kursinya kurang', function () {
     $kecil = $this->ruang->first();
@@ -1550,18 +1323,11 @@ it('menolak menyebar peserta ketika kursinya kurang', function () {
     expect(fn () => app(PenempatanService::class)->sebar($ujian, $sesi))
         ->toThrow(DomainException::class);
 
-    // Penolakan terjadi SEBELUM satu baris pun ditulis, sehingga keadaan
-    // setengah jadi tidak pernah ada - tidak ada siswa yang punya ruang
-    // sementara sisanya menggantung.
+    // Penolakan harus terjadi sebelum satu baris penempatan pun ditulis.
     expect(ExamParticipant::query()->whereNotNull('exam_session_room_id')->count())->toBe(0);
 });
 
-/* ----------------------------------------------- Gerbang kesiapan §6.5 */
-
 it('menolak menandai event siap selama masih ada benturan ruang', function () {
-    // Fase 3 hanya memeriksa kelengkapan; Fase 5 memeriksa jadwal yang
-    // SEBENARNYA. Sebuah event dengan dua sesi yang bertumpang di ruang yang
-    // sama BUKAN event yang siap, betapa pun lengkap daftar kelas dan mapelnya.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $sesi2 = app(SesiService::class)->buat($data['ujian'], [
@@ -1617,8 +1383,6 @@ it('menolak menandai event siap selama masih ada benturan ruang', function () {
         ->and($this->event->refresh()->status)->toBe(EventStatus::Preparation);
 });
 
-/* ----------------------------------------------------------- Halaman */
-
 it('merender ketiga laman ujian dengan datanya', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
@@ -1654,10 +1418,7 @@ it('merender ketiga laman ujian dengan datanya', function () {
 it('mengirim nada chip token dari server, bukan dari nadaStatus()', function () {
     jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Token sesi Desember dibaca hari ini: belum masuk jendelanya, sehingga
-    // statusnya `draft`. nadaStatus() di ui.tsx kebetulan menjatuhkan `draft`
-    // ke mute - benar secara kebetulan - tetapi `dibuka` juga jatuh ke mute,
-    // dan itu salah. Karena itu nadanya datang dari StatusToken::nada().
+    // Nada chip harus datang dari StatusToken::nada() di server, bukan fallback nadaStatus() di frontend.
     masukSebagai($this, $this->admin)->get("/admin/events/{$this->event->id}/token")
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('baris.0.status', StatusToken::Draft->value)
@@ -1669,7 +1430,6 @@ it('menghitung butir kesiapan ujian secara nyata', function () {
     $admin = $this->admin;
     $sekolah = $this->sekolah;
 
-    // Tanpa jadwal sama sekali: keempat butir ujian gagal.
     $laporan = app(EventReadiness::class)->periksa($this->event);
 
     $ujianButir = collect($laporan['butir'])->keyBy('kunci');
@@ -1678,12 +1438,7 @@ it('menghitung butir kesiapan ujian secara nyata', function () {
         ->and($ujianButir['pengawas']['keadaan'])->toBe('belum')
         ->and($ujianButir['token']['keadaan'])->toBe('belum')
         ->and($ujianButir['kapasitas']['keadaan'])->toBe('belum')
-
-        // Paket soal MENOLAK sejak Fase 4: bank soal sudah ada, sehingga
-        // butir ini pindah dari 'menunggu' ke 'belum' - satu baris, persis
-        // seperti yang dijanjikan docblock EventReadiness. Mapelnya sudah
-        // ditetapkan tetapi belum dipasangi paket, jadi jawabannya 'belum'
-        // dan pesannya menyebut mapel mana yang menunggu.
+        // Mapel sudah ditetapkan tetapi belum dipasangi paket sehingga statusnya 'belum'.
         ->and($ujianButir['paket']['keadaan'])->toBe('belum')
         ->and($ujianButir['paket']['keterangan'])->toContain('Belum ada paket soal untuk:');
 
@@ -1700,10 +1455,7 @@ it('menghitung butir kesiapan ujian secara nyata', function () {
         ->where('exam_session_id', $data['sesi']->id)
         ->update(['valid_from' => now()->subMinutes(30), 'valid_until' => now()->addHours(2)]);
 
-    // Dipasang lewat service yang sama dengan yang dipakai Admin di plate 15,
-    // bukan dengan menulis kolomnya: menulis langsung melewati penulisan
-    // riwayat, dan gate yang hijau karena kolom yang dikarang test bukan gate
-    // yang hijau di produksi.
+    // Pasang paket lewat service agar riwayat pemasangan ikut tertulis.
     $sekolah = School::find($this->event->school_id);
     $guruPenulis = User::factory()->guru()->untukSekolah($sekolah)->create();
 
@@ -1726,8 +1478,6 @@ it('menghitung butir kesiapan ujian secara nyata', function () {
     $laporan = app(EventReadiness::class)->periksa($this->event->refresh());
     $ujianButir = collect($laporan['butir'])->keyBy('kunci');
 
-    // Kelimanya ok, dan nol butir yang menunggu. Sejak Fase 4 tidak ada lagi
-    // butir kesiapan yang menggantung pada komponen yang belum dibangun.
     expect($ujianButir['jadwal']['keadaan'])->toBe('ok')
         ->and($ujianButir['pengawas']['keadaan'])->toBe('ok')
         ->and($ujianButir['token']['keadaan'])->toBe('ok')
@@ -1737,13 +1487,7 @@ it('menghitung butir kesiapan ujian secara nyata', function () {
         ->and($laporan['gagal'])->toBe(0);
 });
 
-/* ------------------------------------------- Ubah ujian (panel plate 16) */
-
 it('mengubah ujian dari laman jadwal', function () {
-    // Ujian lahir di laman ini, jadi salah ketik durasinya harus bisa
-    // ditambal di laman ini juga. Tanpa jalur ubah, satu-satunya jalan
-    // adalah menghapus ujiannya - dan menghapusnya berarti kehilangan
-    // sesinya, penempatannya, dan tokennya.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $kelas = SchoolClass::query()
@@ -1761,6 +1505,7 @@ it('mengubah ujian dari laman jadwal', function () {
             'max_attempts' => 3,
             'class_id' => [$kelas->id],
             'shuffle_questions' => true,
+            'group_questions_by_type' => true,
             'allow_back_navigation' => false,
         ],
     )->assertRedirect();
@@ -1773,16 +1518,13 @@ it('mengubah ujian dari laman jadwal', function () {
         ->and($ujian->duration_minutes)->toBe(120)
         ->and($ujian->max_attempts)->toBe(3)
         ->and($ujian->shuffle_questions)->toBeTrue()
+        ->and($ujian->group_questions_by_type)->toBeTrue()
         ->and($ujian->allow_back_navigation)->toBeFalse()
         ->and($ujian->classes()->pluck('class_id')->all())->toBe([$kelas->id]);
 });
 
 it('mengirim nilai ujian untuk panel ubah', function () {
-    // Panel ubah memuat seluruh nilainya dari props. Tanpa `mapel_id`,
-    // `jenis`, dan `kelas_id`, formnya terbuka dengan mapel pertama di
-    // daftar dan centang kelas yang KOSONG - dan menyimpan durasi saja akan
-    // menghapus seluruh kelas sasaran ujiannya tanpa satu pun galat, karena
-    // daftar kosong berarti "seluruh peserta event".
+    // Panel ubah membutuhkan mapel_id, jenis, dan kelas_id agar menyimpan form tidak menghapus kelas sasaran.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $kelas = SchoolClass::query()
@@ -1794,6 +1536,7 @@ it('mengirim nilai ujian untuk panel ubah', function () {
         'instructions' => 'Kerjakan sendiri.',
         'max_attempts' => 2,
         'shuffle_questions' => true,
+        'group_questions_by_type' => true,
         'allow_back_navigation' => false,
         'class_id' => [$kelas->id],
     ]);
@@ -1808,22 +1551,98 @@ it('mengirim nilai ujian untuk panel ubah', function () {
             ->where('ujian.0.instruksi', 'Kerjakan sendiri.')
             ->where('ujian.0.percobaan', 2)
             ->where('ujian.0.acak_soal', true)
+            ->where('ujian.0.urut_jenis_soal', true)
             ->where('ujian.0.boleh_kembali', false)
             ->where('ujian.0.kelas_id', [$kelas->id])
             ->where('ujian.0.ada_paket', false)
         );
 });
 
+it('mengurutkan soal pilihan ganda lebih dulu saat group_questions_by_type aktif', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $ujian = $data['ujian'];
+    $ujian->forceFill([
+        'group_questions_by_type' => true,
+        'shuffle_questions' => true,
+    ])->save();
+
+    \App\Domain\Exam\Models\ExamQuestion::query()->where('exam_id', $ujian->id)->delete();
+
+    $buatButir = function (int $posisi, \App\Domain\Question\Enums\JenisSoal $jenis) use ($ujian) {
+        return \App\Domain\Exam\Models\ExamQuestion::create([
+            'school_id' => $ujian->school_id,
+            'exam_id' => $ujian->id,
+            'position' => $posisi,
+            'bobot' => 1,
+            'question_id' => $posisi,
+            'kode' => "Q-{$posisi}",
+            'jenis' => $jenis,
+            'tingkat' => 'sedang',
+            'judul' => "Soal {$posisi}",
+            'soal_json' => ['teks' => "Pertanyaan {$posisi}"],
+            'opsi_json' => $jenis === \App\Domain\Question\Enums\JenisSoal::PilihanGanda
+                ? [['id' => 1, 'label' => 'A', 'teks' => 'Opsi A'], ['id' => 2, 'label' => 'B', 'teks' => 'Opsi B']]
+                : [],
+            'butir_json' => [],
+            'kunci_json' => [],
+            'rubrik_json' => [],
+            'skor_json' => [],
+            'pembahasan_json' => [],
+            'media_json' => [],
+            'dibekukan_pada' => now(),
+            'created_at' => now(),
+        ]);
+    };
+
+    $buatButir(1, \App\Domain\Question\Enums\JenisSoal::Uraian);
+    $buatButir(2, \App\Domain\Question\Enums\JenisSoal::PilihanGanda);
+    $buatButir(3, \App\Domain\Question\Enums\JenisSoal::IsianSingkat);
+    $buatButir(4, \App\Domain\Question\Enums\JenisSoal::PilihanGanda);
+
+    $peserta = \App\Domain\Exam\Models\ExamParticipant::query()
+        ->where('exam_id', $ujian->id)
+        ->firstOrFail();
+
+    \App\Domain\Attendance\Models\AttendanceRecord::query()->updateOrCreate(
+        ['exam_participant_id' => $peserta->id],
+        [
+            'school_id' => $ujian->school_id,
+            'attendance_status' => \App\Domain\Attendance\Enums\StatusPresensi::Hadir->value,
+            'verified_at' => now(),
+            'pelaku_label' => 'Pengawas Test',
+        ],
+    );
+
+    $terbit = app(\App\Domain\Exam\Services\TokenSesi::class)->terbitkan($peserta->session, $this->admin->id);
+
+    masukSebagai($this, $peserta->student)
+        ->post("/siswa/ujian/{$peserta->id}/gerbang", ['token' => $terbit['kode']])
+        ->assertRedirect();
+
+    $attempt = \App\Domain\Attendance\Models\ExamAttempt::query()
+        ->where('exam_participant_id', $peserta->id)
+        ->firstOrFail();
+
+    $jenisUrut = \App\Domain\Attendance\Models\AttemptQuestion::query()
+        ->where('exam_attempt_id', $attempt->id)
+        ->with('soal:id,jenis')
+        ->orderBy('display_order')
+        ->get()
+        ->map(fn ($aq) => $aq->soal->jenis->value)
+        ->all();
+
+    expect($jenisUrut)->toBe([
+        'pilihan_ganda',
+        'pilihan_ganda',
+        'isian_singkat',
+        'uraian',
+    ]);
+});
+
 it('mengirim TINGKAT pada pilihan mapel, supaya varian satu mapel bisa dibedakan', function () {
-    // Regresi 2026-11-16. Sekolah boleh menyusun satu mapel per tingkat:
-    // "Pendidikan Agama" ada sebagai PABK-7, PABK-8, dan PABK-9 - tiga baris
-    // dengan NAMA SAMA PERSIS. Tanpa tingkat di labelnya, pilihan mapel di
-    // form Tambah/Ubah ujian menampilkan tiga baris yang berbunyi sama, dan
-    // Admin tidak punya cara membedakan mana yang ia pilih.
+    // Beberapa mapel dapat memiliki nama sama dengan tingkat berbeda, sehingga prop tingkat wajib dikirim.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Mapel kedua, nama SAMA, kode dan tingkat berbeda - bentuk yang
-    // dihasilkan penyusunan mapel per tingkat.
     $saudara = Subject::factory()->create([
         'school_id' => $this->sekolah->id,
         'code' => 'PABK-8',
@@ -1848,7 +1667,6 @@ it('mengirim TINGKAT pada pilihan mapel, supaya varian satu mapel bisa dibedakan
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Admin/Event/Jadwal')
-            // Kedua varian dikirim, dan KEDUANYA membawa tingkatnya.
             ->where('mapel', fn ($m) => collect($m)->contains(
                 fn (array $x) => $x['id'] === $saudara->id && $x['tingkat'] === '8',
             ))
@@ -1861,16 +1679,7 @@ it('mengirim TINGKAT pada pilihan mapel, supaya varian satu mapel bisa dibedakan
 });
 
 it('mengirim tingkat kelas sasaran pada setiap ujian, supaya tingkat tidak tertukar', function () {
-    // Regresi 2026-11-16. Dua ujian Matematika di kelas X dan XI dulu tampil
-    // sebagai baris yang berbunyi sama persis di "Kelola ujian" DAN di pilihan
-    // ujian form Tambah sesi: "UJ-2026-004 · Matematika". Admin yang menyusun
-    // jadwal memilih salah satunya tanpa cara membedakan, dan sesi tertempel
-    // ke tingkat yang salah - baru ketahuan saat siswa berdiri di depan ruang
-    // ujian yang bukan tingkatnya.
-    //
-    // Yang dikirim adalah DAFTAR tingkat: satu kelas sasaran menghasilkan satu
-    // nilai, dan kelas yang mencampur dua tingkat menghasilkan dua - jangan
-    // disamarkan menjadi satu tebakan.
+    // Mengirim daftar tingkat kelas sasaran agar ujian mapel sama lintas tingkat tidak tertukar.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $kelas = SchoolClass::query()
@@ -1895,9 +1704,7 @@ it('mengirim tingkat kelas sasaran pada setiap ujian, supaya tingkat tidak tertu
 });
 
 it('mengirim tingkat kosong bila kelas sasarannya mencampur dua tingkat', function () {
-    // Ujian tanpa kelas sasaran berlaku untuk seluruh peserta event, dan itu
-    // bukan "satu tingkat". Menebak satu nilai di sini akan menempelkan label
-    // tingkat pada ujian yang tidak memilikinya.
+    // Ujian tanpa kelas sasaran berlaku untuk seluruh peserta event sehingga daftar tingkatnya kosong.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     app(ExamRegistrar::class)->perbarui($data['ujian'], [
@@ -1940,9 +1747,6 @@ it('menyimpan waktu minimal pengerjaan dan mengirimkannya ke laman jadwal', func
 });
 
 it('menolak waktu minimal yang melebihi durasi ujian', function () {
-    // Ujian 60 menit dengan minimal 100 menit berarti siswa TIDAK AKAN PERNAH
-    // bisa mengumpulkan: `deadline_at` menutupnya sebagai kedaluwarsa lebih
-    // dulu. Ditolak di form, bukan dibiarkan tersimpan lalu membingungkan.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     masukSebagai($this, $this->admin)
@@ -1959,8 +1763,7 @@ it('menolak waktu minimal yang melebihi durasi ujian', function () {
 });
 
 it('mempertahankan waktu minimal bila form ubah tidak mengirimnya', function () {
-    // `array_key_exists`, bukan `isset`: kunci yang TIDAK ADA berarti form ini
-    // tidak mengurusnya, dan nilainya harus tetap.
+    // Memakai array_key_exists sehingga kunci yang tidak dikirim mempertahankan nilai lama.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
     $data['ujian']->forceFill(['duration_minutes' => 120, 'min_duration_minutes' => 90])->save();
 
@@ -1975,9 +1778,7 @@ it('mempertahankan waktu minimal bila form ubah tidak mengirimnya', function () 
 it('menolak mapel yang tidak ditetapkan di event ini saat ujian diubah', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Mapel sekolah yang sama, tetapi tidak ditetapkan di event ini. Scope
-    // tenant tidak menutupnya - yang menutupnya pemeriksaan di controller,
-    // dan ujian yang mapelnya di luar event tidak muncul di laporan mana pun.
+    // Mapel milik sekolah sama tetapi tidak terdaftar di event ini; ditolak oleh validasi controller.
     $asing = Subject::factory()->create(['school_id' => $this->event->school_id]);
 
     masukSebagai($this, $this->admin)->put(
@@ -1993,9 +1794,7 @@ it('menolak mapel yang tidak ditetapkan di event ini saat ujian diubah', functio
 });
 
 it('mengunci mapel ujian yang soalnya sudah dibekukan', function () {
-    // Snapshot soal berasal dari mapel yang lama. Ujian berlabel Fisika yang
-    // isinya soal Matematika tidak terlihat di layar mana pun - ia baru
-    // ketahuan saat siswa membuka soal pertama di ruang ujian.
+    // Mapel dikunci setelah paket soal dibekukan agar snapshot tidak terpisah dari mapelnya.
     $sekolah = School::find($this->event->school_id);
     $guru = User::factory()->guru()->untukSekolah($sekolah)->create();
 
@@ -2038,8 +1837,7 @@ it('mengunci mapel ujian yang soalnya sudah dibekukan', function () {
 
     expect($ujian->refresh()->subject_id)->toBe($this->mapel->id);
 
-    // Yang lain tetap bisa disimpan: yang dikunci mapelnya saja, bukan
-    // ujiannya. Judul dan durasi masih perlu bisa diperbaiki.
+    // Field lain (judul, durasi) tetap dapat diperbarui selama mapel tidak berubah.
     masukSebagai($this, $this->admin)->put(
         "/admin/events/{$this->event->id}/ujian/{$ujian->id}",
         [
@@ -2070,12 +1868,7 @@ it('menolak Guru mengubah ujian', function () {
     expect($data['ujian']->refresh()->title)->not->toBe('Dirusak');
 });
 
-/* ------------------------------------------- Ubah sesi (panel plate 16) */
-
 it('mengubah jendela waktu dan ruang sebuah sesi', function () {
-    // Sesi punya tiga waktu yang berbeda-beda artinya (ExamSession), dan
-    // panel "Ubah" menyunting ketiganya sekaligus. Kalau salah satu tidak
-    // ikut tersimpan, jadwalnya berubah diam-diam tanpa satu pun galat.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
     $ruangPertama = $data['ruang']->first();
 
@@ -2098,10 +1891,7 @@ it('mengubah jendela waktu dan ruang sebuah sesi', function () {
 });
 
 it('mengirim nilai mentah jendela sesi untuk panel ubah', function () {
-    // Panel ubah memuat ulang jendelanya dari props. Tanpa nilai `*_iso`,
-    // formnya terbuka KOSONG pada sesi yang sudah dijadwalkan - dan form
-    // kosong terbaca seperti "jadwalnya hilang". Bentuknya `Y-m-d\TH:i`,
-    // bentuk yang diminta `datetime-local`.
+    // Format Y-m-d\TH:i diperlukan untuk input datetime-local di panel ubah.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     masukSebagai($this, $this->admin)
@@ -2117,9 +1907,6 @@ it('mengirim nilai mentah jendela sesi untuk panel ubah', function () {
 });
 
 it('menolak jendela sesi yang urutannya terbalik', function () {
-    // Urutannya diperiksa SesiService, bukan form. Panel ubah mengirim tiga
-    // waktu apa adanya, dan jendela yang terbalik harus ditolak dengan pesan
-    // di fieldnya - bukan tersimpan lalu baru ketahuan saat sesinya dibuka.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     masukSebagai($this, $this->admin)->put(
@@ -2135,8 +1922,7 @@ it('menolak jendela sesi yang urutannya terbalik', function () {
 });
 
 it('menolak sesi milik ujian lain saat diubah', function () {
-    // Sama dengan jalur `mulai`/`tutup`: yang menangkapnya adalah
-    // pastikanSesiMilikUjian, bukan scope tenant - sekolahnya sama.
+    // Sekolah sama sehingga harus ditangkap oleh pastikanSesiMilikUjian.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
     $lain = jadwalkan($this->event, $this->mapel, $this->admin);
 
@@ -2150,15 +1936,8 @@ it('menolak sesi milik ujian lain saat diubah', function () {
     )->assertNotFound();
 });
 
-/* ---------------------------------------- Menghapus sesi §9.6 */
-
 /**
- * Berita acara DRAF di satu ruang-sesi sesi itu.
- *
- * Draf lahir sendiri begitu pengawas membuka lamannya - lihat
- * `LaporanSesiService::untuk()` - sehingga keadaan ini bukan karangan test
- * melainkan keadaan yang terjadi pada event mana pun yang pengawasnya pernah
- * membuka berita acara sekali saja.
+ * Membuat berita acara berstatus draf pada ruang-sesi.
  */
 function drafLaporan(ExamSessionRoom $ruang): SessionReport
 {
@@ -2170,17 +1949,7 @@ function drafLaporan(ExamSessionRoom $ruang): SessionReport
 }
 
 it('menghapus sesi walau ruangnya sudah punya draf berita acara', function () {
-    // 2026-11-10: Admin menekan hapus sesi, dan yang sampai ke layar adalah
-    // galat integritas mentah -
-    //
-    //   SQLSTATE[23000]: ... CONFLICT 1451 ... delete from `exam_sessions`
-    //   where `id` = 2
-    //
-    // - karena `session_reports.exam_session_room_id` RESTRICT. RESTRICT-nya
-    // benar dan tidak diubah: berita acara final adalah bukti. Yang tidak ada
-    // saat itu adalah PIHAK YANG MEMILIH - dan untuk draf kosong pilihannya
-    // jelas: dibuang. Ia bukan bukti apa pun, dan tidak ada satu orang pun
-    // yang pernah mengisinya.
+    // Draf berita acara kosong boleh ikut dibersihkan sebelum FK RESTRICT pada session_reports memblokir penghapusan sesi.
     Storage::fake('local');
 
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
@@ -2194,16 +1963,12 @@ it('menghapus sesi walau ruangnya sudah punya draf berita acara', function () {
 
     expect(ExamSession::query()->whereKey($data['sesi']->id)->exists())->toBeFalse()
         ->and(SessionReport::query()->whereKey($draf->id)->exists())->toBeFalse()
-        // Pesertanya dilepas, bukan ikut terhapus: penempatannya milik
-        // ujiannya, dan ujiannya masih ada.
+        // Peserta hanya dilepas dari ruang-sesi, tidak ikut terhapus.
         ->and(ExamParticipant::query()->where('exam_id', $data['ujian']->id)->whereNotNull('exam_session_room_id')->count())->toBe(0);
 });
 
 it('menolak menghapus sesi yang berita acaranya sudah dikirim', function () {
-    // Kebalikannya, dan inilah yang membuat RESTRICT-nya tidak dicabut:
-    // berita acara final sudah ditandatangani pengawas dan dikirim, jadi ia
-    // tidak boleh hilang bersama jadwalnya. Yang boleh menghilang hanyalah
-    // sesinya - dan itu tugas "Batalkan", bukan "Hapus".
+    // Berita acara final dilindungi FK RESTRICT; sesi harus dibatalkan, bukan dihapus.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $final = drafLaporan($data['ruang'][0]);
@@ -2211,8 +1976,6 @@ it('menolak menghapus sesi yang berita acaranya sudah dikirim', function () {
 
     masukSebagai($this, $this->admin)
         ->delete("/admin/events/{$this->event->id}/ujian/{$data['ujian']->id}/sesi/{$data['sesi']->id}")
-        // Bukan halaman galat, dan bukan galat integritas: pesannya berkalimat
-        // supaya Admin tahu harus berbuat apa.
         ->assertRedirect()
         ->assertSessionHas('galat', fn ($pesan) => is_string($pesan)
             && str_contains($pesan, 'berita acara')
@@ -2223,10 +1986,7 @@ it('menolak menghapus sesi yang berita acaranya sudah dikirim', function () {
 });
 
 it('menolak menghapus sesi yang ruangnya mencatat insiden', function () {
-    // Insiden adalah kejadian yang DILAPORKAN ORANG, bukan baris yang lahir
-    // sendiri. Sesi yang dibatalkan tidak berarti ruangannya tidak pernah
-    // kejadian apa-apa, jadi catatannya tetap tinggal - dan penghapusan
-    // ditolak sebelum satu baris pun berubah.
+    // Insiden tercatat memblokir penghapusan sesi sebelum satu baris pun berubah.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     ExamIncident::query()->create([
@@ -2261,12 +2021,7 @@ it('menolak Guru mengubah sesi', function () {
     )->assertForbidden();
 });
 
-/* ---------------------------------------------------- Hapus ujian (§9.2) */
-
 it('menghapus ujian beserta sesinya yang belum berjalan', function () {
-    // Ujian yang salah pilih mapelnya: satu-satunya jalan keluar sebelum
-    // tombol ini ada adalah membiarkannya menggantung di daftar jadwal.
-    // Sesi Draft ikut terhapus - ia tidak memuat bukti apa pun.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $idSesi = $data['sesi']->id;
@@ -2280,18 +2035,12 @@ it('menghapus ujian beserta sesinya yang belum berjalan', function () {
 
     expect(Exam::query()->whereKey($idUjian)->exists())->toBeFalse()
         ->and(ExamSession::query()->whereKey($idSesi)->exists())->toBeFalse()
-        // Peserta dan kelas sasaran ikut ujiannya lewat cascade.
         ->and(ExamParticipant::query()->where('exam_id', $idUjian)->count())->toBe(0)
         ->and(ExamClass::query()->where('exam_id', $idUjian)->count())->toBe(0)
-        // Snapshot soalnya juga, dan itu yang membuat ujian ini benar-benar
-        // hilang - bukan baris induk yang pergi sementara butirnya tertinggal.
         ->and(ExamQuestion::query()->where('exam_id', $idUjian)->count())->toBe(0);
 });
 
 it('menolak menghapus ujian yang sesinya sudah berjalan', function () {
-    // Nilai, jawaban, dan berita acara menempel pada sesi yang sudah
-    // berlangsung. Yang benar untuk itu adalah Batalkan - bukan Hapus yang
-    // membawa seluruh riwayatnya.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $data['sesi']->forceFill(['status' => StatusSesi::Berjalan])->save();
@@ -2307,9 +2056,6 @@ it('menolak menghapus ujian yang sesinya sudah berjalan', function () {
 });
 
 it('tetap menolak menghapus ujian yang berita acaranya sudah dikirim', function () {
-    // Larangan yang sama dengan penghapusan SESI, dan alasannya sama:
-    // berita acara final adalah bukti yang ditandatangani. Memakai tombol
-    // Hapus ujian bukan jalan memutarnya.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $final = drafLaporan($data['ruang'][0]);
@@ -2335,15 +2081,8 @@ it('menolak Guru menghapus ujian', function () {
     expect(Exam::query()->whereKey($data['ujian']->id)->exists())->toBeTrue();
 });
 
-/* ---------------------------------------- Pengawas 1 atau 2 per ruang §9.6 */
-
 /**
- * Satu sesi tanpa penugasan, plus sejumlah panitia berjabatan pengawas.
- *
- * Dipisahkan dari `jadwalkan()` karena test di bawah justru menguji APA YANG
- * DILAKUKAN penugasan otomatis terhadap ruang yang masih kosong - memakai
- * helper yang sudah menugaskan satu orang tiap ruang akan menyembunyikan
- * seluruh perilaku yang ingin dibuktikan.
+ * Menyiapkan satu sesi tanpa penugasan pengawas beserta sejumlah calon panitia pengawas.
  *
  * @return array{sesi: ExamSession, ruang: Collection<int, ExamSessionRoom>, calon: array<int, User>}
  */
@@ -2385,10 +2124,7 @@ function siapkanCalon(SchoolEvent $event, Subject $mapel, User $admin, int $juml
 }
 
 it('membagi satu pengawas per ruang lebih dulu ketika calonnya kurang', function () {
-    // Dua ruang, dua calon. Versi yang mengisi tiap ruang sampai DUA orang
-    // sebelum pindah akan menaruh keduanya di R-01 dan meninggalkan R-02
-    // KOSONG - dan ruang tanpa pengawas adalah ruang yang tidak bisa dibuka.
-    // Tombol yang gunanya menolong justru membuat separuh ujian tidak jalan.
+    // Dua calon untuk dua ruang harus disebar merata [1, 1], bukan menumpuk di ruang pertama.
     $data = siapkanCalon($this->event, $this->mapel, $this->admin, 2);
 
     masukSebagai($this, $this->admin)
@@ -2402,14 +2138,7 @@ it('membagi satu pengawas per ruang lebih dulu ketika calonnya kurang', function
 });
 
 it('menugaskan tepat SATU pengawas per ruang, walau calonnya berlebih', function () {
-    // Sejak 2026-11-16 sekolah memakai SATU pengawas per ruang, dan penugasan
-    // otomatis mengikuti bentuk itu. Dulu ia mengisi sampai DUA - dan pada
-    // event 33 ruang dengan 40 pengawas, putaran kedua hanya menghabiskan
-    // sisa calon untuk ruang yang sudah terjaga, sementara ruang lain
-    // bergantung pada urutan.
-    //
-    // Empat calon, dua ruang: dua orang tetap TIDAK dipakai. Yang benar adalah
-    // satu per ruang, dan sisanya tetap tersedia untuk penugasan manual.
+    // Penugasan otomatis menargetkan tepat satu pengawas per ruang; sisa calon dibiarkan untuk penugasan manual.
     $data = siapkanCalon($this->event, $this->mapel, $this->admin, 4);
 
     masukSebagai($this, $this->admin)
@@ -2420,11 +2149,6 @@ it('menugaskan tepat SATU pengawas per ruang, walau calonnya berlebih', function
 });
 
 it('membuka sesi yang setiap ruangnya baru punya satu pengawas', function () {
-    // PRD §9.6: "satu ruang dapat memiliki beberapa Pengawas". Satu orang
-    // sudah sah, jadi sesinya HARUS bisa dibuka. Kalau gerbang kesiapan
-    // memakai angka saran (dua), sekolah dengan 24 ruang dan 26 pengawas tidak
-    // akan pernah bisa memulai ujiannya - dan tidak ada satu pesan pun yang
-    // menjelaskan bahwa yang salah adalah angkanya, bukan susunannya.
     $data = siapkanCalon($this->event, $this->mapel, $this->admin, 2);
 
     foreach ($data['ruang'] as $i => $r) {
@@ -2439,15 +2163,7 @@ it('membuka sesi yang setiap ruangnya baru punya satu pengawas', function () {
 });
 
 it('mengirim sasaran SATU pengawas per ruang, dan tidak menandai ruang yang sudah terjaga', function () {
-    // Sejak 2026-11-16 sasaran per ruang adalah SATU, sehingga ruang yang
-    // sudah berisi satu pengawas BUKAN temuan apa pun. Daftar `saran` kosong,
-    // dan itu benar: memberi tahu Admin "salah" untuk keadaan yang justru
-    // diminta adalah layar yang bertengkar dengan keadaannya sendiri.
-    //
-    // Nama propnya tetap `saran`, bukan `perhatian`: apa pun yang bernama
-    // "perhatian" akan dirender kuning, dan layar yang menandai keadaan sah
-    // sebagai peringatan membuat peringatan yang benar-benar penting ikut
-    // diabaikan.
+    // Sasaran satu pengawas per ruang berarti ruang dengan satu pengawas menghasilkan daftar saran kosong.
     jadwalkan($this->event, $this->mapel, $this->admin);
 
     masukSebagai($this, $this->admin)->get("/admin/events/{$this->event->id}/pengawas")
@@ -2456,25 +2172,13 @@ it('mengirim sasaran SATU pengawas per ruang, dan tidak menandai ruang yang suda
             ->component('Admin/Event/Pengawas')
             ->where('angka.minimal_per_ruang', 1)
             ->where('angka.saran_per_ruang', 1)
-            // Dua ruang sudah berisi satu pengawas masing-masing - tidak ada
-            // yang perlu disarankan.
             ->has('saran', 0)
             ->missing('perhatian')
         );
 });
 
 it('hanya menampilkan baris untuk sesi yang sudah punya peserta', function () {
-    // Baris tabel pengawas adalah (ruang, sesi) - dan tiap baris menawarkan
-    // penugasan. Sesi yang belum punya peserta sama sekali belum membutuhkan
-    // pengawas; menampilkan jadwalnya berarti menawarkan penugasan untuk ujian
-    // yang tidak menjalankan siapa pun, keramaian yang menenggelamkan sesi yang
-    // justru membutuhkan perhatian.
-    //
-    // Ujian kedua dibuat dengan `siapkanCalon(..., 0)`: ia punya sesi dan
-    // ruang (baris ruang-sesinya ada di tabel) tetapi NOL peserta. Yang
-    // menguji filter adalah ruangnya yang TETAP dikeluarkan - kalau yang
-    // disaring durasinya atau jumlah ruangnya, test ini lulus tanpa membuktikan
-    // apa-apa.
+    // Sesi kedua (dari siapkanCalon) punya ruang tetapi nol peserta, sehingga tidak ditampilkan di tabel pengawas.
     jadwalkan($this->event, $this->mapel, $this->admin);
 
     siapkanCalon($this->event, $this->mapel, $this->admin, 0);
@@ -2485,24 +2189,15 @@ it('hanya menampilkan baris untuk sesi yang sudah punya peserta', function () {
             ->component('Admin/Event/Pengawas')
             ->has('baris', 2)
             ->where('angka.ruang', 2)
-            // Sesinya tetap punya ruang, jadi ia tidak boleh dilaporkan
-            // sebagai "sesi tanpa ruang".
+            // Sesi tanpa peserta tetap punya ruang sehingga tidak masuk sesi_tanpa_ruang.
             ->where('sesi_tanpa_ruang', [])
         );
 });
 
 it('mengelompokkan pengawas per sesi, karena pengawas tiap sesi berbeda', function () {
-    // Regresi 2026-11-16. Tabel datar membuat R-01 muncul berkali-kali lintas
-    // sesi, sehingga Admin harus menyusun kelompoknya sendiri dengan mata -
-    // dan penugasan yang salah sesi baru ketahuan di hari-H.
-    //
-    // Yang dikirim sekarang `per_sesi`: satu kelompok per sesi, berisi ruang
-    // dan pengawas masing-masing. Barisnya tidak berubah; penugasan tetap
-    // menempel pada ruang-sesi.
+    // Pengawas dikelompokkan dalam per_sesi dengan jumlah pengawas unik per sesi.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Sesi KEDUA pada jam yang berbeda, dengan ruang yang sama - inilah bentuk
-    // yang dulu tampil sebagai baris kembar yang sulit dibedakan.
     $sesi2 = app(SesiService::class)->buat($data['ujian'], [
         'access_opens_at' => '2026-12-02 07:30:00',
         'access_closes_at' => '2026-12-02 09:00:00',
@@ -2530,30 +2225,21 @@ it('mengelompokkan pengawas per sesi, karena pengawas tiap sesi berbeda', functi
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Admin/Event/Pengawas')
-            // Dua sesi = dua kelompok, bukan empat baris ruang datar.
             ->has('per_sesi', 2)
             ->where('per_sesi.0.id', $data['sesi']->id)
             ->where('per_sesi.1.id', $sesi2->id)
-            // Tiap kelompok membawa ruangnya sendiri.
             ->has('per_sesi.0.ruang', 2)
             ->has('per_sesi.1.ruang', 2)
-            // Sesi kedua punya satu pengawas, sesi pertama punya dua (satu per
-            // ruang) - dan jumlahnya dihitung UNIK per sesi.
             ->where('per_sesi.1.jumlah_pengawas', 1)
             ->where('per_sesi.0.jumlah_pengawas', 2)
-            // Tidak ada ruang tanpa pengawas di kedua sesi.
             ->where('per_sesi.0.ruang_tanpa_pengawas', [])
         );
 });
 
 it('menandai ruang tanpa pengawas di dalam kelompok sesinya', function () {
-    // Angka `ruang_tanpa_pengawas` per sesi adalah yang dipakai
-    // `SesiService::mulai()` untuk menolak membuka sesi. Kalau laman
-    // menghitungnya sendiri, ia bisa bilang "lengkap" untuk sesi yang
-    // tombolnya pasti menolak.
+    // ruang_tanpa_pengawas harus konsisten dengan syarat SesiService::mulai().
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Lepas seluruh penugasan di sesi ini, lalu periksa kelompoknya.
     SupervisionAssignment::query()
         ->whereIn('exam_session_room_id', $data['ruang']->pluck('id'))
         ->delete();
@@ -2569,12 +2255,6 @@ it('menandai ruang tanpa pengawas di dalam kelompok sesinya', function () {
 });
 
 it('menyediakan laman sesi tersendiri untuk daftar ruang dan penugasannya', function () {
-    // Regresi 2026-11-16. Laman pengawas dulu merender SELURUH ruang tiap
-    // sesi. Pada event 33 ruang x 12 sesi itu ratusan baris, dan yang
-    // tenggelam adalah daftar SESINYA sendiri - padahal itulah yang dipindai
-    // Admin lebih dulu.
-    //
-    // Laman induk kini meringkas per sesi; daftar ruang pindah ke laman sesi.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     masukSebagai($this, $this->admin)
@@ -2587,8 +2267,6 @@ it('menyediakan laman sesi tersendiri untuk daftar ruang dan penugasannya', func
             ->has('ruang', 2)
             ->where('angka.ruang', 2)
             ->where('angka.tanpa_pengawas', 0)
-            // Setiap ruang membawa pengawasnya sendiri - itulah yang membuat
-            // laman ini bisa menugaskan tanpa kembali ke daftar.
             ->has('ruang.0.pengawas', 1)
             ->has('calon')
             ->where('jalur_induk', "/admin/events/{$this->event->id}/pengawas")
@@ -2596,8 +2274,7 @@ it('menyediakan laman sesi tersendiri untuk daftar ruang dan penugasannya', func
 });
 
 it('menolak membuka laman sesi milik event lain', function () {
-    // Binding implisit menemukan sesi di SELURUH sekolah; tanpa pemeriksaan
-    // ini, sesi event B terbuka lewat URL event A.
+    // Binding implisit lintas event harus ditolak dengan 404.
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
     $tahunLain = AcademicYear::factory()->untukSekolah($this->lain)->create();
@@ -2613,21 +2290,10 @@ it('menolak membuka laman sesi milik event lain', function () {
         ->get("/admin/events/{$this->event->id}/pengawas/sesi/{$data['sesi']->id}")
         ->assertOk();
 
-    // Sesi milik event LAIN - 404, bukan 403.
     masukSebagai($this, $this->admin)
         ->get("/admin/events/{$eventLain->id}/pengawas/sesi/{$data['sesi']->id}")
         ->assertNotFound();
 });
-
-/* =========================================================================
- | Ujian susulan - gelombang pengganti pada ujian yang sama (2026-11-16)
- | =========================================================================
- |
- | Yang dijaga di sini adalah jebakan-jebakan yang menyala begitu satu sesi
- | susulan ditambahkan tanpa penanganan. Test-nya membuktikan penolakan dan
- | pemulihan, bukan sekadar jalur bahagia - karena yang pertama itulah yang
- | membuktikan sistemnya benar-benar memeriksa.
- */
 
 /** Tandai presensi seorang peserta sebagai terverifikasi pada status tertentu. */
 function tandaiPresensi(ExamParticipant $peserta, string $status): AttendanceRecord
@@ -2665,11 +2331,8 @@ it('membuat sesi susulan sebagai sesi KEDUA pada ujian yang sama', function () {
     expect($susulan->jenis)->toBe(JenisSesi::Susulan)
         ->and($susulan->susulan())->toBeTrue()
         ->and((int) $susulan->exam_id)->toBe((int) $data['ujian']->id)
-        // Satu ujian, dua sesi - dan itu yang membuat laporan tetap satu baris.
         ->and($data['ujian']->sessions()->count())->toBe(2)
-        // Nomor sesi lanjut, tidak menabrak sesi utama.
         ->and($susulan->session_number)->toBe(2)
-        // Tanggalnya benar-benar terpisah dari sesi utama.
         ->and($susulan->access_opens_at->toDateString())->toBe('2026-12-16')
         ->and($data['sesi']->access_opens_at->toDateString())->toBe('2026-12-01');
 });
@@ -2682,7 +2345,6 @@ it('memindahkan siswa alpa ke sesi susulan dan mereset presensinya lewat log', f
         ->where('exam_session_id', $data['sesi']->id)
         ->firstOrFail();
 
-    // Pengawas utama menandai siswa ini tidak hadir - alasan ia berhak susulan.
     tandaiPresensi($peserta, 'tidak_hadir');
 
     $dipindah = app(ExamSusulanService::class)->pindahkan(
@@ -2694,14 +2356,11 @@ it('memindahkan siswa alpa ke sesi susulan dan mereset presensinya lewat log', f
     $peserta->refresh();
     $record = AttendanceRecord::query()->where('exam_participant_id', $peserta->id)->firstOrFail();
 
-    // Satu baris penempatan tetap (unique exam_id+student_id), hanya sesinya
-    // yang berpindah ke susulan.
+    // Mempertahankan satu baris ExamParticipant (unique exam_id+student_id) dan hanya memindahkan sesinya.
     expect((int) $peserta->exam_session_id)->toBe((int) $susulan->id)
         ->and(ExamParticipant::query()->where('exam_id', $data['ujian']->id)->count())->toBe(4)
-        // Presensi kembali pending, verifikasinya dikosongkan.
         ->and($record->attendance_status->value)->toBe('pending')
         ->and($record->verified_at)->toBeNull()
-        // Jejak koreksi ada di log: tidak_hadir -> pending, dengan alasan.
         ->and(AttendanceLog::query()
             ->where('attendance_record_id', $record->id)
             ->where('old_status', 'tidak_hadir')
@@ -2730,7 +2389,7 @@ it('menolak memindahkan siswa yang sudah mengerjakan ujian', function () {
         $data['ujian'], $susulan, [$peserta->id], 'Sakit',
     ))->toThrow(DomainException::class, 'sudah mengerjakan');
 
-    // Penolakan terjadi SEBELUM sesinya berpindah - tidak ada baris setengah.
+    // Penolakan harus terjadi sebelum exam_session_id berubah.
     expect((int) $peserta->refresh()->exam_session_id)->toBe((int) $data['sesi']->id);
 });
 
@@ -2738,8 +2397,7 @@ it('tidak lagi memblokir sebar peserta event ketika ada sesi susulan', function 
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
     $susulan = buatSesiSusulan($data['ujian'], $this->event);
 
-    // Sesi susulan belum punya ruang; sebar peserta event TIDAK boleh
-    // menganggapnya "sesi kedua" yang memblokir seluruh penyebaran.
+    // Sesi susulan tidak boleh dianggap sesi ganda yang memblokir sebarEvent().
     $hasil = app(PenempatanKocok::class)->sebarEvent($this->event);
 
     expect($hasil['sesi'])->toBe(1)
@@ -2769,8 +2427,7 @@ it('menyebut sesi susulan sebagai susulan di jadwal siswa, bukan terlewat', func
 it('menolak membuat sesi susulan ketika event sudah selesai', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Yang diuji adalah penjaga `buatSesi()`, bukan graf event - jadi status
-    // event disetel langsung, melewati gerbang kesiapan yang tidak relevan.
+    // Setel status langsung karena yang diuji adalah penjaga buatSesi(), bukan gerbang kesiapan.
     $this->event->forceFill(['status' => EventStatus::Completed])->save();
 
     expect(fn () => buatSesiSusulan($data['ujian'], $this->event->refresh()))
@@ -2780,9 +2437,7 @@ it('menolak membuat sesi susulan ketika event sudah selesai', function () {
 it('menolak melepas ruang event yang masih dipakai sesi ujian, bukan galat 1451', function () {
     $data = jadwalkan($this->event, $this->mapel, $this->admin);
 
-    // Ruang event pertama dipakai sesi utama. Kode pindainya sudah punya
-    // pengakuan siswa - itu yang membuat DELETE langsung berhenti di FK
-    // `pengakuan_kode` dengan galat 1451 mentah.
+    // Ruang sudah dipakai sesi dan memiliki pengakuan kode pindai yang memicu FK RESTRICT jika dihapus langsung.
     $ruang = $data['ruang']->first();
     $peserta = ExamParticipant::query()->where('exam_session_room_id', $ruang->id)->firstOrFail();
 
@@ -2804,7 +2459,6 @@ it('menolak melepas ruang event yang masih dipakai sesi ujian, bukan galat 1451'
 
     $ruangDipakai = EventRoom::query()->where('event_id', $this->event->id)->firstOrFail();
 
-    // Minta alokasi ruang TANPA ruang yang sedang dipakai itu.
     masukSebagai($this, $this->admin)
         ->put("/admin/events/{$this->event->id}/peserta/ruang", [
             'id' => EventRoom::query()
@@ -2815,6 +2469,5 @@ it('menolak melepas ruang event yang masih dipakai sesi ujian, bukan galat 1451'
         ])
         ->assertSessionHas('galat', fn (string $pesan) => str_contains($pesan, 'masih dipakai sesi ujian'));
 
-    // Ruangnya TETAP ada - penolakan terjadi sebelum satu baris pun dihapus.
     expect(EventRoom::query()->where('id', $ruangDipakai->id)->exists())->toBeTrue();
 });
