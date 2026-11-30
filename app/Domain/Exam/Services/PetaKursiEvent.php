@@ -10,87 +10,13 @@ use App\Domain\Exam\Models\ExamParticipant;
 use Illuminate\Support\Collection;
 
 /**
- * Nomor kursi menurut RUANG EVENT - satu aturan untuk seluruh permukaan.
- *
- * =====================================================================
- * Mengapa ruang EVENT, bukan ruang SESI
- * =====================================================================
- * Sampai 2026-11-09 setiap permukaan menomori kursi atas penempatan SATU
- * RUANG-SESI, yaitu baris-baris `exam_participants` yang menunjuk
- * `exam_session_room_id` yang sama. Bentuk itu menomori orang menurut ujian
- * yang sedang mereka kerjakan, dan itu bukan pertanyaan yang ditanyakan
- * siapa pun:
- *
- *   "Anak saya di kursi berapa?"  -> berlaku sepanjang ujian, bukan per mapel.
- *
- * Kursi anak tidak berpindah antar sesi: ruangnya satu sepanjang event, dan
- * meja di ruang itu tidak disusun ulang tiap mapel. Karena itu nomornya
- * dihitung atas seluruh penghuni RUANG EVENT, dan hasilnya sama di sesi mana
- * pun.
- *
- * =====================================================================
- * Penghuninya dihitung ULANG dari benih, bukan dibaca dari baris tersimpan
- * =====================================================================
- * Sampai 2026-11-10 kelas ini mengambil penghuni ruang dari
- * `exam_participants.exam_session_room_id` - yaitu baris yang SUDAH disebar.
- * Itu salah, dan kesalahannya terlihat di layar: pada event yang hanya
- * SEBAGIAN ujiannya punya sesi, penyebaran hanya menulis kursi untuk ujian
- * yang punya sesi. Ruang berkapasitas 39 pun terbaca "terisi 17", dan denah
- * ruang 1 hanya memuat kelas 7 - kelas 8 dan 9 punya baris `exam_participants`
- * tetapi tidak satu pun menunjuk ruang, karena ujiannya belum punya sesi.
- *
- * Yang harus dijawab denah, tablo, dan papan pengawas bukan "siapa yang
- * kursinya sudah tersimpan", melainkan "siapa yang DUDUK DI SINI menurut
- * kocokan event". Kocokan itu tidak hilang: benihnya tersimpan di
- * `exam_event_shuffles`, dan `PenempatanKocok::susun()` menghasilkannya ulang
- * dengan urutan yang sama setiap kali. Jadi yang dibaca di sini adalah peta
- * benih itu - `per_ruang`, berkunci `event_room_id`, berisi `EventParticipant`.
- *
- * Konsekuensinya harus disebut terang-terangan: selama penyebaran belum
- * selesai, kursi di kertas bisa berbeda dari kursi yang tersimpan di
- * `exam_participants`. Denah yang menggambar kocokan adalah denah yang
- * menggambar APA YANG AKAN BERLAKU - dan itu memang yang ditempel di meja.
- *
- * =====================================================================
- * Tanpa benih tersimpan, yang dipakai baris tersimpan
- * =====================================================================
- * Event yang belum pernah dikocok tidak punya peta untuk dihitung ulang.
- * Membaca seed kosong lalu menggambar ruangan kosong akan menghapus satu-
- * satunya kebenaran yang ada - yaitu baris yang sudah tersimpan. Karena itu
- * `susunan()` mengembalikan null bila benihnya tidak ada, dan setiap method
- * di kelas ini jatuh kembali ke perilaku lamanya.
- *
- * =====================================================================
- * Kuncinya `student_id`, bukan id penempatan
- * =====================================================================
- * Satu siswa bisa punya LEBIH DARI SATU baris `exam_participants` di event
- * yang sama - satu per ujian yang diikutinya - dan semuanya menunjuk ruang
- * yang sama. Menomori barisnya berarti siswa itu muncul di dua kursi
- * sekaligus. Karena itu daftarnya dipegang sekali per siswa: kursinya
- * di-key dengan `student_id`, dan `student_id` juga yang dipakai sebagai
- * pemutus seri nama kembar - Sehingga denah, papan pengawas, dan laman siswa
- * menyebut angka yang sama.
- *
- * Nomor kursinya sendiri tetap dihitung `NomorKursi` - aturan abjad nama
- * yang mengikat seluruh aplikasi. Kelas ini hanya menentukan SIAPA YANG
- * DIHITUNG, bukan bagaimana urutannya.
+ * Penomoran kursi di tingkat ruang event (`event_room_id`), bukan per ruang sesi.
+ * Penghuni dihitung ulang dari benih `exam_event_shuffles` (jatuh ke baris tersimpan bila belum ada benih) dan dideduplikasi per `student_id`.
  */
 final class PetaKursiEvent
 {
     /**
-     * Hasil `susun()` per event, di memori satu permintaan.
-     *
-     * `susun()` membaca seluruh peserta event lalu mengocoknya - O(1265) pada
-     * event besar. Satu laman denah memanggilnya dua kali (cacah ruang dan
-     * gambar ruang), dan tablo seluruh ruang memanggilnya sekali per ruang.
-     * Tanpa simpanan ini laman ruang-33 menjalankan tiga puluh tiga kocokan
-     * penuh.
-     *
-     * Yang disimpan hanya peta `per_ruang`-nya, dan hanya untuk umur satu
-     * permintaan: kelas ini diikat `scoped` di ExamServiceProvider, sehingga
-     * simpanannya dibuang setiap permintaan selesai. Tanpa pengikatan itu
-     * yang tersimpan adalah hasil permintaan SEBELUMNYA, dan laman bisa
-     * menggambar kocokan lama.
+     * Cache `per_ruang` per event dalam satu permintaan (class ini diikat `scoped` di ExamServiceProvider).
      *
      * @var array<int, array<int, array<int, EventParticipant>>|null>
      */
@@ -102,13 +28,14 @@ final class PetaKursiEvent
     private array $isi = [];
 
     /**
-     * Id penempatan yang sudah dimuat, dikelompokkan per `student_id`.
+     * Cache baris `exam_participants` per `event_room_id` dalam satu permintaan.
      *
-     * Dipakai `payload()` supaya satu laman yang menggambar tiga puluh tiga
-     * ruang tidak menjalankan tiga puluh tiga kueri untuk pertanyaan yang
-     * sama. Nilainya `Collection` biasa (bukan Eloquent) karena `groupBy`
-     * mengembalikan bentuk itu - lihat catatan jebakan di
-     * `PemantauanEventController::statistikButir()`.
+     * @var array<int, Collection<int, ExamParticipant>>
+     */
+    private array $barisRuangCache = [];
+
+    /**
+     * Cache baris `exam_participants` yang dikelompokkan per `student_id` (Collection biasa dari `groupBy`).
      *
      * @var Collection<int, Collection<int, ExamParticipant>>|null
      */
@@ -120,7 +47,7 @@ final class PetaKursiEvent
     ) {}
 
     /**
-     * Penghuni satu ruang event menurut kocokan BENIH tersimpan.
+     * Penghuni satu ruang event menurut benih tersimpan.
      *
      * @return Collection<int, EventParticipant>|null Null bila belum ada benih.
      */
@@ -136,17 +63,9 @@ final class PetaKursiEvent
     }
 
     /**
-     * Penghuni SELURUH ruang event, lengkap dengan nama, NIS, dan kelasnya.
+     * Penghuni seluruh ruang event beserta data siswa; memuat penempatan sekaligus agar tidak N+1 per ruang.
      *
-     * Dipakai laman yang menggambar banyak ruang sekaligus, dan bentuknya
-     * ada karena `barisBenih()` dipanggil per ruang: tiga puluh tiga
-     * pemanggilan berarti tiga puluh tiga kueri id penempatan, untuk
-     * pekerjaan yang bisa diselesaikan satu. Method ini memuat seluruh id
-     * penempatannya lebih dulu, sehingga setiap `payload()` sesudahnya
-     * membaca simpanan di memori.
-     *
-     * @return array<int, array<int, array{id: ?int, student_id: int, kursi: int, nama: ?string, nis: ?string, kelas: ?string}>>|null
-     *                                                                                                                                Kunci = event_room_id, null bila benihnya belum tersimpan.
+     * @return array<int, array<int, array{id: ?int, student_id: int, kursi: int, nama: ?string, nis: ?string, kelas: ?string}>>|null Kunci = event_room_id, null bila belum ada benih.
      */
     public function rosterEvent(SchoolEvent $event): ?array
     {
@@ -176,10 +95,7 @@ final class PetaKursiEvent
     }
 
     /**
-     * Penghuni satu ruang event dari baris yang SUDAH disebar.
-     *
-     * Bentuk lama, dan tetap dipakai sebagai cadangan - lihat catatan kelas
-     * ini tentang event yang belum pernah dikocok.
+     * Penghuni satu ruang event dari baris tersimpan (cadangan bila event belum pernah dikocok).
      *
      * @return Collection<int, ExamParticipant>
      */
@@ -191,11 +107,7 @@ final class PetaKursiEvent
     }
 
     /**
-     * Nomor kursi setiap siswa di satu ruang event.
-     *
-     * Dengan benih tersimpan, nomornya datang dari peta benih. Tanpa benih,
-     * bentuk lamanya yang dipakai - lihat catatan kelas ini tentang mengapa
-     * peta kosong bukan jawaban yang benar untuk event yang belum dikocok.
+     * Nomor kursi tiap siswa di satu ruang event (dari benih tersimpan, atau baris tersimpan bila belum ada benih).
      *
      * @return array<int, int> student_id => kursi (mulai 1)
      */
@@ -205,7 +117,7 @@ final class PetaKursiEvent
             return [];
         }
 
-        $anggota = $this->anggotaBenih($eventRoomId);
+        $anggota = $this->anggotaEfektifBenih($eventRoomId);
 
         if ($anggota === null) {
             return $this->kursi->beriNomor(
@@ -217,14 +129,7 @@ final class PetaKursiEvent
         return $this->nomorDari($anggota);
     }
 
-    /**
-     * Nomor kursi satu siswa di ruang event-nya sendiri.
-     *
-     * Dipakai laman siswa, yang memegang satu penempatan tanpa daftar
-     * ruangnya. Kuerinya menyaring lewat `room.event_room_id`, sehingga yang
-     * dimuat hanya penghuni satu ruang - bukan seluruh peserta event. Bila
-     * benihnya tersimpan, nomornya datang dari peta benih itu.
-     */
+    /** Nomor kursi satu siswa di ruang event-nya. */
     public function kursiSatu(ExamParticipant $peserta): ?int
     {
         $peserta->loadMissing('room:id,event_room_id');
@@ -239,22 +144,7 @@ final class PetaKursiEvent
     }
 
     /**
-     * Cacah penghuni tiap ruang event.
-     *
-     * Dengan benih tersimpan, angkanya datang dari peta benih - dan itu yang
-     * membuat "39/39" di pemilih ruang denah sama dengan "39" di laman
-     * penempatan. Tanpa benih, bentuk lamanya dipakai: satu kueri untuk
-     * seluruh ruang, bukan satu per ruang.
-     *
-     * ---------------------------------------------------------------------
-     * Eventnya dicapai lewat `room.session.exam`, bukan lewat kolom event_id
-     * ---------------------------------------------------------------------
-     * `exam_participants` TIDAK punya kolom `event_id` - jangan tertukar
-     * dengan `event_participants` yang punya. Satu-satunya rantai yang ada
-     * dari sebuah penempatan ke eventnya adalah
-     * `exam_session_room_id -> exam_session_rooms.exam_session_id ->
-     * exam_sessions.exam_id -> exams.event_id`, dan itulah yang ditelusuri
-     * `whereHas` di bawah. Rantai yang sama dipakai `baris()`.
+     * Cacah penghuni tiap ruang event (dari benih tersimpan, atau fallback lewat `room.session.exam` karena `exam_participants` tidak punya kolom `event_id`).
      *
      * @return Collection<int, int> event_room_id => jumlah siswa
      */
@@ -272,26 +162,19 @@ final class PetaKursiEvent
             ->with('room:id,event_room_id')
             ->get()
             ->groupBy(fn (ExamParticipant $p) => (int) $p->room?->event_room_id)
-            // Kuncinya dibiarkan tanpa tipe: `groupBy` di atas mengembalikan
-            // int, tetapi `Collection::filter` menurunkan kunci apa adanya dan
-            // parameter bertipe `int` di sini akan meledak sebagai TypeError
-            // begitu ada satu kunci yang menjadi teks.
+            // Jangan beri typehint int pada $idRuang karena Collection::filter meneruskan kunci apa adanya.
             ->filter(fn (Collection $anggota, $idRuang) => (int) $idRuang > 0)
             ->map(fn (Collection $anggota) => $anggota->unique('student_id')->count());
     }
 
     /**
-     * Seluruh kursi satu ruang event, termasuk yang kosong - bahan denah.
-     *
-     * Bentuknya sengaja sama dengan `NomorKursi::denah()`, karena laman denah
-     * dan tablo sudah membaca bentuk itu. Yang berbeda hanya dari mana
-     * penghuninya datang.
+     * Seluruh kursi satu ruang event termasuk yang kosong, dengan struktur sama seperti `NomorKursi::denah()`.
      *
      * @return array<int, array{kursi: int, meja: int, kolom: int, baris: int, peserta: array<string, mixed>|null}>
      */
     public function sel(int $eventRoomId, int $kapasitas): array
     {
-        $anggota = $this->anggotaBenih($eventRoomId);
+        $anggota = $this->anggotaEfektifBenih($eventRoomId);
 
         if ($anggota === null) {
             return $this->kursi->denah($this->anggota($eventRoomId), $kapasitas);
@@ -303,7 +186,7 @@ final class PetaKursiEvent
     }
 
     /**
-     * Daftar kursi satu ruang event, urut nomor - bahan tablo PDF.
+     * Daftar kursi satu ruang event urut nomor untuk tablo PDF.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -319,21 +202,13 @@ final class PetaKursiEvent
     }
 
     /**
-     * Daftar kursi satu ruang menurut kocokan benih, atau null tanpa benih.
-     *
-     * Dipisahkan dari `barisRuang()` karena laman presensi Admin harus bisa
-     * Membedakan "event ini dikocok" dari "event ini belum dikocok": yang
-     * pertama boleh menyebut seluruh penghuni ruang, yang kedua hanya boleh
-     * menyebut baris yang sudah disebar. Menggabungkan keduanya di satu
-     * method berarti laman presensi memakai peta kosong pada event yang
-     * belum dikocok - dan daftar anak yang kosong lebih buruk daripada
-     * daftar yang lebih pendek dari seharusnya.
+     * Daftar kursi satu ruang menurut benih tersimpan, atau null bila event belum dikocok.
      *
      * @return array<int, array<string, mixed>>|null
      */
     public function barisBenih(int $eventRoomId): ?array
     {
-        $anggota = $this->anggotaBenih($eventRoomId);
+        $anggota = $this->anggotaEfektifBenih($eventRoomId);
 
         if ($anggota === null) {
             return null;
@@ -357,7 +232,7 @@ final class PetaKursiEvent
     }
 
     /**
-     * Bentuk `baris` lama, dari penempatan yang sudah menunjuk ruangnya.
+     * Daftar kursi satu ruang dari penempatan tersimpan.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -394,8 +269,6 @@ final class PetaKursiEvent
     }
 
     /**
-     * Nomor kursi yang mengikat untuk sekumpulan penghuni, atau array kosong.
-     *
      * @param  Collection<int, EventParticipant>|null  $anggota
      * @return array<int, int>
      */
@@ -415,28 +288,50 @@ final class PetaKursiEvent
     }
 
     /**
-     * Penghuni benih, berurut nomor, lengkap dengan nomor dan id penempatannya.
+     * Penghuni ruang event dari benih tersimpan ditambah peserta yang secara
+     * aktual ditempatkan di ruang ini (`exam_participants`) tetapi belum ada
+     * di daftar benih ruang tersebut (misalnya pindah ruang atau susulan/tambahan).
      *
-     * Dua pekerjaan dalam satu tempat karena keduanya harus memakai urutan
-     * yang sama: nomor kursi DITENTUKAN oleh urutan ini, sehingga menghitung
-     * nomornya terpisah berarti menghitung dua urutan yang bisa berbeda.
+     * @return Collection<int, EventParticipant|ExamParticipant>|null Null bila belum ada benih.
+     */
+    private function anggotaEfektifBenih(int $eventRoomId): ?Collection
+    {
+        $benih = $this->anggotaBenih($eventRoomId);
+
+        if ($benih === null) {
+            return null;
+        }
+
+        $sudah = $benih
+            ->pluck('student_id')
+            ->map(fn ($id) => (int) $id)
+            ->flip();
+
+        $tambahan = $this->baris($eventRoomId)
+            ->filter(fn (ExamParticipant $p) => $p->status === ExamParticipant::STATUS_TERDAFTAR)
+            ->unique('student_id')
+            ->reject(fn (ExamParticipant $p) => $sudah->has((int) $p->student_id))
+            ->values();
+
+        if ($tambahan->isEmpty()) {
+            return $benih;
+        }
+
+        return $benih->concat($tambahan)->values();
+    }
+
+    /**
+     * Urutkan penghuni benih dan lengkapi nomor kursi serta id penempatan (`id` null jika ujian belum ditarik atau siswa ikut lebih dari satu ujian).
      *
-     * `id` adalah id `exam_participants` milik siswa di event ini, dan boleh
-     * null: peserta yang ujiannya belum ditarik memang belum punya baris
-     * ujian. Nilai null itu penting - ia membuat laman tidak menautkan baris
-     * ke rute yang tidak ada.
-     *
-     * @param  Collection<int, EventParticipant>  $anggota
+     * @param  Collection<int, EventParticipant|ExamParticipant>  $anggota
      * @return array<int, array{id: ?int, student_id: int, kursi: int, nama: ?string, nis: ?string, kelas: ?string}>
      */
     private function payload(Collection $anggota): array
     {
         $dasar = $anggota
-            // Dieduplikasi per siswa: satu siswa punya satu baris penempatan
-            // per ujian yang diikutinya, dan menomori barisnya akan menaruh
-            // siswa yang sama di dua kursi.
+            // Deduplikasi per student_id karena satu siswa bisa punya banyak baris penempatan.
             ->unique('student_id')
-            ->sortBy(fn (EventParticipant $p) => NomorKursi::kunci(
+            ->sortBy(fn (EventParticipant|ExamParticipant $p) => NomorKursi::kunci(
                 $p->student?->name,
                 (int) $p->student_id,
             ))
@@ -445,16 +340,11 @@ final class PetaKursiEvent
         $idSiswa = $dasar->pluck('student_id')->map(fn ($id) => (int) $id)->all();
         $tanda = implode(',', $idSiswa);
 
-        // Satu ruang dibaca sampai tiga kali oleh satu laman - cacah, nomor,
-        // dan gambar. Penandanya daftar siswanya yang sudah berurut, sehingga
-        // panggilan kedua atas himpunan yang sama tidak menyentuh basis data.
+        // Cache hasil per himpunan siswa terurut agar pemanggilan berulang dalam satu request tidak query ulang.
         if (isset($this->isi[$tanda])) {
             return $this->isi[$tanda];
         }
 
-        // Satu kueri untuk id penempatan seluruh ruang, bukan satu per siswa.
-        // `muatPenempatan()` menyimpan hasilnya, sehingga laman yang membaca
-        // tiga puluh tiga ruang tidak menjalankan tiga puluh tiga kueri.
         $this->muatPenempatan($idSiswa);
         $idPenempatan = $this->penempatan ?? collect();
 
@@ -462,18 +352,18 @@ final class PetaKursiEvent
 
         foreach ($dasar as $i => $p) {
             $baris = $idPenempatan->get((int) $p->student_id);
+            $kelas = $p instanceof ExamParticipant
+                ? $p->pesertaEvent?->kelas?->name
+                : $p->kelas?->name;
 
             $hasil[] = [
-                // Id penempatan ujiannya hanya dipakai bila TUNGGAL. Siswa
-                // yang ikut dua ujian punya dua baris, dan memilih salah
-                // satunya berarti menautkan baris ini ke ujian yang mungkin
-                // bukan ujian ruang ini.
+                // Hanya sertakan id penempatan jika tunggal agar tidak menautkan ke ujian yang salah.
                 'id' => $baris?->count() === 1 ? (int) $baris->first()->id : null,
                 'student_id' => (int) $p->student_id,
                 'kursi' => $i + 1,
                 'nama' => $p->student?->name,
                 'nis' => $p->student?->studentProfile?->nis,
-                'kelas' => $p->kelas?->name,
+                'kelas' => $kelas,
             ];
         }
 
@@ -481,16 +371,7 @@ final class PetaKursiEvent
     }
 
     /**
-     * Id penempatan setiap siswa, dikelompokkan per `student_id`.
-     *
-     * Dipakai laman yang perlu menautkan seorang siswa ke baris
-     * `exam_participants`-nya SEMUA - bukan hanya bila tunggal seperti di
-     * `payload()`. Laman presensi Admin membutuhkannya untuk mencari baris
-     * presensi, dan seorang siswa yang ikut dua ujian punya dua baris yang
-     * keduanya harus diperiksa.
-     *
-     * Dibaca dari simpanan yang sama dengan `payload()`, sehingga pemanggil
-     * yang sudah menjalankan `rosterEvent()` tidak menjalankan kueri kedua.
+     * Semua baris `exam_participants` tiap siswa (dikelompokkan per `student_id`), memakai cache yang sama dengan `payload()`.
      *
      * @param  array<int, int>  $idSiswa
      * @return Collection<int, Collection<int, ExamParticipant>>
@@ -503,13 +384,7 @@ final class PetaKursiEvent
     }
 
     /**
-     * Muat id penempatan untuk sekumpulan siswa, sekali saja per permintaan.
-     *
-     * Yang belum ada di simpanan ditanyakan, sisanya dibiarkan. Simpanannya
-     * MENUMPUK, bukan diganti: laman presensi memanggil ini sekali untuk
-     * seluruh event, lalu `payload()` per ruang menemukan setiap id yang
-     * dibutuhkannya sudah ada - dan laman siswa yang memanggil satu ruang
-     * tetap mendapat satu kueri kecil.
+     * Muat id penempatan secara akumulatif ke cache memori, hanya menanyakan `student_id` yang belum pernah dimuat.
      *
      * @param  array<int, int>  $idSiswa
      */
@@ -535,10 +410,7 @@ final class PetaKursiEvent
 
         $baru = ExamParticipant::query()
             ->whereIn('student_id', $belum)
-            // `exam_id` ikut dimuat supaya pemanggil bisa menyaring penempatan
-            // ke ujian-ujian SATU event. Seorang siswa bisa terdaftar di dua
-            // event, dan tanpa kolom ini baris presensi event lain akan ikut
-            // terbaca.
+            // Muat exam_id agar pemanggil bisa menyaring penempatan ke event tertentu.
             ->get(['id', 'student_id', 'exam_id'])
             ->groupBy('student_id');
 
@@ -546,9 +418,7 @@ final class PetaKursiEvent
             $this->penempatan->put((int) $id, $baris);
         }
 
-        // Siswa yang TIDAK punya baris penempatan sama sekali tetap ditandai
-        // sudah ditanyakan, supaya kueri berikutnya untuk himpunan yang sama
-        // tidak mengulanginya.
+        // Cache juga siswa tanpa baris penempatan agar tidak ditanyakan ulang.
         foreach ($belum as $id) {
             if (! $this->penempatan->has($id)) {
                 $this->penempatan->put($id, collect());
@@ -557,11 +427,7 @@ final class PetaKursiEvent
     }
 
     /**
-     * Susun sel denah dari payload yang sudah berurut.
-     *
-     * Kursi yang terisi di luar kapasitas tetap digambar: denah yang
-     * menyembunyikan anak yang benar-benar duduk di sana adalah denah yang
-     * berbohong tentang ruangannya.
+     * Susun sel denah dari payload terurut; kursi terisi melebihi kapasitas tetap ditampilkan.
      *
      * @param  array<int, array{id: ?int, student_id: int, kursi: int, nama: ?string, nis: ?string, kelas: ?string}>  $isi
      * @return array<int, array{kursi: int, meja: int, kolom: int, baris: int, peserta: array<string, mixed>|null}>
@@ -600,8 +466,6 @@ final class PetaKursiEvent
     }
 
     /**
-     * Peta `per_ruang` satu ruang event, atau null bila benihnya tidak ada.
-     *
      * @return array<int, array<int, EventParticipant>>|null
      */
     private function perRuang(int $eventRoomId): ?array
@@ -622,10 +486,7 @@ final class PetaKursiEvent
     }
 
     /**
-     * Peta `per_ruang` seluruh event menurut benih yang TERSIMPAN.
-     *
-     * Benih yang belum tersimpan berarti eventnya belum pernah dikocok, dan
-     * yang berlaku adalah baris yang sudah ada - bukan peta kosong.
+     * Peta `per_ruang` seluruh event dari benih tersimpan, atau null bila belum pernah dikocok.
      *
      * @return array<int, array<int, EventParticipant>>|null
      */
@@ -643,15 +504,10 @@ final class PetaKursiEvent
 
         if ($tersimpan !== null && $tersimpan->seed !== '') {
             try {
-                // MODE ikut dikirim, bukan dibiarkan memakai bawaan. Denah
-                // yang menghitung ulang dengan mode berbeda dari yang
-                // disebar menaruh anak di kursi orang lain - dan itu baru
-                // ketahuan setelah kertasnya ditempel di pintu.
+                // Kirim mode tersimpan agar urutan kursi cocok dengan hasil sebar.
                 $peta = $this->kocok->susun($event, $tersimpan->seed, $tersimpan->mode)['per_ruang'];
             } catch (\DomainException) {
-                // Event tanpa ruang aktif tidak punya peta untuk dihitung.
-                // Melemparnya dari sini akan merusak denah event yang baru
-                // dibuat - dan yang benar untuk laman itu adalah denah kosong.
+                // Event tanpa ruang aktif dianggap belum punya peta agar denah tetap bisa dibuka.
                 $peta = null;
             }
         }
@@ -660,13 +516,11 @@ final class PetaKursiEvent
     }
 
     /**
-     * Baris penempatan tersimpan yang menunjuk satu ruang event.
-     *
      * @return Collection<int, ExamParticipant>
      */
     private function baris(int $eventRoomId): Collection
     {
-        return ExamParticipant::query()
+        return $this->barisRuangCache[$eventRoomId] ??= ExamParticipant::query()
             ->whereHas('room', fn ($q) => $q->where('event_room_id', $eventRoomId))
             ->with([
                 'student:id,name',

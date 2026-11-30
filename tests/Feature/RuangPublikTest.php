@@ -4,8 +4,13 @@ use App\Domain\Academic\Models\AcademicYear;
 use App\Domain\Academic\Models\SchoolClass;
 use App\Domain\Academic\Models\Semester;
 use App\Domain\Event\Enums\EventStatus;
+use App\Domain\Event\Models\EventRoom;
+use App\Domain\Exam\Enums\ModePenempatan;
 use App\Domain\Exam\Models\ExamParticipant;
+use App\Domain\Exam\Models\ExamSessionRoom;
 use App\Domain\Exam\Services\NomorKursi;
+use App\Domain\Exam\Services\PenempatanKocok;
+use App\Domain\Facility\Models\Room;
 use App\Domain\Identity\Models\StudentProfile;
 use App\Domain\Identity\Models\User;
 use App\Domain\Tenancy\Models\School;
@@ -138,4 +143,95 @@ it('membatasi laju pencarian berulang pada POST /ruang/{slug}', function () {
     ])
         ->assertRedirect('/ruang/'.$this->sekolah->papan_slug)
         ->assertSessionHas('galat', PembatasLaju::PESAN_RUANG);
+});
+
+it('tetap menampilkan nomor kursi saat peserta ditempatkan di ruang berbeda dari benih kocokan', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $data['event']->forceFill(['status' => EventStatus::Ongoing])->save();
+
+    $kelas = SchoolClass::query()
+        ->withoutGlobalScopes()
+        ->where('school_id', $this->sekolah->id)
+        ->firstOrFail();
+
+    // Terapkan kocokan berbenih sehingga ExamEventShuffle tersimpan untuk event ini.
+    app(PenempatanKocok::class)->simpan(
+        $data['event'],
+        'KOCOK1',
+        count($data['siswa']),
+        $this->admin->id,
+        ModePenempatan::Campur,
+    );
+
+    // Tambah ruang baru di event & sesi, lalu pindahkan siswa A ke ruang baru itu
+    // tanpa mengocok ulang ExamEventShuffle.
+    $ruangFisikBaru = Room::factory()->untukSekolah($this->sekolah)->create([
+        'code' => 'R-BARU',
+        'name' => 'Ruang Baru',
+        'capacity' => 30,
+    ]);
+    $eventRoomBaru = EventRoom::query()->create([
+        'school_id' => $this->sekolah->id,
+        'event_id' => $data['event']->id,
+        'room_id' => $ruangFisikBaru->id,
+    ]);
+    $sesiRuangBaru = ExamSessionRoom::query()->create([
+        'school_id' => $this->sekolah->id,
+        'exam_session_id' => $data['sesi']->id,
+        'event_room_id' => $eventRoomBaru->id,
+    ]);
+
+    $siswaA = $data['siswa'][0];
+    StudentProfile::query()->withoutGlobalScopes()->updateOrCreate(
+        ['school_id' => $this->sekolah->id, 'user_id' => $siswaA->id],
+        ['nis' => '20269901'],
+    );
+
+    $pesertaA = ExamParticipant::query()
+        ->withoutGlobalScopes()
+        ->where('school_id', $this->sekolah->id)
+        ->where('student_id', $siswaA->id)
+        ->firstOrFail();
+    $pesertaA->forceFill(['exam_session_room_id' => $sesiRuangBaru->id])->save();
+
+    // Cek publik /ruang/{slug}
+    Auth::logout();
+    app(SchoolResolver::class)->forget();
+
+    $postProps = $this->post('/ruang/'.$this->sekolah->papan_slug, [
+        'kelas_id' => $kelas->id,
+        'nis' => '20269901',
+    ])
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    $eventHasil = $postProps['hasil']['events'][0];
+    $selSayaPublik = collect($eventHasil['denah']['sel'])->firstWhere('saya', true);
+
+    expect($eventHasil['ruang']['kode'])->toBe('R-BARU')
+        ->and($eventHasil['kursi'])->toBe(1)
+        ->and($selSayaPublik)->not->toBeNull()
+        ->and($selSayaPublik['kursi'])->toBe(1);
+
+    // Cek akun siswa (/siswa dan /siswa/akun)
+    $jadwalProps = $this->actingAs($siswaA)
+        ->get('/siswa')
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($jadwalProps['jadwal'][0]['ruang'])->toBe('R-BARU')
+        ->and($jadwalProps['jadwal'][0]['kursi'])->toBe(1)
+        ->and($jadwalProps['utama']['tempat']['kursi'])->toBe(1);
+
+    $akunProps = $this->actingAs($siswaA)
+        ->get('/siswa/akun')
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    $selSayaAkun = collect($akunProps['tempat_ujian']['denah']['sel'])->firstWhere('saya', true);
+
+    expect($akunProps['tempat_ujian']['ruang'])->toBe('R-BARU')
+        ->and($akunProps['tempat_ujian']['kursi'])->toBe(1)
+        ->and($selSayaAkun)->not->toBeNull()
+        ->and($selSayaAkun['kursi'])->toBe(1);
 });

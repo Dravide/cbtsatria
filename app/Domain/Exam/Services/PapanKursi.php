@@ -119,9 +119,8 @@ final class PapanKursi
         // tidak pernah menulis kursi, dan ruangnya lalu tampak kosong.
         // `terisi` karena itu juga datang dari peta yang sama dengan `sel`,
         // sehingga angka di kepala ruang mustahil berbeda dari kotaknya.
-        $anggota = $eventRoom === null ? null : $this->peta->anggotaBenih($idRuang);
-
         $fisik = $eventRoom?->room;
+        $sel = $this->peta->sel($idRuang, $kapasitas);
 
         return [
             'id' => $idRuang,
@@ -134,12 +133,10 @@ final class PapanKursi
                 ? null
                 : $sesi->access_opens_at->format('H:i').'–'.$sesi->hard_end_at->format('H:i'),
             'kapasitas' => $kapasitas,
-            'terisi' => $anggota === null
-                ? $this->peta->anggota($idRuang)->count()
-                : $anggota->unique('student_id')->count(),
+            'terisi' => collect($sel)->whereNotNull('peserta')->count(),
             'kursi_per_meja' => NomorKursi::KURSI_PER_MEJA,
             'meja_per_baris' => NomorKursi::MEJA_PER_BARIS,
-            'sel' => $this->peta->sel($idRuang, $kapasitas),
+            'sel' => $sel,
             'baris' => $this->peta->barisRuang($idRuang),
         ];
     }
