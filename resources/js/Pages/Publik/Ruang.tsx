@@ -1,5 +1,7 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { FormEvent } from 'react';
+import { FormEvent, useState } from 'react';
+import { DenahKursi, type TempatUjian } from '@/Components/DenahKursi';
+import { Modal } from '@/Components/ui';
 
 type KelasOpsi = {
     id: number;
@@ -32,6 +34,9 @@ type EventSiswa = {
     } | null;
     kursi: number | null;
     meja: number | null;
+    baris: number | null;
+    kolom: number | null;
+    denah: TempatUjian['denah'] | null;
     jadwal: JadwalSiswa[];
 };
 
@@ -60,6 +65,8 @@ export default function Ruang({ sekolah, slug, kelas, hasil, diperbarui }: Props
         kelas_id: kelas[0]?.id ? String(kelas[0].id) : '',
         nis: '',
     });
+
+    const [denahAktif, setDenahAktif] = useState<EventSiswa | null>(null);
 
     const kirim = (e: FormEvent) => {
         e.preventDefault();
@@ -232,6 +239,18 @@ export default function Ruang({ sekolah, slug, kelas, hasil, diperbarui }: Props
                                                 </div>
                                             </div>
 
+                                            {ev.denah && (
+                                                <div className="border-b border-line bg-surface-2/50 px-3.5 py-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setDenahAktif(ev)}
+                                                        className="w-full rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition hover:border-accent hover:text-accent"
+                                                    >
+                                                        Lihat denah posisi tempat duduk
+                                                    </button>
+                                                </div>
+                                            )}
+
                                             {ev.jadwal.length > 0 && (
                                                 <ul>
                                                     {ev.jadwal.map((j) => (
@@ -285,6 +304,39 @@ export default function Ruang({ sekolah, slug, kelas, hasil, diperbarui }: Props
                     </footer>
                 </div>
             </div>
+
+            <Modal
+                judul={
+                    denahAktif
+                        ? `Denah tempat duduk · ${denahAktif.ruang?.kode ?? 'Ruang'}`
+                        : 'Denah tempat duduk'
+                }
+                terbuka={denahAktif !== null && denahAktif.denah !== null}
+                padaTutup={() => setDenahAktif(null)}
+                lebar="lg"
+            >
+                {denahAktif?.denah && (
+                    <DenahKursi
+                        tempat={{
+                            peserta_id: denahAktif.id,
+                            ruang: denahAktif.ruang?.kode ?? null,
+                            ruang_nama: denahAktif.ruang?.nama ?? null,
+                            lokasi: denahAktif.ruang?.lokasi ?? null,
+                            kursi: denahAktif.kursi,
+                            meja: denahAktif.meja,
+                            baris: denahAktif.baris,
+                            kolom: denahAktif.kolom,
+                            mapel: null,
+                            ujian: denahAktif.nama,
+                            sesi: null,
+                            jam: null,
+                            tanggal: null,
+                            selesai: false,
+                            denah: denahAktif.denah,
+                        }}
+                    />
+                )}
+            </Modal>
         </>
     );
 }

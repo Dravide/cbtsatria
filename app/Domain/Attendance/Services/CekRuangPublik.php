@@ -188,8 +188,8 @@ class CekRuangPublik
                 'exam.subject' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name'),
                 'session' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'exam_id', 'session_number', 'jenis', 'access_opens_at', 'hard_end_at', 'status'),
                 'room' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'exam_session_id', 'event_room_id'),
-                'room.eventRoom' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'event_id', 'room_id'),
-                'room.eventRoom.room' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'code', 'name', 'location'),
+                'room.eventRoom' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'event_id', 'room_id', 'capacity_override'),
+                'room.eventRoom.room' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'code', 'name', 'location', 'capacity'),
             ])
             ->get()
             ->filter(fn (ExamParticipant $p) => $p->session !== null && $p->session->status !== StatusSesi::Batal)
@@ -199,7 +199,12 @@ class CekRuangPublik
             ])
             ->values();
 
-        [$ruangUtama, $kursiUtama] = $this->tentukanRuangDanKursi($event, $studentId, $penempatan);
+        [$ruangUtama, $kursiUtama, $eventRoom] = $this->tentukanRuangDanKursi($event, $studentId, $penempatan);
+
+        $denah = $eventRoom === null ? null : $this->denah($eventRoom, $kursiUtama);
+        $selSaya = $denah === null
+            ? null
+            : collect($denah['sel'])->first(fn (array $s) => $s['saya']);
 
         $jadwal = $penempatan->map(function (ExamParticipant $p) {
             $sesi = $p->session;
@@ -229,6 +234,9 @@ class CekRuangPublik
             'ruang' => $ruangUtama,
             'kursi' => $kursiUtama,
             'meja' => $kursiUtama !== null ? NomorKursi::meja($kursiUtama) : null,
+            'baris' => $selSaya !== null ? (int) $selSaya['baris'] : null,
+            'kolom' => $selSaya !== null ? (int) $selSaya['kolom'] : null,
+            'denah' => $denah,
             'jadwal' => $jadwal,
         ];
     }
@@ -237,7 +245,7 @@ class CekRuangPublik
      * Tentukan ruang event dan nomor kursi siswa (mengikuti `PetaKursiEvent`).
      *
      * @param  Collection<int, ExamParticipant>  $penempatan
-     * @return array{0: array{kode: ?string, nama: ?string, lokasi: ?string}|null, 1: ?int}
+     * @return array{0: array{kode: ?string, nama: ?string, lokasi: ?string}|null, 1: ?int, 2: ?EventRoom}
      */
     private function tentukanRuangDanKursi(SchoolEvent $event, int $studentId, Collection $penempatan): array
     {
@@ -245,7 +253,8 @@ class CekRuangPublik
         $denganRuang = $penempatan->first(fn (ExamParticipant $p) => $p->room?->eventRoom?->room !== null);
 
         if ($denganRuang !== null) {
-            $ruangModel = $denganRuang->room->eventRoom->room;
+            $eventRoom = $denganRuang->room->eventRoom;
+            $ruangModel = $eventRoom->room;
             $kursi = $this->petaKursi->kursiSatu($denganRuang);
 
             return [
@@ -255,6 +264,7 @@ class CekRuangPublik
                     'lokasi' => $ruangModel->location,
                 ],
                 $kursi,
+                $eventRoom,
             ];
         }
 
@@ -269,7 +279,7 @@ class CekRuangPublik
                             ->withoutGlobalScopes()
                             ->where('event_id', $event->id)
                             ->whereKey($eventRoomId)
-                            ->with(['room' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'code', 'name', 'location')])
+                            ->with(['room' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'code', 'name', 'location', 'capacity')])
                             ->first();
 
                         $ruangModel = $eventRoom?->room;
@@ -281,12 +291,38 @@ class CekRuangPublik
                                 'lokasi' => $ruangModel->location,
                             ],
                             (int) $baris['kursi'],
+                            $eventRoom,
                         ];
                     }
                 }
             }
         }
 
-        return [null, null];
+        return [null, null, null];
+    }
+
+    /**
+     * Denah seluruh kursi ruang tanpa nama penghuni lain, menandai kursi siswa saja.
+     *
+     * @return array<string, mixed>
+     */
+    private function denah(EventRoom $eventRoom, ?int $kursi): array
+    {
+        $kapasitas = $eventRoom->kapasitasEfektif();
+        $baris = $this->petaKursi->sel((int) $eventRoom->id, $kapasitas);
+
+        return [
+            'kapasitas' => $kapasitas,
+            'kursi_per_meja' => NomorKursi::KURSI_PER_MEJA,
+            'meja_per_baris' => NomorKursi::MEJA_PER_BARIS,
+            'sel' => collect($baris)->map(fn (array $s) => [
+                'kursi' => (int) $s['kursi'],
+                'meja' => (int) $s['meja'],
+                'baris' => (int) $s['baris'],
+                'kolom' => (int) $s['kolom'],
+                'terisi' => $s['peserta'] !== null,
+                'saya' => $kursi !== null && (int) $s['kursi'] === $kursi,
+            ])->all(),
+        ];
     }
 }
