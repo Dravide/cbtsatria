@@ -7,6 +7,7 @@ use App\Domain\Event\Models\EventParticipant;
 use App\Domain\Event\Models\EventRoom;
 use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Enums\ModePenempatan;
+use App\Domain\Exam\Jobs\BuatKartuPeserta;
 use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Exam\Services\DenahRuang;
 use App\Domain\Exam\Services\KartuPeserta;
@@ -18,13 +19,16 @@ use App\Domain\Exam\Services\TabloRuang;
 use App\Domain\Tenancy\Models\School;
 use App\Support\Cetak\KopSekolah;
 use DomainException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Pratinjau, penyebaran, penguncian, denah, dan tablo penempatan peserta per event.
@@ -102,6 +106,7 @@ class ExamPenempatanController
             'denah_url' => "/admin/events/{$event->id}/penempatan/denah",
             'tablo_url' => "/admin/events/{$event->id}/penempatan/tablo",
             'kartu_peserta_url' => "/admin/events/{$event->id}/penempatan/kartu-peserta",
+            'kartu_peserta_status' => BuatKartuPeserta::bacaStatus((int) $event->school_id, (int) $event->id),
             'pratinjau' => $this->pratinjau($kocok, $event, $perRuang, $benih),
             'angka' => [
                 'peserta_event' => $event->participants()
@@ -483,7 +488,7 @@ class ExamPenempatanController
         KartuPeserta $kartu,
         PenempatanKocok $kocok,
         ActivityLogger $logger,
-    ): HttpResponse {
+    ): HttpResponse|StreamedResponse|RedirectResponse {
         Gate::authorize('view', $event);
 
         $ruang = $kocok->ruanganEvent($event);
@@ -492,6 +497,34 @@ class ExamPenempatanController
         $dicetak = $pilih === null ? $ruang : $ruang->where('id', $pilih->id)->values();
         $kelas = trim((string) $request->query('kelas', ''));
         $kelas = $kelas !== '' ? $kelas : null;
+
+        // Cetak seluruh ruang sekaligus (>2 ruang) tanpa filter berisiko OOM di DomPDF;
+        // alihkan ke hasil ZIP queue jika sudah tersedia, atau antrekan di latar belakang.
+        if ($pilih === null && $kelas === null && $ruang->count() > 2) {
+            $status = BuatKartuPeserta::bacaStatus((int) $event->school_id, (int) $event->id);
+            $path = (string) ($status['path'] ?? '');
+
+            if (($status['status'] ?? null) === 'selesai' && $path !== '' && Storage::disk('local')->exists($path)) {
+                return Storage::disk('local')->download($path, (string) ($status['nama_berkas'] ?? 'kartu-peserta.zip'));
+            }
+
+            if (! in_array($status['status'] ?? null, ['antre', 'diproses'], true)) {
+                BuatKartuPeserta::tulisStatus((int) $event->school_id, (int) $event->id, [
+                    'status' => 'antre',
+                    'total_ruang' => $ruang->count(),
+                    'selesai_ruang' => 0,
+                    'total_kartu' => 0,
+                    'path' => null,
+                    'nama_berkas' => null,
+                    'pesan_gagal' => null,
+                    'updated_at' => now()->toIso8601String(),
+                ]);
+                BuatKartuPeserta::dispatch((int) $event->school_id, (int) $event->id);
+            }
+
+            return redirect("/admin/events/{$event->id}/penempatan")
+                ->with('sukses', 'Pembuatan ZIP kartu peserta seluruh ruang dimasukkan ke antrean. Buka tombol Kartu peserta untuk memantau progres dan mengunduh.');
+        }
 
         $sekolah = School::query()->find($event->school_id);
         $kop = KopSekolah::dari($sekolah);
@@ -520,6 +553,62 @@ class ExamPenempatanController
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$kartu->namaBerkas($pilih?->room?->code, $kelas).'"',
         ]);
+    }
+
+    /** Masukkan pembuatan ZIP kartu peserta seluruh ruang (PDF per ruang) ke antrean queue. */
+    public function kartuPesertaAntre(
+        SchoolEvent $event,
+        PenempatanKocok $kocok,
+        ActivityLogger $logger,
+    ): JsonResponse {
+        Gate::authorize('view', $event);
+
+        $ruang = $kocok->ruanganEvent($event);
+        $status = [
+            'status' => 'antre',
+            'total_ruang' => $ruang->count(),
+            'selesai_ruang' => 0,
+            'total_kartu' => 0,
+            'path' => null,
+            'nama_berkas' => null,
+            'pesan_gagal' => null,
+            'updated_at' => now()->toIso8601String(),
+        ];
+
+        BuatKartuPeserta::tulisStatus((int) $event->school_id, (int) $event->id, $status);
+        BuatKartuPeserta::dispatch((int) $event->school_id, (int) $event->id);
+
+        $logger->log('Mengantrekan pembuatan ZIP kartu peserta', $event, [
+            'ruang' => $ruang->count(),
+        ]);
+
+        return response()->json(['status' => $status]);
+    }
+
+    /** Status pembuatan ZIP kartu peserta seluruh ruang. */
+    public function kartuPesertaStatus(SchoolEvent $event): JsonResponse
+    {
+        Gate::authorize('view', $event);
+
+        return response()->json([
+            'status' => BuatKartuPeserta::bacaStatus((int) $event->school_id, (int) $event->id),
+        ]);
+    }
+
+    /** Unduh ZIP kartu peserta seluruh ruang yang sudah selesai diproses queue. */
+    public function kartuPesertaUnduh(SchoolEvent $event): StreamedResponse|RedirectResponse
+    {
+        Gate::authorize('view', $event);
+
+        $status = BuatKartuPeserta::bacaStatus((int) $event->school_id, (int) $event->id);
+        $path = (string) ($status['path'] ?? '');
+
+        if (($status['status'] ?? null) !== 'selesai' || $path === '' || ! Storage::disk('local')->exists($path)) {
+            return redirect("/admin/events/{$event->id}/penempatan")
+                ->with('galat', 'Berkas ZIP kartu peserta belum tersedia. Silakan proses ulang.');
+        }
+
+        return Storage::disk('local')->download($path, (string) ($status['nama_berkas'] ?? 'kartu-peserta.zip'));
     }
 
     /** @return array<string, mixed> */

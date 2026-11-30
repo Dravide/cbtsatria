@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Chip, Inbox, Kotak, Modal, Peringatan, Tabel, Tombol, TombolTautan } from '@/Components/ui';
 import { tanyaTeks } from '@/Components/dialog';
@@ -137,6 +137,14 @@ type Props = {
     denah_url: string;
     tablo_url: string;
     kartu_peserta_url: string;
+    kartu_peserta_status: {
+        status: 'antre' | 'diproses' | 'selesai' | 'gagal';
+        total_ruang: number;
+        selesai_ruang: number;
+        total_kartu: number;
+        nama_berkas: string | null;
+        pesan_gagal: string | null;
+    } | null;
     angka: {
         peserta_event: number;
         belum_ditempatkan: number;
@@ -145,7 +153,17 @@ type Props = {
     };
 };
 
-export default function EventPenempatan({ event, laman, baris, pratinjau, denah_url, tablo_url, kartu_peserta_url, angka }: Props) {
+export default function EventPenempatan({
+    event,
+    laman,
+    baris,
+    pratinjau,
+    denah_url,
+    tablo_url,
+    kartu_peserta_url,
+    kartu_peserta_status,
+    angka,
+}: Props) {
     const jalur = `/admin/events/${event.id}`;
 
     // Tab, bukan satu halaman panjang.
@@ -166,6 +184,55 @@ export default function EventPenempatan({ event, laman, baris, pratinjau, denah_
     const [modalKartu, setModalKartu] = useState(false);
     const [kartuRuang, setKartuRuang] = useState('');
     const [kartuKelas, setKartuKelas] = useState('');
+    const [statusZip, setStatusZip] = useState(kartu_peserta_status);
+    const [mengantreZip, setMengantreZip] = useState(false);
+
+    const butuhAntreZip =
+        kartuRuang === '' && kartuKelas === '' && (pratinjau?.ruang.length ?? 0) > 2;
+
+    useEffect(() => {
+        if (!modalKartu) return;
+        const aktif = statusZip?.status === 'antre' || statusZip?.status === 'diproses';
+        if (!aktif) return;
+
+        const timer = window.setInterval(async () => {
+            try {
+                const res = await fetch(`${kartu_peserta_url}/status`, {
+                    headers: { Accept: 'application/json' },
+                });
+                if (res.ok) {
+                    const json = await res.json();
+                    setStatusZip(json.status ?? null);
+                }
+            } catch {
+                // Abaikan error jaringan sesaat saat polling.
+            }
+        }, 2000);
+
+        return () => window.clearInterval(timer);
+    }, [modalKartu, statusZip?.status, kartu_peserta_url]);
+
+    const antreZipKartu = async () => {
+        setMengantreZip(true);
+        try {
+            const token =
+                document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+            const res = await fetch(`${kartu_peserta_url}/antre`, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': token,
+                },
+            });
+            if (res.ok) {
+                const json = await res.json();
+                setStatusZip(json.status ?? null);
+            }
+        } finally {
+            setMengantreZip(false);
+        }
+    };
 
     const urlKartu = (() => {
         const params = new URLSearchParams();
@@ -803,10 +870,60 @@ export default function EventPenempatan({ event, laman, baris, pratinjau, denah_
                     <Tombol nada="sek" onClick={() => setModalKartu(false)}>
                         Tutup
                     </Tombol>
-                    <TombolTautan href={urlKartu} target="_blank" rel="noreferrer">
-                        Unduh PDF
-                    </TombolTautan>
+                    {!butuhAntreZip ? (
+                        <TombolTautan href={urlKartu} target="_blank" rel="noreferrer">
+                            Unduh PDF
+                        </TombolTautan>
+                    ) : (
+                        <>
+                            {statusZip?.status === 'selesai' && (
+                                <TombolTautan href={`${kartu_peserta_url}/unduh`}>
+                                    Unduh ZIP ({statusZip.total_kartu} kartu)
+                                </TombolTautan>
+                            )}
+                            <Tombol
+                                nada={statusZip?.status === 'selesai' ? 'sek' : 'pri'}
+                                disabled={
+                                    mengantreZip ||
+                                    statusZip?.status === 'antre' ||
+                                    statusZip?.status === 'diproses'
+                                }
+                                onClick={antreZipKartu}
+                            >
+                                {statusZip?.status === 'antre' || statusZip?.status === 'diproses'
+                                    ? `Memproses ${statusZip.selesai_ruang}/${statusZip.total_ruang} ruang...`
+                                    : statusZip?.status === 'selesai'
+                                      ? 'Buat ulang ZIP'
+                                      : 'Proses ZIP semua ruang (Queue)'}
+                            </Tombol>
+                        </>
+                    )}
                 </div>
+
+                {butuhAntreZip && (
+                    <div className="mt-3 rounded-wf border border-line bg-surface-2/60 px-3 py-2 text-[11px] text-ink-2">
+                        {statusZip?.status === 'diproses' || statusZip?.status === 'antre' ? (
+                            <span>
+                                Antrean berjalan: <strong>{statusZip.selesai_ruang}</strong> dari{' '}
+                                <strong>{statusZip.total_ruang}</strong> ruang selesai diproses.
+                            </span>
+                        ) : statusZip?.status === 'selesai' ? (
+                            <span>
+                                Arsip ZIP berisi PDF per ruang siap diunduh (
+                                <strong>{statusZip.nama_berkas}</strong>).
+                            </span>
+                        ) : statusZip?.status === 'gagal' ? (
+                            <span className="text-bad">
+                                Pembuatan ZIP gagal: {statusZip.pesan_gagal ?? 'kesalahan server'}.
+                            </span>
+                        ) : (
+                            <span>
+                                Untuk mencetak semua ruang sekaligus tanpa kehabisan memori, PDF akan
+                                dibuat per ruang di latar belakang (queue) lalu dikemas menjadi ZIP.
+                            </span>
+                        )}
+                    </div>
+                )}
             </Modal>
 
             <Modal
