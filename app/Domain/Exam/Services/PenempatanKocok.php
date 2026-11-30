@@ -997,7 +997,7 @@ class PenempatanKocok
             ->where('event_id', $event->id)
             ->where('status', 'aktif')
             // Kolom capacity, device_count, dan khusus_perangkat wajib dimuat.
-            ->with('room:id,code,name,capacity,device_count,khusus_perangkat')
+            ->with('room:id,code,name,location,capacity,device_count,khusus_perangkat')
             ->orderBy('id')
             ->get();
     }

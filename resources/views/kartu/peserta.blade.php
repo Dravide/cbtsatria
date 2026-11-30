@@ -176,6 +176,15 @@
             text-overflow: ellipsis;
         }
 
+        .ruang-lokasi {
+            font-size: 6.5px;
+            color: #4a5565;
+            margin-top: 0.2mm;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
         .kursi-pill {
             margin-top: 1.2mm;
             padding: 0.6mm 1.2mm;
@@ -381,6 +390,9 @@
                                                             <div class="label-kecil">Ruangan</div>
                                                             <div class="ruang-kode">{{ $k['ruang_kode'] }}</div>
                                                             <div class="ruang-nama">{{ $k['ruang_nama'] }}</div>
+                                                            @if (! empty($k['ruang_lokasi']))
+                                                                <div class="ruang-lokasi">{{ $k['ruang_lokasi'] }}</div>
+                                                            @endif
                                                             <div class="kursi-pill">M-{{ $k['meja'] }} · Kursi {{ str_pad((string) $k['kursi'], 2, '0', STR_PAD_LEFT) }}</div>
                                                         </div>
                                                     </td>

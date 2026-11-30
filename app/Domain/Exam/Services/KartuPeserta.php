@@ -45,6 +45,7 @@ final class KartuPeserta
             $fisik = $r->room;
             $ruangKode = $fisik?->code ?? "R-{$r->id}";
             $ruangNama = $fisik?->name ?? $ruangKode;
+            $ruangLokasi = $fisik?->location;
 
             foreach ($this->peta->barisRuang((int) $r->id) as $baris) {
                 if ($kelasFilter !== null && (string) ($baris['kelas'] ?? '') !== $kelasFilter) {
@@ -53,6 +54,7 @@ final class KartuPeserta
 
                 $baris['ruang_kode'] = $ruangKode;
                 $baris['ruang_nama'] = $ruangNama;
+                $baris['ruang_lokasi'] = $ruangLokasi;
                 $barisSemua[] = $baris;
                 $studentIds[] = (int) $baris['student_id'];
             }
@@ -86,6 +88,7 @@ final class KartuPeserta
                 'kelas' => $b['kelas'] ?? '-',
                 'ruang_kode' => $b['ruang_kode'],
                 'ruang_nama' => $b['ruang_nama'],
+                'ruang_lokasi' => $b['ruang_lokasi'],
                 'meja' => (int) $b['meja'],
                 'kursi' => (int) $b['kursi'],
                 'username' => $u?->username ?? '-',
