@@ -299,7 +299,22 @@ class KiosLabController
             return $berjalan;
         }
 
-        // (2) Sesi terbaru yang pernah memakai ruang ini, apa pun jamnya.
+        // (2) Sesi terdekat yang akan datang (mis. Jam 1 sebelum Jam 2).
+        $mendatang = ExamSessionRoom::tanpaTenant()
+            ->with($muatan)
+            ->whereHas('eventRoom', fn ($q) => $q->where('room_id', $tautan->room_id))
+            ->whereHas('session', fn ($q) => $q->where('hard_end_at', '>=', now()))
+            ->join('exam_sessions', 'exam_sessions.id', '=', 'exam_session_rooms.exam_session_id')
+            ->orderBy('exam_sessions.access_opens_at')
+            ->orderBy('exam_session_rooms.id')
+            ->select('exam_session_rooms.*')
+            ->first();
+
+        if ($mendatang !== null) {
+            return $mendatang;
+        }
+
+        // (3) Bila seluruh sesi sudah lewat, ambil yang paling akhir selesai.
         return ExamSessionRoom::tanpaTenant()
             ->with($muatan)
             ->whereHas('eventRoom', fn ($q) => $q->where('room_id', $tautan->room_id))
@@ -417,7 +432,7 @@ class KiosLabController
      */
     private function penghuniKursi(ExamSessionRoom $ruang, int $nomor): ?array
     {
-        $pesertaList = ExamParticipant::query()
+        $pesertaList = ExamParticipant::tanpaTenant()
             ->with(['student:id,name', 'pesertaEvent.kelas:id,name'])
             ->where('exam_session_room_id', $ruang->id)
             ->where(function ($q) {
