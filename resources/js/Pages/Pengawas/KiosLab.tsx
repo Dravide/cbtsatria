@@ -50,10 +50,23 @@ type Props = {
         jam: string | null;
         berjalan: boolean;
     };
+    penghuni?: {
+        nama: string;
+        kelas: string | null;
+    } | null;
     pesan: string | null;
 };
 
-export default function KiosLab({ sekolah, slug, nomor, ruang, nomor_sah, sesi, pesan }: Props) {
+export default function KiosLab({
+    sekolah,
+    slug,
+    nomor,
+    ruang,
+    nomor_sah,
+    sesi,
+    penghuni = null,
+    pesan,
+}: Props) {
     const { auth, flash } = usePage<{
         auth?: { pengguna?: { nama?: string } | null };
         flash?: { galat?: string | null };
@@ -217,6 +230,17 @@ export default function KiosLab({ sekolah, slug, nomor, ruang, nomor_sah, sesi, 
                                         Kursi ini <strong>PC {String(nomor).padStart(2, '0')}</strong>.
                                         Sistem akan memeriksa bahwa Anda memang duduk di sini.
                                     </p>
+                                    {penghuni && (
+                                        <div className="mt-3 inline-block rounded-wf border border-line bg-surface px-4 py-2 text-sm text-ink">
+                                            <span className="text-xs text-ink-3">Siswa: </span>
+                                            <strong>{penghuni.nama}</strong>
+                                            {penghuni.kelas && (
+                                                <span className="ml-1.5 font-mono text-xs text-ink-3">
+                                                    ({penghuni.kelas})
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
 
                                 {galat && (

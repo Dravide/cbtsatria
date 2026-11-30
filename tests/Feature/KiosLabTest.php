@@ -78,15 +78,18 @@ it('menampilkan layar tunggu tanpa menyebut satu nama pun', function () {
         );
 });
 
-it('TIDAK memuat nama siswa di layar tunggu', function () {
-    // Layar ini menghadap ruangan dan difoto orang. Yang boleh tampil hanya
-    // identitas perangkat - bukan daftar nama.
-    $isi = json_encode(
-        $this->get("/lab/{$this->slug}/1")->viewData('page')['props'],
-    );
+it('menampilkan nama siswa penghuni kursi PC pada layar tunggu', function () {
+    $penghuniPc1 = collect($this->d['peserta'])->first(fn ($p) => kursiKios($p) === 1);
+    $penghuniLain = collect($this->d['peserta'])->first(fn ($p) => kursiKios($p) !== 1);
 
-    foreach ($this->d['siswa'] as $siswa) {
-        expect($isi)->not->toContain($siswa->name);
+    $props = $this->get("/lab/{$this->slug}/1")
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($props['penghuni']['nama'] ?? null)->toBe($penghuniPc1->student->name);
+
+    if ($penghuniLain !== null) {
+        expect(json_encode($props))->not->toContain($penghuniLain->student->name);
     }
 });
 

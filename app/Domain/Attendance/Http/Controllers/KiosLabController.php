@@ -92,6 +92,7 @@ class KiosLabController
                     'jam' => null,
                     'berjalan' => false,
                 ],
+                'penghuni' => null,
                 'pesan' => $kursiBerPc <= 0
                     ? 'Ruang ini tidak punya PC, jadi tidak memakai kios lab. '
                         .'Siswa di ruang ini membawa perangkat sendiri dan diabsen lewat pintu ruang.'
@@ -129,6 +130,7 @@ class KiosLabController
                         .'–'.$ruang->session->hard_end_at->format('H:i'),
                 'berjalan' => $this->berjalan($ruang),
             ],
+            'penghuni' => $this->penghuniKursi($ruang, $nomor),
             'pesan' => $this->pesanKeadaan($ruang, $nomor),
         ]);
     }
@@ -406,5 +408,41 @@ class KiosLabController
     private function keGerbang(ExamParticipant $peserta): RedirectResponse
     {
         return redirect()->route('siswa.gerbang', ['peserta' => $peserta->id]);
+    }
+
+    /**
+     * Identitas siswa yang menempati nomor PC ini pada sesi terpilih, atau null bila kosong.
+     *
+     * @return array{nama: string, kelas: ?string}|null
+     */
+    private function penghuniKursi(ExamSessionRoom $ruang, int $nomor): ?array
+    {
+        $pesertaList = ExamParticipant::query()
+            ->with(['student:id,name', 'pesertaEvent.kelas:id,name'])
+            ->where('exam_session_room_id', $ruang->id)
+            ->where(function ($q) {
+                $q->whereNull('emergency_device_mode')
+                    ->orWhere('emergency_device_mode', '!=', 'hp');
+            })
+            ->get(['id', 'student_id', 'emergency_seat_number']);
+
+        if ($pesertaList->isEmpty()) {
+            return null;
+        }
+
+        $kursiPeta = $this->peta->kursi((int) $ruang->event_room_id);
+
+        foreach ($pesertaList as $p) {
+            $kursi = $p->emergency_seat_number ?? ($kursiPeta[(int) $p->student_id] ?? null);
+
+            if ((int) $kursi === $nomor && $p->student !== null) {
+                return [
+                    'nama' => $p->student->name,
+                    'kelas' => $p->pesertaEvent?->kelas?->name,
+                ];
+            }
+        }
+
+        return null;
     }
 }
