@@ -10,6 +10,27 @@
     <style>
         @include('partials.pdf-fonts')
         @include('partials.pdf-tema')
+        @php
+            $identitasKartu = \App\Domain\Tenancy\Support\IdentitasAplikasi::nilai();
+            $warnaTema = $identitasKartu['warna'] ?? '#1e4fa3';
+            $hexTema = ltrim($warnaTema, '#');
+            $temaGelap = true;
+
+            if (preg_match('/^[0-9a-f]{6}$/i', $hexTema) === 1) {
+                $kanal = array_map(static function (int $i) use ($hexTema): float {
+                    $c = hexdec(substr($hexTema, $i, 2)) / 255;
+
+                    return $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
+                }, [0, 2, 4]);
+
+                $temaGelap = (0.2126 * $kanal[0] + 0.7152 * $kanal[1] + 0.0722 * $kanal[2]) < 0.22;
+            }
+
+            $headerTeks = $temaGelap ? '#ffffff' : '#161b24';
+            $headerSub = $temaGelap ? '#e3ebf9' : '#4a5565';
+            $lencanaBg = $temaGelap ? '#ffffff' : '#161b24';
+            $lencanaTeks = $temaGelap ? $warnaTema : '#ffffff';
+        @endphp
 
         @page { margin: 6mm; }
 
