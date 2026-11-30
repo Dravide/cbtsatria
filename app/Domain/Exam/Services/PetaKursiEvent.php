@@ -288,9 +288,9 @@ final class PetaKursiEvent
     }
 
     /**
-     * Penghuni ruang event dari benih tersimpan ditambah peserta yang secara
-     * aktual ditempatkan di ruang ini (`exam_participants`) tetapi belum ada
-     * di daftar benih ruang tersebut (misalnya pindah ruang atau susulan/tambahan).
+     * Penghuni ruang event: memakai peserta aktual (`exam_participants`) bila
+     * sudah ada penempatan di ruang ini, atau jatuh ke daftar benih tersimpan
+     * bila belum ada sesi yang disebar.
      *
      * @return Collection<int, EventParticipant|ExamParticipant>|null Null bila belum ada benih.
      */
@@ -302,22 +302,16 @@ final class PetaKursiEvent
             return null;
         }
 
-        $sudah = $benih
-            ->pluck('student_id')
-            ->map(fn ($id) => (int) $id)
-            ->flip();
-
-        $tambahan = $this->baris($eventRoomId)
+        $aktual = $this->baris($eventRoomId)
             ->filter(fn (ExamParticipant $p) => $p->status === ExamParticipant::STATUS_TERDAFTAR)
             ->unique('student_id')
-            ->reject(fn (ExamParticipant $p) => $sudah->has((int) $p->student_id))
             ->values();
 
-        if ($tambahan->isEmpty()) {
-            return $benih;
+        if ($aktual->isNotEmpty()) {
+            return $aktual;
         }
 
-        return $benih->concat($tambahan)->values();
+        return $benih;
     }
 
     /**
