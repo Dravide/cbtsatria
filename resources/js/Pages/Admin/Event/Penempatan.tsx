@@ -136,6 +136,7 @@ type Props = {
     pratinjau: Pratinjau | null;
     denah_url: string;
     tablo_url: string;
+    kartu_peserta_url: string;
     angka: {
         peserta_event: number;
         belum_ditempatkan: number;
@@ -144,7 +145,7 @@ type Props = {
     };
 };
 
-export default function EventPenempatan({ event, laman, baris, pratinjau, denah_url, tablo_url, angka }: Props) {
+export default function EventPenempatan({ event, laman, baris, pratinjau, denah_url, tablo_url, kartu_peserta_url, angka }: Props) {
     const jalur = `/admin/events/${event.id}`;
 
     // Tab, bukan satu halaman panjang.
@@ -162,6 +163,18 @@ export default function EventPenempatan({ event, laman, baris, pratinjau, denah_
     // yang sudah dicetak untuk SETIAP mapel, dan yang membatalkannya harus
     // berupa keputusan yang terlihat.
     const [konfirmasi, setKonfirmasi] = useState(false);
+    const [modalKartu, setModalKartu] = useState(false);
+    const [kartuRuang, setKartuRuang] = useState('');
+    const [kartuKelas, setKartuKelas] = useState('');
+
+    const urlKartu = (() => {
+        const params = new URLSearchParams();
+        if (kartuRuang !== '') params.set('ruang', kartuRuang);
+        if (kartuKelas !== '') params.set('kelas', kartuKelas);
+        const qs = params.toString();
+
+        return qs ? `${kartu_peserta_url}?${qs}` : kartu_peserta_url;
+    })();
 
     // Mode yang sedang dipilih di layar. Bisa berbeda dari `laman.mode` pada
     // event yang BELUM disebar: itulah pratinjaunya. Sesudah disebar, mode
@@ -230,6 +243,17 @@ export default function EventPenempatan({ event, laman, baris, pratinjau, denah_
                     >
                         Cetak tablo
                     </TombolTautan>
+                    <Tombol
+                        nada="sek"
+                        onClick={() => setModalKartu(true)}
+                        title={
+                            laman.terkunci
+                                ? 'Unduh kartu peserta ujian (semua, per ruangan, atau per kelas)'
+                                : 'Kursinya belum disebar - kartu pesertanya masih kosong'
+                        }
+                    >
+                        Kartu peserta
+                    </Tombol>
 
                     <span className="flex items-center gap-2 rounded-wf border border-line bg-surface px-2.5 py-1.5 text-xs text-ink-2">
                         <span className="text-ink-3">Event:</span>
@@ -558,6 +582,9 @@ export default function EventPenempatan({ event, laman, baris, pratinjau, denah_
                                 </Tombol>
                                 <TombolTautan href={denah_url}>Denah kursi</TombolTautan>
                                 <TombolTautan href={tablo_url}>Cetak tablo</TombolTautan>
+                                <Tombol nada="sek" onClick={() => setModalKartu(true)}>
+                                    Kartu peserta
+                                </Tombol>
                             </div>
                         </Kotak>
                     </div>
@@ -712,6 +739,76 @@ export default function EventPenempatan({ event, laman, baris, pratinjau, denah_
             {/* Konfirmasi kocok ulang. Bukan kehati-hatian berlebihan: satu
                 klik di sini membuat 240 nama berpindah kursi di SETIAP mapel,
                 dan daftar yang sudah ditempel di pintu berubah menjadi salah. */}
+            <Modal
+                judul="Unduh kartu peserta ujian (PDF)"
+                terbuka={modalKartu}
+                padaTutup={() => setModalKartu(false)}
+            >
+                <p className="text-xs leading-relaxed text-ink-2">
+                    Format <strong>A4 Landscape</strong> (4 kartu per lembar), dilengkapi kop sekolah,
+                    ruang &amp; kursi, username &amp; password, serta QR TTD Kepala Sekolah.
+                </p>
+
+                <div className="mt-3 space-y-3">
+                    <div>
+                        <label className="mb-1 block text-xs font-medium text-ink">
+                            Filter ruangan
+                        </label>
+                        <select
+                            className="w-full rounded-wf border border-line bg-surface px-2.5 py-1.5 text-xs text-ink"
+                            value={kartuRuang}
+                            onChange={(e) => setKartuRuang(e.target.value)}
+                        >
+                            <option value="">Semua ruangan</option>
+                            {(pratinjau?.ruang ?? []).map((r) => (
+                                <option key={r.id} value={String(r.id)}>
+                                    {r.kode}
+                                    {r.nama ? ` · ${r.nama}` : ''} ({r.terisi} peserta)
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="mb-1 block text-xs font-medium text-ink">
+                            Filter kelas
+                        </label>
+                        <select
+                            className="w-full rounded-wf border border-line bg-surface px-2.5 py-1.5 text-xs text-ink"
+                            value={kartuKelas}
+                            onChange={(e) => setKartuKelas(e.target.value)}
+                        >
+                            <option value="">Semua kelas</option>
+                            {laman.rincian_kelas.map((k) => (
+                                <option key={k.nama} value={k.nama}>
+                                    {k.nama} ({k.jumlah} peserta)
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+                    {(kartuRuang !== '' || kartuKelas !== '') && (
+                        <Tombol
+                            nada="sek"
+                            onClick={() => {
+                                setKartuRuang('');
+                                setKartuKelas('');
+                            }}
+                        >
+                            Reset filter
+                        </Tombol>
+                    )}
+                    <Tombol nada="sek" onClick={() => setModalKartu(false)}>
+                        Tutup
+                    </Tombol>
+                    <TombolTautan href={urlKartu} target="_blank" rel="noreferrer">
+                        Unduh PDF
+                    </TombolTautan>
+                </div>
+            </Modal>
+
             <Modal
                 judul={
                     mode !== laman.mode

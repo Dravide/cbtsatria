@@ -55,6 +55,7 @@ Route::middleware(['auth', 'operator'])->prefix('operator')->name('operator.')->
     Route::get('/events/{event}/penempatan/denah/pdf', [ExamPenempatanController::class, 'denahPdf'])->name('events.penempatan.denah-pdf');
     Route::get('/events/{event}/penempatan/tablo', [ExamPenempatanController::class, 'tablo'])->name('events.penempatan.tablo');
     Route::get('/events/{event}/penempatan/daftar-peserta', [ExamPenempatanController::class, 'daftarPeserta'])->name('events.penempatan.daftar-peserta');
+    Route::get('/events/{event}/penempatan/kartu-peserta', [ExamPenempatanController::class, 'kartuPeserta'])->name('events.penempatan.kartu-peserta');
 
     Route::get('/events/{event}/pengawas', [ExamPengawasController::class, 'index'])->name('events.pengawas');
     Route::get('/events/{event}/pengawas/pdf', [ExamPengawasController::class, 'pdf'])->name('events.pengawas.pdf');

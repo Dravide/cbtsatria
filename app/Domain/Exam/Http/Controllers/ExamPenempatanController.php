@@ -9,6 +9,7 @@ use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Enums\ModePenempatan;
 use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Exam\Services\DenahRuang;
+use App\Domain\Exam\Services\KartuPeserta;
 use App\Domain\Exam\Services\PapanKursi;
 use App\Domain\Exam\Services\PenempatanKocok;
 use App\Domain\Exam\Services\PenempatanService;
@@ -100,6 +101,7 @@ class ExamPenempatanController
             'baris' => $baris,
             'denah_url' => "/admin/events/{$event->id}/penempatan/denah",
             'tablo_url' => "/admin/events/{$event->id}/penempatan/tablo",
+            'kartu_peserta_url' => "/admin/events/{$event->id}/penempatan/kartu-peserta",
             'pratinjau' => $this->pratinjau($kocok, $event, $perRuang, $benih),
             'angka' => [
                 'peserta_event' => $event->participants()
@@ -471,6 +473,52 @@ class ExamPenempatanController
         return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$tablo->namaBerkasDaftarPeserta().'"',
+        ]);
+    }
+
+    /** Cetak kartu peserta ujian PDF (4 kartu landscape per lembar A4 landscape; `?ruang=` dan/atau `?kelas=` opsional). */
+    public function kartuPeserta(
+        Request $request,
+        SchoolEvent $event,
+        KartuPeserta $kartu,
+        PenempatanKocok $kocok,
+        ActivityLogger $logger,
+    ): HttpResponse {
+        Gate::authorize('view', $event);
+
+        $ruang = $kocok->ruanganEvent($event);
+        $pilih = $this->ruangEventDiminta($request, $ruang);
+
+        $dicetak = $pilih === null ? $ruang : $ruang->where('id', $pilih->id)->values();
+        $kelas = trim((string) $request->query('kelas', ''));
+        $kelas = $kelas !== '' ? $kelas : null;
+
+        $sekolah = School::query()->find($event->school_id);
+        $kop = KopSekolah::dari($sekolah);
+        $kop['alamat'] = $sekolah?->address;
+
+        $daftarKartu = $kartu->susun($dicetak, $kelas);
+        $ttd = $kartu->ttdKepsek($event, $sekolah);
+
+        $pdf = $kartu->buat(
+            $daftarKartu,
+            $kop,
+            [
+                'kode' => $event->code,
+                'nama' => $event->name,
+            ],
+            $ttd,
+        );
+
+        $logger->log('Mencetak kartu peserta ujian', $event, [
+            'jumlah' => count($daftarKartu),
+            'kelas' => $kelas,
+            'ruang' => $dicetak->map(fn (EventRoom $r) => $r->room?->code)->values()->all(),
+        ]);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$kartu->namaBerkas($pilih?->room?->code, $kelas).'"',
         ]);
     }
 
