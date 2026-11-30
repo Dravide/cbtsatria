@@ -172,6 +172,7 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::post('/ruang/{ruang}/terbitkan', [RoomController::class, 'terbitkan'])->name('ruang.terbitkan');
     Route::post('/ruang/{ruang}/cabut', [RoomController::class, 'cabut'])->name('ruang.cabut');
     Route::post('/ruang/{ruang}/kios/tempatkan', [RoomController::class, 'tempatkanPc'])->name('ruang.kios.tempatkan');
+    Route::post('/ruang/{ruang}/kios/reset', [RoomController::class, 'resetPc'])->name('ruang.kios.reset');
 
     // Dipisah ke /impor/{jenis} agar tidak bertabrakan dengan /ruang/{ruang}; segmen statis tetap sebelum {batch}.
     Route::get('/impor/{jenis}', [MasterImportController::class, 'index'])->name('master.impor');

@@ -121,3 +121,64 @@ it('admin dapat memindahkan peserta darurat dengan opsi HP dan manajemen kios /a
             ->where('kios.peserta_hp.0.peserta_id', $peserta->id)
         );
 });
+
+it('admin dapat menghapus penempatan per PC maupun mereset seluruh penempatan PC pada sesi ruang', function () {
+    $ruangAsal = $this->d['ruang'][0];
+    $ruangLab = $this->d['ruang'][1];
+    $roomLabId = $ruangLab->eventRoom->room_id;
+
+    $pesertaDua = $ruangAsal->participants()->orderBy('id')->take(2)->get();
+    $p1 = $pesertaDua[0];
+    $p2 = $pesertaDua[1];
+
+    $p1->pesertaEvent()->update(['butuh_perangkat' => true]);
+    $p2->pesertaEvent()->update(['butuh_perangkat' => true]);
+
+    // Tempatkan semua siswa butuh perangkat ke PC kosong.
+    masukSebagai($this, $this->admin)
+        ->post("/admin/ruang/{$roomLabId}/kios/tempatkan", [
+            'sesi_ruang_id' => $ruangLab->id,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    $p1->refresh();
+    $p2->refresh();
+
+    expect((int) $p1->exam_session_room_id)->toBe($ruangLab->id)
+        ->and((int) $p2->exam_session_room_id)->toBe($ruangLab->id)
+        ->and($p1->emergency_seat_number)->not->toBeNull()
+        ->and($p2->emergency_seat_number)->not->toBeNull();
+
+    // Hapus penempatan satu PC saja (p1)
+    masukSebagai($this, $this->admin)
+        ->post("/admin/ruang/{$roomLabId}/kios/reset", [
+            'sesi_ruang_id' => $ruangLab->id,
+            'peserta_id' => $p1->id,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    $p1->refresh();
+    $p2->refresh();
+
+    expect((int) $p1->exam_session_room_id)->toBe($ruangAsal->id)
+        ->and($p1->emergency_seat_number)->toBeNull()
+        ->and($p1->emergency_moved_at)->toBeNull()
+        ->and((int) $p2->exam_session_room_id)->toBe($ruangLab->id)
+        ->and($p2->emergency_seat_number)->not->toBeNull();
+
+    // Reset seluruh sisa penempatan PC pada sesi ruang (p2)
+    masukSebagai($this, $this->admin)
+        ->post("/admin/ruang/{$roomLabId}/kios/reset", [
+            'sesi_ruang_id' => $ruangLab->id,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    $p2->refresh();
+
+    expect((int) $p2->exam_session_room_id)->toBe($ruangAsal->id)
+        ->and($p2->emergency_seat_number)->toBeNull()
+        ->and($p2->emergency_moved_at)->toBeNull();
+});

@@ -309,6 +309,7 @@ final class PindahRuangDaruratService
                 'status_pengerjaan' => $att?->labelStatus() ?? 'Belum mulai',
                 'status_pengerjaan_nada' => $att?->nadaStatus() ?? 'mute',
                 'darurat' => $p->emergency_moved_at !== null,
+                'bisa_reset' => $p->emergency_moved_at !== null || $p->emergency_seat_number !== null,
                 'alasan_darurat' => $p->emergency_reason,
             ];
         }
@@ -461,6 +462,64 @@ final class PindahRuangDaruratService
                     'emergency_origin_room_id' => $p->emergency_origin_room_id ?? $asalId,
                     'emergency_reason' => 'Siswa butuh perangkat',
                     'emergency_moved_at' => now(),
+                ])->save();
+
+                $jumlah++;
+            }
+
+            return $jumlah;
+        });
+    }
+
+    /**
+     * Reset penempatan PC (hapus nomor PC darurat dan kembalikan ke ruang asal bila ada).
+     * Jika `$pesertaId` null, seluruh penempatan PC darurat pada ruang-sesi ini direset.
+     */
+    public function resetPenempatanPc(ExamSessionRoom $ruangLab, ?int $pesertaId = null): int
+    {
+        return DB::transaction(function () use ($ruangLab, $pesertaId): int {
+            $query = ExamParticipant::query()
+                ->where('exam_session_room_id', $ruangLab->id)
+                ->where(function ($q): void {
+                    $q->whereNotNull('emergency_moved_at')
+                        ->orWhereNotNull('emergency_seat_number');
+                })
+                ->lockForUpdate();
+
+            if ($pesertaId !== null) {
+                $query->where('id', $pesertaId);
+            }
+
+            $daftar = $query->get();
+
+            if ($daftar->isEmpty()) {
+                return 0;
+            }
+
+            $ruangAsalSah = ExamSessionRoom::query()
+                ->where('exam_session_id', $ruangLab->exam_session_id)
+                ->whereIn(
+                    'id',
+                    $daftar->pluck('emergency_origin_room_id')->filter()->unique()->values()->all(),
+                )
+                ->pluck('id')
+                ->flip();
+
+            $jumlah = 0;
+
+            foreach ($daftar as $p) {
+                $asalId = $p->emergency_origin_room_id !== null
+                    && $ruangAsalSah->has((int) $p->emergency_origin_room_id)
+                    ? (int) $p->emergency_origin_room_id
+                    : (int) $p->exam_session_room_id;
+
+                $p->forceFill([
+                    'exam_session_room_id' => $asalId,
+                    'emergency_device_mode' => null,
+                    'emergency_seat_number' => null,
+                    'emergency_origin_room_id' => null,
+                    'emergency_reason' => null,
+                    'emergency_moved_at' => null,
                 ])->save();
 
                 $jumlah++;

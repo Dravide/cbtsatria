@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import { konfirmasi } from '@/Components/dialog';
 import { Chip, Inbox, Kotak, Tabel, Tombol, nadaStatus } from '@/Components/ui';
 
 /**
@@ -58,6 +59,7 @@ type SlotKios = {
         status_pengerjaan: string;
         status_pengerjaan_nada: string;
         darurat: boolean;
+        bisa_reset?: boolean;
         alasan_darurat: string | null;
     } | null;
 };
@@ -79,6 +81,7 @@ type KiosData = {
         nis: string | null;
         kelas: string | null;
         darurat: boolean;
+        bisa_reset?: boolean;
         alasan_darurat: string | null;
     }[];
     kandidat_pc: {
@@ -258,6 +261,39 @@ export default function RuangDetail({ ruang, tautan, aktif, kios = null }: Props
                                     </div>
                                 )}
 
+                                {kios.sesi_terpilih &&
+                                    kios.slot.some((s) => s.peserta?.bisa_reset) && (
+                                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-wf border border-line bg-wf-soft px-3 py-2">
+                                            <p className="text-xs text-ink-2">
+                                                Penempatan PC hasil pemindahan atau penempatan butuh
+                                                perangkat dapat direset kembali ke ruang asalnya.
+                                            </p>
+                                            <Tombol
+                                                nada="bahaya"
+                                                onClick={async () => {
+                                                    const ok = await konfirmasi({
+                                                        judul: 'Reset semua penempatan PC?',
+                                                        pesan: 'Semua siswa yang dipindahkan ke PC pada sesi ini akan dikembalikan ke ruang asalnya.',
+                                                        labelYa: 'Ya, reset semua',
+                                                        nada: 'bahaya',
+                                                    });
+
+                                                    if (!ok) {
+                                                        return;
+                                                    }
+
+                                                    router.post(
+                                                        `/admin/ruang/${ruang.id}/kios/reset`,
+                                                        { sesi_ruang_id: kios.sesi_terpilih!.id },
+                                                        { preserveScroll: true },
+                                                    );
+                                                }}
+                                            >
+                                                Reset semua penempatan PC
+                                            </Tombol>
+                                        </div>
+                                    )}
+
                                 <Tabel<SlotKios>
                                     hal={{ data: kios.slot, total: kios.slot.length }}
                                     kunci={(s) => s.nomor}
@@ -286,6 +322,32 @@ export default function RuangDetail({ ruang, tautan, aktif, kios = null }: Props
                                                                     pindahan darurat
                                                                 </Chip>
                                                             )}
+                                                            {s.peserta.bisa_reset &&
+                                                                kios.sesi_terpilih && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            router.post(
+                                                                                `/admin/ruang/${ruang.id}/kios/reset`,
+                                                                                {
+                                                                                    sesi_ruang_id:
+                                                                                        kios
+                                                                                            .sesi_terpilih!
+                                                                                            .id,
+                                                                                    peserta_id:
+                                                                                        s.peserta!
+                                                                                            .peserta_id,
+                                                                                },
+                                                                                {
+                                                                                    preserveScroll: true,
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        className="cursor-pointer text-[11px] font-medium text-bad hover:underline"
+                                                                    >
+                                                                        Hapus dari PC
+                                                                    </button>
+                                                                )}
                                                         </div>
                                                         <p className="font-mono text-[11px] text-ink-3">
                                                             {s.peserta.kelas ?? '-'}

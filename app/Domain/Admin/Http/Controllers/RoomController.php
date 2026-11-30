@@ -423,6 +423,46 @@ class RoomController
     }
 
     /**
+     * Reset satu atau seluruh penempatan PC darurat pada ruang-sesi ini ke ruang asalnya.
+     */
+    public function resetPc(
+        Request $request,
+        Room $ruang,
+        PindahRuangDaruratService $pindahDarurat,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('terbitkanTautan', $ruang);
+
+        $data = $request->validate([
+            'sesi_ruang_id' => ['required', 'integer'],
+            'peserta_id' => ['nullable', 'integer'],
+        ]);
+
+        $sesiRuang = ExamSessionRoom::query()
+            ->where('id', (int) $data['sesi_ruang_id'])
+            ->whereHas('eventRoom', fn ($q) => $q->where('room_id', $ruang->id))
+            ->firstOrFail();
+
+        $pesertaId = isset($data['peserta_id']) ? (int) $data['peserta_id'] : null;
+        $jumlah = $pindahDarurat->resetPenempatanPc($sesiRuang, $pesertaId);
+
+        if ($jumlah === 0) {
+            return back()->with('sukses', 'Tidak ada penempatan PC yang perlu direset pada sesi ini.');
+        }
+
+        $logger->log('Mereset penempatan PC kios', $ruang, [
+            'kode' => $ruang->code,
+            'sesi_ruang_id' => $sesiRuang->id,
+            'peserta_id' => $pesertaId,
+            'jumlah' => $jumlah,
+        ]);
+
+        return back()->with('sukses', $pesertaId !== null
+            ? "Penempatan PC untuk siswa pada ruang {$ruang->code} berhasil dihapus."
+            : "{$jumlah} penempatan PC pada ruang {$ruang->code} berhasil direset.");
+    }
+
+    /**
      * Terbitkan tautan pintu untuk SELURUH ruang yang belum punya.
      *
      * ---------------------------------------------------------------------
