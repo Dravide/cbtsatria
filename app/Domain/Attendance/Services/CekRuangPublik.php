@@ -38,6 +38,8 @@ use Illuminate\Support\Collection;
  */
 class CekRuangPublik
 {
+    private const MAKS_KURSI_DENAH = NomorKursi::MEJA_PER_BARIS * 5 * NomorKursi::KURSI_PER_MEJA;
+
     public function __construct(
         private readonly PetaKursiEvent $petaKursi,
     ) {}
@@ -308,7 +310,7 @@ class CekRuangPublik
      */
     private function denah(EventRoom $eventRoom, ?int $kursi): array
     {
-        $kapasitas = $eventRoom->kapasitasEfektif();
+        $kapasitas = min($eventRoom->kapasitasEfektif(), self::MAKS_KURSI_DENAH);
         $baris = $this->petaKursi->sel((int) $eventRoom->id, $kapasitas);
 
         return [

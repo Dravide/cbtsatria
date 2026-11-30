@@ -235,3 +235,45 @@ it('tetap menampilkan nomor kursi saat peserta ditempatkan di ruang berbeda dari
         ->and($selSayaAkun)->not->toBeNull()
         ->and($selSayaAkun['kursi'])->toBe(1);
 });
+
+it('membatasi tampilan denah maksimal 4x5 meja (40 kursi) bila kapasitas ruang lebih besar', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $data['event']->forceFill(['status' => EventStatus::Ongoing])->save();
+
+    $room = $data['ruang'][0]->eventRoom->room;
+    $room->forceFill(['capacity' => 60])->save();
+
+    $kelas = SchoolClass::query()
+        ->withoutGlobalScopes()
+        ->where('school_id', $this->sekolah->id)
+        ->firstOrFail();
+
+    $siswaA = $data['siswa'][0];
+    StudentProfile::query()->withoutGlobalScopes()->updateOrCreate(
+        ['school_id' => $this->sekolah->id, 'user_id' => $siswaA->id],
+        ['nis' => '20269902'],
+    );
+
+    Auth::logout();
+    app(SchoolResolver::class)->forget();
+
+    $postProps = $this->post('/ruang/'.$this->sekolah->papan_slug, [
+        'kelas_id' => $kelas->id,
+        'nis' => '20269902',
+    ])
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    $denahPublik = $postProps['hasil']['events'][0]['denah'];
+    expect($denahPublik['kapasitas'])->toBe(40)
+        ->and($denahPublik['sel'])->toHaveCount(40);
+
+    $akunProps = $this->actingAs($siswaA)
+        ->get('/siswa/akun')
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    $denahSiswa = $akunProps['tempat_ujian']['denah'];
+    expect($denahSiswa['kapasitas'])->toBe(40)
+        ->and($denahSiswa['sel'])->toHaveCount(40);
+});

@@ -44,6 +44,7 @@ use Illuminate\Support\Collection;
  */
 final class TempatUjianSiswa
 {
+    private const MAKS_KURSI_DENAH = NomorKursi::MEJA_PER_BARIS * 5 * NomorKursi::KURSI_PER_MEJA;
     /**
      * Tempat ujian yang paling relevan bagi satu siswa.
      *
@@ -187,7 +188,7 @@ final class TempatUjianSiswa
      */
     private function denah(EventRoom $eventRoom, ?int $kursi): array
     {
-        $kapasitas = $eventRoom->kapasitasEfektif();
+        $kapasitas = min($eventRoom->kapasitasEfektif(), self::MAKS_KURSI_DENAH);
         $baris = app(PetaKursiEvent::class)->sel((int) $eventRoom->id, $kapasitas);
 
         return [
