@@ -27,6 +27,13 @@ type Profil = {
     staff_code: string | null;
     gender: string | null;
     address: string | null;
+    preferred_language: string | null;
+};
+
+type BahasaTerjemahan = {
+    nama: string;
+    label: string;
+    rtl: boolean;
 };
 
 type Baris = {
@@ -50,6 +57,7 @@ type Props = {
     jumlah: number;
     ekspor: Ekspor[];
     format: string[];
+    bahasa_terjemahan?: Record<string, BahasaTerjemahan>;
 };
 
 /** `status_nada` dihitung di `UserExport::nadaStatus()` karena `ui.tsx` tidak memetakan status ekspor. */
@@ -87,7 +95,16 @@ const FIELD_PERAN: Record<string, { nama: string; label: string; kunci: string }
     admin: [],
 };
 
-export default function Pengguna({ tab, tabnya, baris, filter, jumlah, ekspor, format }: Props) {
+export default function Pengguna({
+    tab,
+    tabnya,
+    baris,
+    filter,
+    jumlah,
+    ekspor,
+    format,
+    bahasa_terjemahan = {},
+}: Props) {
     const [tambah, setTambah] = useState(false);
     const [pilih, setPilih] = useState<number[]>([]);
     const [ubah, setUbah] = useState<Baris | null>(null);
@@ -408,14 +425,24 @@ export default function Pengguna({ tab, tabnya, baris, filter, jumlah, ekspor, f
                     },
                     {
                         judul: 'Nama',
-                        render: (b) => (
-                            <span>
-                                <span className="text-ink">{b.nama}</span>
-                                <span className="ml-2 font-mono text-[11px] text-ink-3">
-                                    {b.username}
+                        render: (b) => {
+                            const kodeBahasa = b.profil?.preferred_language;
+                            const infoBahasa = kodeBahasa ? bahasa_terjemahan[kodeBahasa] : undefined;
+
+                            return (
+                                <span className="inline-flex flex-wrap items-center gap-1.5">
+                                    <span className="text-ink">{b.nama}</span>
+                                    <span className="font-mono text-[11px] text-ink-3">
+                                        {b.username}
+                                    </span>
+                                    {tab === 'student' && infoBahasa && (
+                                        <Chip nada="info">
+                                            Terjemahan: {infoBahasa.nama}
+                                        </Chip>
+                                    )}
                                 </span>
-                            </span>
-                        ),
+                            );
+                        },
                     },
                     {
                         judul: 'Terakhir masuk',
@@ -525,6 +552,7 @@ export default function Pengguna({ tab, tabnya, baris, filter, jumlah, ekspor, f
                 key={tambah ? 'tambah-terbuka' : 'tambah-tutup'}
                 terbuka={tambah}
                 tab={tab}
+                bahasaTerjemahan={bahasa_terjemahan}
                 padaTutup={() => setTambah(false)}
             />
 
@@ -534,6 +562,7 @@ export default function Pengguna({ tab, tabnya, baris, filter, jumlah, ekspor, f
                 terbuka={ubah !== null}
                 tab={tab}
                 pengguna={ubah}
+                bahasaTerjemahan={bahasa_terjemahan}
                 padaTutup={() => setUbah(null)}
             />
 
@@ -772,11 +801,13 @@ function FormPengguna({
     terbuka,
     tab,
     pengguna,
+    bahasaTerjemahan,
     padaTutup,
 }: {
     terbuka: boolean;
     tab: string;
     pengguna?: Baris | null;
+    bahasaTerjemahan: Record<string, BahasaTerjemahan>;
     padaTutup: () => void;
 }) {
     const ubah = Boolean(pengguna);
@@ -796,6 +827,7 @@ function FormPengguna({
         is_active: pengguna?.aktif ?? true,
         gender: profil?.gender ?? '',
         address: profil?.address ?? '',
+        preferred_language: profil?.preferred_language ?? '',
     });
 
     const kirim = (e: React.FormEvent) => {
@@ -908,6 +940,27 @@ function FormPengguna({
                             rows={2}
                             className={kelasInput}
                         />
+                    </Field>
+                )}
+
+                {data.role === 'student' && (
+                    <Field
+                        label="Siswa khusus — Bahasa terjemahan ujian (opsional)"
+                        galat={errors.preferred_language}
+                        petunjuk="Bila dipilih, siswa mendapat tombol terjemahan AI saat mengerjakan soal ujian."
+                    >
+                        <select
+                            value={data.preferred_language}
+                            onChange={(e) => setData('preferred_language', e.target.value)}
+                            className={kelasInput}
+                        >
+                            <option value="">Tidak ada (Siswa reguler)</option>
+                            {Object.entries(bahasaTerjemahan).map(([kode, info]) => (
+                                <option key={kode} value={kode}>
+                                    {info.nama} ({info.label})
+                                </option>
+                            ))}
+                        </select>
                     </Field>
                 )}
 

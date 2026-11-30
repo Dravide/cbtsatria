@@ -167,7 +167,7 @@ class UserRegistrar
         match ($user->role) {
             Role::Student => StudentProfile::updateOrCreate(
                 ['user_id' => $user->id],
-                $atribut(['nis', 'nisn', 'gender', 'address']),
+                $atribut(['nis', 'nisn', 'gender', 'address', 'preferred_language']),
             ),
             Role::Teacher => TeacherProfile::updateOrCreate(
                 ['user_id' => $user->id],

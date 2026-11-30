@@ -6,6 +6,7 @@ use App\Domain\Admin\Models\UserExport;
 use App\Domain\Admin\Services\UserRegistrar;
 use App\Domain\Audit\Services\ActivityLogger;
 use App\Domain\Identity\Enums\Role;
+use App\Domain\Identity\Models\StudentProfile;
 use App\Domain\Identity\Models\TeacherProfile;
 use App\Domain\Identity\Models\User;
 use App\Support\TabelQuery;
@@ -88,6 +89,7 @@ class UserController
                 'status' => $request->query('status', ''),
             ],
             'jumlah' => $halaman->total(),
+            'bahasa_terjemahan' => StudentProfile::BAHASA_TERJEMAHAN,
             // Riwayat ekspor ikut dikirim karena ekspornya berjalan di latar
             // belakang: tanpa daftar ini Admin yang menekan tombol lalu
             // berpindah tab tidak punya cara menemukan berkasnya. Pola yang
@@ -592,6 +594,7 @@ class UserController
             'staff_code' => ['nullable', 'string', 'max:40'],
             'gender' => ['nullable', Rule::in(['L', 'P'])],
             'address' => ['nullable', 'string', 'max:500'],
+            'preferred_language' => ['nullable', Rule::in(array_keys(StudentProfile::BAHASA_TERJEMAHAN))],
         ];
     }
 
@@ -660,6 +663,7 @@ class UserController
             'staff_code' => $profil?->staff_code ?? null,
             'gender' => $profil?->gender ?? null,
             'address' => $profil?->address ?? null,
+            'preferred_language' => $u->role === Role::Student ? ($profil?->preferred_language ?? null) : null,
         ];
     }
 

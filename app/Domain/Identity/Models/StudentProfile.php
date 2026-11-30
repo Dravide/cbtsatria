@@ -18,10 +18,44 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * dua sekolah berbeda boleh punya NIS yang kebetulan sama.
  */
 #[ScopedBy(SchoolScope::class)]
-#[Fillable(['school_id', 'user_id', 'nis', 'nisn', 'gender', 'address'])]
+#[Fillable(['school_id', 'user_id', 'nis', 'nisn', 'gender', 'address', 'preferred_language'])]
 class StudentProfile extends Model
 {
     use BelongsToSchool;
+
+    /**
+     * Daftar bahasa terjemahan AI yang tersedia untuk siswa khusus saat ujian.
+     *
+     * @var array<string, array{nama: string, label: string, rtl: bool}>
+     */
+    public const BAHASA_TERJEMAHAN = [
+        'ar' => ['nama' => 'Arab', 'label' => 'العربية', 'rtl' => true],
+        'en' => ['nama' => 'Inggris', 'label' => 'English', 'rtl' => false],
+        'zh' => ['nama' => 'Mandarin', 'label' => '中文', 'rtl' => false],
+        'ja' => ['nama' => 'Jepang', 'label' => '日本語', 'rtl' => false],
+        'ko' => ['nama' => 'Korea', 'label' => '한국어', 'rtl' => false],
+        'fr' => ['nama' => 'Prancis', 'label' => 'Français', 'rtl' => false],
+        'de' => ['nama' => 'Jerman', 'label' => 'Deutsch', 'rtl' => false],
+    ];
+
+    /**
+     * Informasi bahasa terjemahan milik siswa ini, atau null bila siswa reguler.
+     *
+     * @return array{kode: string, nama: string, label: string, rtl: bool}|null
+     */
+    public function infoBahasaTerjemahan(): ?array
+    {
+        $kode = $this->preferred_language;
+
+        if ($kode === null || ! isset(self::BAHASA_TERJEMAHAN[$kode])) {
+            return null;
+        }
+
+        return [
+            'kode' => $kode,
+            ...self::BAHASA_TERJEMAHAN[$kode],
+        ];
+    }
 
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo

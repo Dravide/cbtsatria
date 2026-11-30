@@ -185,7 +185,7 @@
                                         <th style="width: 13%;">Waktu</th>
                                         <th style="width: 8%;">Sesi</th>
                                         <th style="width: 24%;">Mata Pelajaran</th>
-                                        <th style="width: 28%;">Ruang &amp; Lokasi / Kelas</th>
+                                        <th style="width: 28%;">Ruang &amp; Lokasi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -203,9 +203,6 @@
                                                 @endif
                                                 @if (!empty($t['lokasi']))
                                                     <span class="lokasi">({{ $t['lokasi'] }})</span>
-                                                @endif
-                                                @if (!empty($t['kelas']))
-                                                    <div class="lokasi">Kelas: {{ implode(', ', $t['kelas']) }}</div>
                                                 @endif
                                             </td>
                                         </tr>

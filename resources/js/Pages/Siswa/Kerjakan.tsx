@@ -90,6 +90,22 @@ type Props = {
     deteksi_layar_terbagi: boolean;
     deteksi_jendela_mengambang: boolean;
     tanda_air_aktif: boolean;
+    terjemahan?: InfoTerjemahan | null;
+};
+
+type InfoTerjemahan = {
+    kode: string;
+    nama: string;
+    label: string;
+    rtl: boolean;
+};
+
+type HasilTerjemahan = {
+    bahasa: string;
+    rtl: boolean;
+    soal: string;
+    opsi: Record<string, string>;
+    butir: Record<string, string>;
 };
 
 /** Selang denyut ke server dalam milidetik. */
@@ -110,8 +126,13 @@ export default function Kerjakan({
     deteksi_jendela_mengambang,
     tanda_air_aktif,
     qr_secret,
+    terjemahan = null,
 }: Props) {
     const [indeks, setIndeks] = useState(0);
+    const [terjemahanButir, setTerjemahanButir] = useState<Record<number, HasilTerjemahan>>({});
+    const [tampilTerjemahan, setTampilTerjemahan] = useState<Record<number, boolean>>({});
+    const [sedangTerjemah, setSedangTerjemah] = useState<number | null>(null);
+    const [galatTerjemah, setGalatTerjemah] = useState<string | null>(null);
     const [kodeDarurat, setKodeDarurat] = useState<string | null>(null);
     const [qrDaruratImg, setQrDaruratImg] = useState<string | null>(null);
     const [qrTerlaluBesar, setQrTerlaluBesar] = useState(false);
@@ -194,6 +215,66 @@ export default function Kerjakan({
 
         return tanggapan.json();
     }, []);
+
+    const terjemahkanButir = useCallback(
+        async (butirId: number) => {
+            if (!terjemahan) {
+                return;
+            }
+
+            setGalatTerjemah(null);
+
+            if (terjemahanButir[butirId]) {
+                setTampilTerjemahan((prev) => ({ ...prev, [butirId]: !prev[butirId] }));
+
+                return;
+            }
+
+            setSedangTerjemah(butirId);
+
+            try {
+                const cocok = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+                const tanggapan = await fetch(
+                    `/siswa/ujian/${peserta.peserta_id}/butir/${butirId}/terjemahkan`,
+                    {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-XSRF-TOKEN': cocok ? decodeURIComponent(cocok[1]) : '',
+                        },
+                        body: JSON.stringify({}),
+                    },
+                );
+
+                if (tanggapan.status === 419) {
+                    window.location.reload();
+
+                    return;
+                }
+
+                const data = (await tanggapan.json().catch(() => null)) as
+                    | (HasilTerjemahan & { pesan?: string })
+                    | null;
+
+                if (!tanggapan.ok || !data || typeof data.soal !== 'string') {
+                    setGalatTerjemah(data?.pesan ?? 'Gagal menerjemahkan soal. Silakan coba lagi.');
+
+                    return;
+                }
+
+                setTerjemahanButir((prev) => ({ ...prev, [butirId]: data }));
+                setTampilTerjemahan((prev) => ({ ...prev, [butirId]: true }));
+            } catch {
+                setGalatTerjemah('Tidak dapat terhubung ke layanan terjemahan.');
+            } finally {
+                setSedangTerjemah((prev) => (prev === butirId ? null : prev));
+            }
+        },
+        [peserta.peserta_id, terjemahan, terjemahanButir],
+    );
 
     /** Kirim laporan pelanggaran secara fire-and-forget agar tidak menghambat autosave. */
     const lapor = useCallback(
@@ -905,7 +986,18 @@ export default function Kerjakan({
             />
 
             {aktif && (
-                <IsiButir butir={aktif} jawaban={jawaban[aktif.id] ?? {}} set={setJawabanButir} />
+                <IsiButir
+                    butir={aktif}
+                    jawaban={jawaban[aktif.id] ?? {}}
+                    set={setJawabanButir}
+                    terjemahanInfo={terjemahan}
+                    terjemahanAktif={
+                        tampilTerjemahan[aktif.id] ? (terjemahanButir[aktif.id] ?? null) : null
+                    }
+                    sedangTerjemah={sedangTerjemah === aktif.id}
+                    galatTerjemah={galatTerjemah}
+                    padaTerjemahkan={() => terjemahkanButir(aktif.id)}
+                />
             )}
 
             {tanda_air_aktif && (
@@ -1124,10 +1216,20 @@ function IsiButir({
     butir,
     jawaban,
     set,
+    terjemahanInfo,
+    terjemahanAktif,
+    sedangTerjemah,
+    galatTerjemah,
+    padaTerjemahkan,
 }: {
     butir: Butir;
     jawaban: Record<string, unknown>;
     set: (potongan: Record<string, unknown>) => void;
+    terjemahanInfo: InfoTerjemahan | null;
+    terjemahanAktif: HasilTerjemahan | null;
+    sedangTerjemah: boolean;
+    galatTerjemah: string | null;
+    padaTerjemahkan: () => void;
 }) {
     // Butir rusak tetap dipertahankan agar nomor soal berikutnya tidak bergeser.
     if (butir.rusak) {
@@ -1140,8 +1242,17 @@ function IsiButir({
     }
 
     // Terapkan urutan acak dari server (`urutan_opsi`/`urutan_butir`); null berarti urutan snapshot.
-    const opsi = urutkan(butir.opsi ?? [], butir.urutan_opsi, 'kunci');
-    const butirItem = urutkan(butir.butir ?? [], butir.urutan_butir, 'kunci');
+    const opsi = urutkan(butir.opsi ?? [], butir.urutan_opsi, 'kunci').map((o) =>
+        terjemahanAktif?.opsi?.[o.kunci]
+            ? { ...o, teks: { teks: terjemahanAktif.opsi[o.kunci] } }
+            : o,
+    );
+    const butirItem = urutkan(butir.butir ?? [], butir.urutan_butir, 'kunci').map((b) =>
+        terjemahanAktif?.butir?.[b.kunci]
+            ? { ...b, teks: { teks: terjemahanAktif.butir[b.kunci] } }
+            : b,
+    );
+    const soalTeks = terjemahanAktif ? terjemahanAktif.soal : butir.soal?.teks;
 
     const pilihan = Array.isArray(jawaban.opsi) ? (jawaban.opsi as string[]) : [];
     const mekanisme = typeof butir.skor?.mekanisme === 'string' ? butir.skor.mekanisme : 'pilihan';
@@ -1155,28 +1266,61 @@ function IsiButir({
     return (
         <KotakPonsel solid padat>
             <div className="space-y-2.5">
-                <span className="block text-[11px] text-ink-3">
-                    {butir.jenis_label} · {butir.bobot} poin
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-ink-3">
+                        {butir.jenis_label} · {butir.bobot} poin
+                    </span>
 
-                {butir.jenis === 'isian_rumpang' ? (
-                    <TeksRumpang
-                        teks={butir.soal?.teks}
-                        isian={isiRumpang(jawaban)}
-                        padaUbah={(nomor, nilai) => {
-                            const baru = [...isiRumpang(jawaban)];
-
-                            while (baru.length < nomor) {
-                                baru.push('');
+                    {terjemahanInfo && (
+                        <button
+                            type="button"
+                            onClick={padaTerjemahkan}
+                            disabled={sedangTerjemah}
+                            className={
+                                'rounded-wf border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-60 ' +
+                                (terjemahanAktif
+                                    ? 'border-accent bg-accent-soft text-accent'
+                                    : 'border-line bg-surface text-ink-2 hover:border-accent hover:text-ink')
                             }
+                        >
+                            {sedangTerjemah
+                                ? 'Menerjemahkan...'
+                                : terjemahanAktif
+                                  ? 'Lihat Asli (Indonesia)'
+                                  : `Terjemahkan (${terjemahanInfo.label})`}
+                        </button>
+                    )}
+                </div>
 
-                            baru[nomor - 1] = nilai;
-                            set({ rumpang: baru });
-                        }}
-                    />
-                ) : (
-                    <Html nilai={butir.soal?.teks} kosong="Soal ini belum punya teks." />
+                {galatTerjemah && (
+                    <div className="rounded-wf border border-bad/40 bg-bad-bg px-2.5 py-1.5 text-[11px] text-bad">
+                        {galatTerjemah}
+                    </div>
                 )}
+
+                <div
+                    dir={terjemahanAktif?.rtl ? 'rtl' : undefined}
+                    lang={terjemahanAktif ? terjemahanAktif.bahasa : undefined}
+                    className="space-y-2.5"
+                >
+                    {butir.jenis === 'isian_rumpang' ? (
+                        <TeksRumpang
+                            teks={soalTeks}
+                            isian={isiRumpang(jawaban)}
+                            padaUbah={(nomor, nilai) => {
+                                const baru = [...isiRumpang(jawaban)];
+
+                                while (baru.length < nomor) {
+                                    baru.push('');
+                                }
+
+                                baru[nomor - 1] = nilai;
+                                set({ rumpang: baru });
+                            }}
+                        />
+                    ) : (
+                        <Html nilai={soalTeks} kosong="Soal ini belum punya teks." />
+                    )}
 
                 {butir.media && butir.media.length > 0 && (
                     <div className="flex flex-wrap gap-2">
@@ -1223,7 +1367,8 @@ function IsiButir({
                                         })
                                     }
                                     className={
-                                        'flex w-full items-center gap-2 rounded-wf border px-2.5 py-2 text-left text-[12.5px] transition-colors ' +
+                                        'flex w-full items-center gap-2 rounded-wf border px-2.5 py-2 text-[12.5px] transition-colors ' +
+                                        (terjemahanAktif?.rtl ? 'text-right ' : 'text-left ') +
                                         (on
                                             ? 'border-accent bg-accent-soft text-ink'
                                             : 'border-line bg-surface text-ink')
@@ -1307,6 +1452,7 @@ function IsiButir({
                         set={set}
                     />
                 )}
+                </div>
             </div>
         </KotakPonsel>
     );
