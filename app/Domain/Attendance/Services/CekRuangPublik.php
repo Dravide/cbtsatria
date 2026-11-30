@@ -134,6 +134,8 @@ class CekRuangPublik
             ->whereIn('status', [
                 EventStatus::Ongoing->value,
                 EventStatus::Ready->value,
+                EventStatus::Preparation->value,
+                EventStatus::Draft->value,
                 EventStatus::Completed->value,
             ])
             ->whereHas('participants', function ($q) use ($sekolah, $studentId) {
@@ -143,8 +145,13 @@ class CekRuangPublik
                     ->where('status', EventParticipant::STATUS_TERDAFTAR);
             })
             ->orderByRaw(
-                'CASE status WHEN ? THEN 1 WHEN ? THEN 2 ELSE 3 END',
-                [EventStatus::Ongoing->value, EventStatus::Ready->value],
+                'CASE status WHEN ? THEN 1 WHEN ? THEN 2 WHEN ? THEN 3 WHEN ? THEN 4 ELSE 5 END',
+                [
+                    EventStatus::Ongoing->value,
+                    EventStatus::Ready->value,
+                    EventStatus::Preparation->value,
+                    EventStatus::Draft->value,
+                ],
             )
             ->orderBy('start_at')
             ->limit(JadwalPublik::MAKS_EVENT)
