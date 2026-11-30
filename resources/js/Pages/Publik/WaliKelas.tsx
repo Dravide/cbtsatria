@@ -351,7 +351,12 @@ export default function WaliKelas({
                                                           </span>
                                                       </button>
 
-                                                      {terbukaId === s.id && (
+                                                      {terbukaId === s.id && (() => {
+                                                          const pengawasRuang = (pengawas ?? []).filter(
+                                                              (p) => s.ruang !== null && p.ruang === s.ruang,
+                                                          );
+
+                                                          return (
                                                           <div className="border-t border-line bg-surface-2/50 px-3 py-2.5">
                                                               {punyaJam(s) ? (
                                                                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
@@ -360,6 +365,14 @@ export default function WaliKelas({
                                                                           {s.ruang ?? '—'}
                                                                           {s.kursi !== null && ` · kursi ${s.kursi}`}
                                                                       </dd>
+                                                                      {pengawasRuang.length > 0 && (
+                                                                          <>
+                                                                              <dt className="text-ink-3">Pengawas</dt>
+                                                                              <dd className="text-right text-ink">
+                                                                                  {pengawasRuang.map((p) => p.nama).join(', ')}
+                                                                              </dd>
+                                                                          </>
+                                                                      )}
                                                                       <dt className="text-ink-3">Absen</dt>
                                                                       <dd className="text-right font-mono text-ink">
                                                                           {s.absen ?? '—'}
@@ -428,31 +441,21 @@ export default function WaliKelas({
                                                                       )}
                                                                   </p>
                                                               )}
+                                                              {!punyaJam(s) && pengawasRuang.length > 0 && (
+                                                                  <p className="mt-1 text-[11px] text-ink-3">
+                                                                      Pengawas {s.ruang}:{' '}
+                                                                      <span className="text-ink">
+                                                                          {pengawasRuang.map((p) => p.nama).join(', ')}
+                                                                      </span>
+                                                                  </p>
+                                                              )}
                                                           </div>
-                                                      )}
+                                                          );
+                                                      })()}
                                                   </li>
                                               ))
                                     )}
                                 </ul>
-
-                                {/* ------------------------------- pengawas */}
-                                {pengawas !== undefined && pengawas.length > 0 && (
-                                    <div className="mt-3 rounded-wf border border-line bg-surface px-3 py-2.5">
-                                        <h2 className="font-mono text-[10px] uppercase tracking-wide text-ink-3">
-                                            Pengawas ruang
-                                        </h2>
-                                        <ul className="mt-1 grid gap-0.5 text-[11px] text-ink-2">
-                                            {pengawas.map((p, i) => (
-                                                <li key={`${p.ruang}-${i}`} className="flex gap-2">
-                                                    <span className="font-mono text-ink-3">
-                                                        {p.ruang ?? '—'}
-                                                    </span>
-                                                    <span>{p.nama}</span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                )}
 
                                 {/* ---------------------------------- foto */}
                                 {boleh_foto && foto !== undefined && foto.length > 0 && (
