@@ -1,5 +1,5 @@
 {{--
-    Kartu pengawas ukuran CR-80 (8,56 × 5,4 cm) - 8 kartu (2 kolom × 4 baris) per lembar A4.
+    Kartu pengawas ukuran CR-80 portrait (5,4 × 8,56 cm) - 9 kartu (3 kolom × 3 baris) per lembar A4.
     Menyelaraskan sistem desain konsol Admin (warna tema, Bricolage Grotesque & IBM Plex Mono).
 --}}
 <!DOCTYPE html>
@@ -11,7 +11,7 @@
         @include('partials.pdf-fonts')
         @include('partials.pdf-tema')
 
-        @page { margin: 10mm; }
+        @page { margin: 8mm 10mm; }
 
         body {
             margin: 0;
@@ -33,12 +33,12 @@
             width: auto;
             margin: 0 auto;
             border-collapse: separate;
-            border-spacing: 5mm 5mm;
+            border-spacing: 5mm 4mm;
         }
 
         td.kartu {
-            width: 85.6mm;
-            height: 54mm;
+            width: 54mm;
+            height: 85.6mm;
             box-sizing: border-box;
             border: 0.8px solid #d3d9e2;
             border-radius: 2mm;
@@ -49,34 +49,28 @@
         }
 
         .kartu-kop {
-            padding: 1.6mm 2.6mm;
+            padding: 2mm 2.5mm;
         }
 
         .kartu-isi {
-            padding: 2mm 2.6mm 1.8mm;
+            padding: 2.5mm 2.8mm 2mm;
         }
 
-        .sekolah { font-size: 7.5px; font-weight: bold; line-height: 1.15; }
-        .npsn { font-size: 5.5px; margin-top: 0.2mm; }
-        .event { font-size: 5.5px; margin-top: 0.3mm; }
-
-        .kepala-baris {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 1.2mm;
-        }
+        .sekolah { font-size: 7px; font-weight: bold; line-height: 1.15; }
+        .npsn { font-size: 5.2px; margin-top: 0.2mm; }
+        .event { font-size: 5.2px; margin-top: 0.3mm; }
 
         .nama {
-            font-size: 10px;
+            font-size: 10.5px;
             font-weight: bold;
             color: #161b24;
-            margin: 0;
-            line-height: 1.15;
+            margin: 0 0 1mm;
+            line-height: 1.2;
         }
 
         .jabatan {
             display: inline-block;
-            font-size: 5.5px;
+            font-size: 5.8px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.4px;
@@ -84,12 +78,12 @@
             background: #f2f4f8;
             border: 0.8px solid #d3d9e2;
             border-radius: 0.8mm;
-            padding: 0.4mm 1.4mm;
-            white-space: nowrap;
+            padding: 0.4mm 1.5mm;
+            margin: 0 0 2.2mm;
         }
 
         .label {
-            font-size: 5.5px;
+            font-size: 5.8px;
             font-weight: bold;
             color: #77808f;
             text-transform: uppercase;
@@ -97,50 +91,51 @@
         }
 
         .cakupan {
-            font-size: 7px;
+            font-size: 7.2px;
             color: #161b24;
-            margin-top: 0.2mm;
-            line-height: 1.2;
+            margin-top: 0.3mm;
+            line-height: 1.25;
         }
 
         .kode-box {
-            margin-top: 1.5mm;
-            padding: 1.3mm 2.2mm;
+            margin-top: 2.5mm;
+            padding: 2mm 2.2mm;
             background: #f2f4f8;
             border: 0.8px solid #d3d9e2;
             border-radius: 1.2mm;
+            text-align: center;
         }
 
         .kode {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
             font-size: 15px;
             font-weight: bold;
-            letter-spacing: 2.2px;
-            line-height: 1.1;
-            margin-top: 0.3mm;
+            letter-spacing: 2px;
+            line-height: 1.15;
+            margin-top: 0.5mm;
         }
 
         .petunjuk {
-            font-size: 5.5px;
+            font-size: 5.8px;
             color: #77808f;
-            margin: 1mm 0 0;
-            line-height: 1.25;
+            margin: 1.6mm 0 0;
+            line-height: 1.3;
         }
 
         .akun {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 5.8px;
+            font-size: 6px;
             color: #4a5565;
         }
     </style>
 </head>
 <body>
-    @foreach (collect($kartu)->chunk(8) as $halaman)
+    @foreach (collect($kartu)->chunk(9) as $halaman)
         <div class="halaman {{ $loop->last ? 'terakhir' : '' }}">
             <table class="lembar">
-                @foreach ($halaman->chunk(2) as $dua)
+                @foreach ($halaman->chunk(3) as $tiga)
                     <tr>
-                        @foreach ($dua as $satu)
+                        @foreach ($tiga as $satu)
                             <td class="kartu">
                                 @include('partials.pdf-kop-kartu', [
                                     'kelas' => 'kartu-kop',
@@ -151,16 +146,8 @@
                                 ])
 
                                 <div class="kartu-isi">
-                                    <table class="kepala-baris">
-                                        <tr>
-                                            <td style="vertical-align: middle;">
-                                                <p class="nama">{{ $satu['nama'] }}</p>
-                                            </td>
-                                            <td style="vertical-align: middle; text-align: right; padding-left: 1.5mm;">
-                                                <span class="jabatan">{{ $satu['jabatan'] }}</span>
-                                            </td>
-                                        </tr>
-                                    </table>
+                                    <p class="nama">{{ $satu['nama'] }}</p>
+                                    <span class="jabatan">{{ $satu['jabatan'] }}</span>
 
                                     <div>
                                         <span class="label">Cakupan</span>
@@ -179,7 +166,7 @@
                                     @endif
 
                                     @if ($satu['akun'] !== null)
-                                        <p class="petunjuk" style="margin-top:0.8mm">
+                                        <p class="petunjuk" style="margin-top:1.2mm">
                                             Akun: <span class="akun">{{ $satu['akun'] }}</span>
                                         </p>
                                     @endif
@@ -187,7 +174,7 @@
                             </td>
                         @endforeach
 
-                        @for ($i = $dua->count(); $i < 2; $i++)
+                        @for ($i = $tiga->count(); $i < 3; $i++)
                             <td class="kartu" style="border:none; background:none;"></td>
                         @endfor
                     </tr>
