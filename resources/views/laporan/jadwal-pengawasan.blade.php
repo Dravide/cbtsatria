@@ -251,9 +251,6 @@
                                     @if (!empty($r['lokasi']))
                                         <span class="lokasi">({{ $r['lokasi'] }})</span>
                                     @endif
-                                    @if (!empty($r['kelas']))
-                                        <div class="lokasi">Kelas: {{ implode(', ', $r['kelas']) }}</div>
-                                    @endif
                                 </td>
                                 <td>
                                     @if (count($reguler) > 0)
