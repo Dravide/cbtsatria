@@ -126,6 +126,7 @@ class EventCommitteeController
             $event,
             $panitia,
             KopSekolah::dari(School::query()->find($event->school_id)),
+            $kelompok,
         );
 
         $logger->log('Mencetak kartu panitia', $event, [

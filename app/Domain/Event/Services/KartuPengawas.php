@@ -59,9 +59,11 @@ class KartuPengawas
      * @param  iterable<int, EventCommitteeMember>  $panitia
      * @param  array{nama: string, npsn: string|null, logo: string|null}  $sekolah
      */
-    public function buat(SchoolEvent $event, iterable $panitia, array $sekolah): string
+    public function buat(SchoolEvent $event, iterable $panitia, array $sekolah, ?string $kelompok = null): string
     {
-        return Pdf::loadView('kartu.pengawas', [
+        $view = $kelompok === 'pengawas' ? 'kartu.pengawas-satuan' : 'kartu.pengawas';
+
+        return Pdf::loadView($view, [
             'sekolah' => $sekolah,
             'event' => [
                 'nama' => $event->name,
