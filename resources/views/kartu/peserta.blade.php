@@ -32,7 +32,7 @@
             $lencanaTeks = $temaGelap ? $warnaTema : '#ffffff';
         @endphp
 
-        @page { margin: 0; }
+        @page { margin: 5mm; }
 
         body {
             margin: 0;
@@ -53,18 +53,27 @@
             margin: 0;
         }
 
-        td.kartu-sel {
+        td.kuadran {
             width: 50%;
-            height: 104.5mm;
+            height: 99mm;
             vertical-align: top;
-            padding: 0;
-            border: 0.5pt dashed #b8c2d0;
+        }
+
+        td.kuadran.tl { padding: 0 5mm 5mm 0; border-right: 0.5pt dashed #b8c2d0; border-bottom: 0.5pt dashed #b8c2d0; }
+        td.kuadran.tr { padding: 0 0 5mm 5mm; border-bottom: 0.5pt dashed #b8c2d0; }
+        td.kuadran.bl { padding: 5mm 5mm 0 0; border-right: 0.5pt dashed #b8c2d0; }
+        td.kuadran.br { padding: 5mm 0 0 5mm; }
+
+        .kartu-box {
+            height: 93.5mm;
+            border: 1px solid #c6cedb;
+            border-radius: 2mm;
             background: #ffffff;
             overflow: hidden;
         }
 
-        td.kartu-sel.kosong {
-            border: 0.5pt dashed #d3d9e2;
+        .kartu-box.kosong {
+            border: 1px dashed #e6eaf0;
             background: #fafbfd;
         }
 
@@ -72,7 +81,7 @@
         .kartu-kop {
             background: {{ $warnaTema }};
             color: {{ $headerTeks }};
-            padding: 3.5mm 5mm;
+            padding: 2.6mm 3.8mm;
         }
 
         table.kop-tbl { width: 100%; border-collapse: collapse; }
@@ -110,7 +119,7 @@
         }
 
         /* Badan kartu */
-        .kartu-badan { padding: 4mm 5mm 3.5mm; }
+        .kartu-badan { padding: 3mm 3.8mm 2.6mm; }
 
         table.atas-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
         table.atas-tbl td { vertical-align: top; padding: 0; }
@@ -183,7 +192,7 @@
         /* Garis pemisah & baris bawah */
         .pemisah {
             border-top: 1px dashed #d3d9e2;
-            margin: 3.2mm 0 3mm;
+            margin: 2.2mm 0 2mm;
         }
 
         table.bawah-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
@@ -266,11 +275,11 @@
 
         /* Tata tertib ringkas di bagian bawah kartu */
         .tatib {
-            margin-top: 2.8mm;
-            padding: 2mm 2.8mm;
+            margin-top: 2mm;
+            padding: 1.6mm 2.4mm;
             background: #f8fafc;
             border: 1px solid #d3d9e2;
-            border-radius: 1.6mm;
+            border-radius: 1.4mm;
         }
         .tatib-judul {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
@@ -312,11 +321,15 @@
                     @for ($row = 0; $row < 2; $row++)
                         <tr>
                             @for ($col = 0; $col < 2; $col++)
-                                @php $k = $grup[$row * 2 + $col] ?? null; @endphp
-                                @if ($k === null)
-                                    <td class="kartu-sel kosong">&nbsp;</td>
-                                @else
-                                    <td class="kartu-sel">
+                                @php
+                                    $k = $grup[$row * 2 + $col] ?? null;
+                                    $pos = ($row === 0 ? 't' : 'b').($col === 0 ? 'l' : 'r');
+                                @endphp
+                                <td class="kuadran {{ $pos }}">
+                                    @if ($k === null)
+                                        <div class="kartu-box kosong">&nbsp;</div>
+                                    @else
+                                        <div class="kartu-box">
                                         <div class="kartu-kop">
                                             <table class="kop-tbl">
                                                 <tr>
@@ -431,8 +444,9 @@
                                                 </ol>
                                             </div>
                                         </div>
-                                    </td>
-                                @endif
+                                        </div>
+                                    @endif
+                                </td>
                             @endfor
                         </tr>
                     @endfor

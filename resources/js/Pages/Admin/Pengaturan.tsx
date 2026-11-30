@@ -48,6 +48,8 @@ type Props = {
         notifikasi_terputus_massal: boolean;
         notifikasi_insiden: boolean;
         notifikasi_suara: boolean;
+        kepala_sekolah: string;
+        kepala_sekolah_nip: string;
     };
     ai: {
         base_url: string;
@@ -184,6 +186,7 @@ export default function Pengaturan({ pengaturan, ai }: Props) {
                 {tab !== 'AI' && (
                     <form onSubmit={kirim} className="space-y-4">
                         {tab === 'Ujian' && (
+                            <>
                             <Kotak judul="Perilaku ujian">
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <Field
@@ -251,6 +254,41 @@ export default function Pengaturan({ pengaturan, ai }: Props) {
                                     </p>
                                 </div>
                             </Kotak>
+
+                            <Kotak judul="Penandatangan dokumen cetak">
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <Field
+                                        label="Nama Kepala Sekolah"
+                                        galat={errors.kepala_sekolah}
+                                        petunjuk="Dicetak pada bagian tanda tangan QR kartu peserta ujian."
+                                    >
+                                        <input
+                                            type="text"
+                                            maxLength={120}
+                                            placeholder="Contoh: Drs. H. Hendra Wijaya, M.Pd."
+                                            value={data.kepala_sekolah}
+                                            onChange={(e) => setData('kepala_sekolah', e.target.value)}
+                                            className={kelasInput}
+                                        />
+                                    </Field>
+
+                                    <Field
+                                        label="NIP Kepala Sekolah"
+                                        galat={errors.kepala_sekolah_nip}
+                                        petunjuk="Opsional. Kosongkan bila tidak ingin mencetak NIP."
+                                    >
+                                        <input
+                                            type="text"
+                                            maxLength={40}
+                                            placeholder="Contoh: 19720415 199802 1 003"
+                                            value={data.kepala_sekolah_nip}
+                                            onChange={(e) => setData('kepala_sekolah_nip', e.target.value)}
+                                            className={kelasInput + ' font-mono'}
+                                        />
+                                    </Field>
+                                </div>
+                            </Kotak>
+                            </>
                         )}
 
                         {tab === 'Keamanan' && (
@@ -377,6 +415,41 @@ export default function Pengaturan({ pengaturan, ai }: Props) {
                                     />
                                 </div>
                             </Kotak>
+
+                            <Kotak judul="Penandatangan dokumen cetak">
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <Field
+                                        label="Nama Kepala Sekolah"
+                                        galat={errors.kepala_sekolah}
+                                        petunjuk="Dicetak pada bagian tanda tangan QR kartu peserta ujian."
+                                    >
+                                        <input
+                                            type="text"
+                                            maxLength={120}
+                                            placeholder="Contoh: Drs. H. Hendra Wijaya, M.Pd."
+                                            value={data.kepala_sekolah}
+                                            onChange={(e) => setData('kepala_sekolah', e.target.value)}
+                                            className={kelasInput}
+                                        />
+                                    </Field>
+
+                                    <Field
+                                        label="NIP Kepala Sekolah"
+                                        galat={errors.kepala_sekolah_nip}
+                                        petunjuk="Opsional. Kosongkan bila tidak ingin mencetak NIP."
+                                    >
+                                        <input
+                                            type="text"
+                                            maxLength={40}
+                                            placeholder="Contoh: 19720415 199802 1 003"
+                                            value={data.kepala_sekolah_nip}
+                                            onChange={(e) => setData('kepala_sekolah_nip', e.target.value)}
+                                            className={kelasInput + ' font-mono'}
+                                        />
+                                    </Field>
+                                </div>
+                            </Kotak>
+                            </>
                         )}
 
                         <Inbox>

@@ -79,6 +79,10 @@ final class PengaturanBawaan
         'notifikasi_terputus_massal' => true,
         'notifikasi_insiden' => true,
         'notifikasi_suara' => false,
+
+        // Penandatangan dokumen cetak (kartu peserta, dsb.).
+        'kepala_sekolah' => '',
+        'kepala_sekolah_nip' => '',
     ];
 
     /**

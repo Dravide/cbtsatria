@@ -100,7 +100,13 @@ class SchoolSettingController
             'notifikasi_terputus_massal' => ['required', 'boolean'],
             'notifikasi_insiden' => ['required', 'boolean'],
             'notifikasi_suara' => ['required', 'boolean'],
+
+            'kepala_sekolah' => ['nullable', 'string', 'max:120'],
+            'kepala_sekolah_nip' => ['nullable', 'string', 'max:40'],
         ]);
+
+        $data['kepala_sekolah'] = (string) ($data['kepala_sekolah'] ?? '');
+        $data['kepala_sekolah_nip'] = (string) ($data['kepala_sekolah_nip'] ?? '');
 
         $sekolah->forceFill(['settings' => $data])->save();
 
