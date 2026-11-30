@@ -32,10 +32,11 @@
             $lencanaTeks = $temaGelap ? $warnaTema : '#ffffff';
         @endphp
 
-        @page { margin: 6mm; }
+        @page { margin: 0; }
 
         body {
             margin: 0;
+            padding: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
             font-size: 8.5px;
             color: #161b24;
@@ -47,23 +48,23 @@
         table.lembar {
             width: 100%;
             table-layout: fixed;
-            border-collapse: separate;
-            border-spacing: 4mm;
+            border-collapse: collapse;
+            border-spacing: 0;
+            margin: 0;
         }
 
         td.kartu-sel {
             width: 50%;
-            height: 90mm;
+            height: 104.5mm;
             vertical-align: top;
             padding: 0;
-            border: 1px solid #c6cedb;
-            border-radius: 2.5mm;
+            border: 0.5pt dashed #b8c2d0;
             background: #ffffff;
             overflow: hidden;
         }
 
         td.kartu-sel.kosong {
-            border: 1px dashed #e6eaf0;
+            border: 0.5pt dashed #d3d9e2;
             background: #fafbfd;
         }
 
@@ -71,7 +72,7 @@
         .kartu-kop {
             background: {{ $warnaTema }};
             color: {{ $headerTeks }};
-            padding: 2.4mm 3.4mm;
+            padding: 3.5mm 5mm;
         }
 
         table.kop-tbl { width: 100%; border-collapse: collapse; }
@@ -109,7 +110,7 @@
         }
 
         /* Badan kartu */
-        .kartu-badan { padding: 2.8mm 3.4mm 2.4mm; }
+        .kartu-badan { padding: 4mm 5mm 3.5mm; }
 
         table.atas-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
         table.atas-tbl td { vertical-align: top; padding: 0; }
@@ -182,7 +183,7 @@
         /* Garis pemisah & baris bawah */
         .pemisah {
             border-top: 1px dashed #d3d9e2;
-            margin: 2.2mm 0 2mm;
+            margin: 3.2mm 0 3mm;
         }
 
         table.bawah-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
@@ -262,6 +263,32 @@
         }
         .ttd-nama { font-size: 7px; font-weight: bold; color: #161b24; line-height: 1.2; }
         .ttd-nip { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 6px; color: #77808f; margin-top: 0.2mm; }
+
+        /* Tata tertib ringkas di bagian bawah kartu */
+        .tatib {
+            margin-top: 2.8mm;
+            padding: 2mm 2.8mm;
+            background: #f8fafc;
+            border: 1px solid #d3d9e2;
+            border-radius: 1.6mm;
+        }
+        .tatib-judul {
+            font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
+            font-size: 6.4px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #4a5565;
+            margin-bottom: 0.8mm;
+        }
+        .tatib ol {
+            margin: 0;
+            padding-left: 3.8mm;
+            font-size: 7px;
+            line-height: 1.38;
+            color: #4a5565;
+        }
+        .tatib li { margin-bottom: 0.3mm; }
 
         .kosong-info {
             padding: 16mm 10mm;
@@ -371,7 +398,6 @@
                                                                     </td>
                                                                 </tr>
                                                             </table>
-                                                            <div class="kred-note">Bawa kartu ini saat ujian berlangsung. Jaga kerahasiaan password Anda.</div>
                                                         </div>
                                                     </td>
                                                     <td style="width: 44mm;">
@@ -395,6 +421,15 @@
                                                     </td>
                                                 </tr>
                                             </table>
+
+                                            <div class="tatib">
+                                                <div class="tatib-judul">Tata Tertib Kartu Peserta</div>
+                                                <ol>
+                                                    <li>Kartu peserta wajib dibawa selama ujian berlangsung dan ditunjukkan kepada pengawas.</li>
+                                                    <li>Kartu tidak boleh rusak, dicoret-coret, atau hilang; segera lapor panitia apabila hilang.</li>
+                                                    <li>Jaga kerahasiaan username &amp; password serta patuhi seluruh tata tertib ruang ujian.</li>
+                                                </ol>
+                                            </div>
                                         </div>
                                     </td>
                                 @endif
