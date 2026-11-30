@@ -55,17 +55,16 @@
 
         td.kuadran {
             width: 50%;
-            height: 99mm;
             vertical-align: top;
         }
 
-        td.kuadran.tl { padding: 0 5mm 5mm 0; border-right: 0.5pt dashed #b8c2d0; border-bottom: 0.5pt dashed #b8c2d0; }
-        td.kuadran.tr { padding: 0 0 5mm 5mm; border-bottom: 0.5pt dashed #b8c2d0; }
-        td.kuadran.bl { padding: 5mm 5mm 0 0; border-right: 0.5pt dashed #b8c2d0; }
-        td.kuadran.br { padding: 5mm 0 0 5mm; }
+        td.kuadran.tl { padding: 0 4.5mm 4.5mm 0; border-right: 0.5pt dashed #b8c2d0; border-bottom: 0.5pt dashed #b8c2d0; }
+        td.kuadran.tr { padding: 0 0 4.5mm 4.5mm; border-bottom: 0.5pt dashed #b8c2d0; }
+        td.kuadran.bl { padding: 4.5mm 4.5mm 0 0; border-right: 0.5pt dashed #b8c2d0; }
+        td.kuadran.br { padding: 4.5mm 0 0 4.5mm; }
 
         .kartu-box {
-            height: 93.5mm;
+            height: 91mm;
             border: 1px solid #c6cedb;
             border-radius: 2mm;
             background: #ffffff;
@@ -81,7 +80,7 @@
         .kartu-kop {
             background: {{ $warnaTema }};
             color: {{ $headerTeks }};
-            padding: 2.6mm 3.8mm;
+            padding: 2.2mm 3.5mm;
         }
 
         table.kop-tbl { width: 100%; border-collapse: collapse; }
@@ -119,7 +118,7 @@
         }
 
         /* Badan kartu */
-        .kartu-badan { padding: 3mm 3.8mm 2.6mm; }
+        .kartu-badan { padding: 2.5mm 3.5mm 2.2mm; }
 
         table.atas-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
         table.atas-tbl td { vertical-align: top; padding: 0; }
@@ -192,7 +191,7 @@
         /* Garis pemisah & baris bawah */
         .pemisah {
             border-top: 1px dashed #d3d9e2;
-            margin: 2.2mm 0 2mm;
+            margin: 1.8mm 0 1.6mm;
         }
 
         table.bawah-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
@@ -275,8 +274,8 @@
 
         /* Tata tertib ringkas di bagian bawah kartu */
         .tatib {
-            margin-top: 2mm;
-            padding: 1.6mm 2.4mm;
+            margin-top: 1.8mm;
+            padding: 1.4mm 2.2mm;
             background: #f8fafc;
             border: 1px solid #d3d9e2;
             border-radius: 1.4mm;
