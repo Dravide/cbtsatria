@@ -458,7 +458,6 @@ class ExamPenempatanController
     ): HttpResponse {
         Gate::authorize('view', $event);
 
-        $sesi = $this->sesiDiminta($request, $event, $kocok);
         $ruang = $kocok->ruanganEvent($event);
         $pilih = $this->ruangEventDiminta($request, $ruang);
 
@@ -467,7 +466,14 @@ class ExamPenempatanController
         $sekolah = School::query()->find($event->school_id);
 
         $pdf = $tablo->buatDaftarPeserta(
-            $dicetak->map(fn (EventRoom $r) => $tablo->halaman($papan->susunEvent($r, $sesi))),
+            $dicetak->map(function (EventRoom $r) use ($tablo, $papan, $event): array {
+                $halaman = $tablo->halaman($papan->susunEvent($r));
+                $halaman['ujian'] = $event->name;
+                $halaman['sesi'] = null;
+                $halaman['jam'] = null;
+
+                return $halaman;
+            }),
             KopSekolah::dari($sekolah),
         );
 
