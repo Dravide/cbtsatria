@@ -11,76 +11,75 @@
         @include('partials.pdf-fonts')
         @include('partials.pdf-tema')
 
-        @page { margin: 7mm 9mm; }
+        @page { margin: 6mm 9mm; }
 
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
             color: #161b24;
-            font-size: 10.5px;
+            font-size: 10px;
         }
 
         .halaman { page-break-after: always; }
         .halaman.terakhir { page-break-after: auto; }
 
-        .pdf-kop-bar { padding: 2mm 4mm; margin-bottom: 2mm; }
-        .pdf-kop-logo-img { max-height: 8.5mm; max-width: 14mm; }
-        .pdf-kop-sekolah { font-size: 10.5px; }
-        .pdf-kop-sub { font-size: 7.2px; margin-top: 0.3mm; }
-        .pdf-meta-bar { padding: 1.8mm 3mm; margin-bottom: 2mm; }
+        .pdf-kop-bar { padding: 1.6mm 3.5mm; margin-bottom: 1.5mm; }
+        .pdf-kop-logo-img { max-height: 7.5mm; max-width: 13mm; }
+        .pdf-kop-sekolah { font-size: 10px; line-height: 1.15; }
+        .pdf-kop-sub { font-size: 6.8px; margin-top: 0.2mm; line-height: 1.15; }
+        .pdf-meta-bar { padding: 1.4mm 3mm; margin-bottom: 1.5mm; }
 
-        .logo { max-height: 9mm; max-width: 20mm; display: block; }
+        .logo { max-height: 8mm; max-width: 18mm; display: block; }
 
-        .judul { font-size: 13.5px; font-weight: bold; color: #161b24; margin: 0 0 0.4mm; }
-        .anak { font-size: 9px; color: #4a5565; margin: 0; }
+        .judul { font-size: 12.5px; font-weight: bold; color: #161b24; margin: 0 0 0.3mm; }
+        .anak { font-size: 8.5px; color: #4a5565; margin: 0; }
 
         table.daftar {
             width: 100%;
-            table-layout: fixed;
             border-collapse: collapse;
         }
 
         table.daftar th {
             background: #edf1f7;
             border: 1px solid #d3d9e2;
-            padding: 1.3mm 2mm;
-            font-size: 8.5px;
+            padding: 1mm 1.5mm;
+            font-size: 8px;
             font-weight: bold;
             color: #4a5565;
             text-align: left;
             text-transform: uppercase;
-            letter-spacing: 0.4px;
+            letter-spacing: 0.3px;
         }
 
         table.daftar td {
             border: 1px solid #e6eaf0;
-            padding: 0.75mm 2mm;
-            font-size: 10.5px;
-            line-height: 1.15;
+            padding: 0.55mm 1.5mm;
+            font-size: 10px;
+            line-height: 1.1;
             color: #161b24;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            vertical-align: middle;
         }
 
         table.daftar.longgar td {
-            padding: 1.1mm 2mm;
-            font-size: 11.5px;
+            padding: 0.85mm 1.5mm;
+            font-size: 11px;
+            line-height: 1.15;
         }
 
         table.daftar.padat td {
-            padding: 0.5mm 1.8mm;
-            font-size: 9.5px;
+            padding: 0.4mm 1.4mm;
+            font-size: 9px;
+            line-height: 1.08;
         }
 
         .c { text-align: center; }
         .mono { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
 
         .kaki {
-            margin-top: 2mm;
-            padding-top: 1.5mm;
+            margin-top: 1.5mm;
+            padding-top: 1mm;
             border-top: 1px solid #e6eaf0;
-            font-size: 8.5px;
+            font-size: 8px;
             color: #77808f;
         }
 
@@ -122,11 +121,11 @@
             <table class="daftar {{ $kelasTabel }}">
                 <thead>
                     <tr>
-                        <th class="c" style="width:14mm">Kursi</th>
+                        <th class="c" style="width:11mm">Kursi</th>
                         <th>Nama peserta</th>
-                        <th style="width:26mm">NIS</th>
-                        <th style="width:24mm">Kelas</th>
-                        <th class="c" style="width:16mm">Meja</th>
+                        <th style="width:23mm">NIS</th>
+                        <th style="width:20mm">Kelas</th>
+                        <th class="c" style="width:12mm">Meja</th>
                     </tr>
                 </thead>
                 <tbody>

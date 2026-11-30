@@ -32,13 +32,13 @@
             $lencanaTeks = $temaGelap ? $warnaTema : '#ffffff';
         @endphp
 
-        @page { margin: 12mm 14mm; }
+        @page { margin: 9mm 11mm; }
 
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 9.5px;
-            line-height: 1.48;
+            font-size: 11px;
+            line-height: 1.45;
             color: #161b24;
         }
 
@@ -57,14 +57,14 @@
 
         .doc-title {
             text-align: center;
-            margin: 2mm 0 4mm;
-            padding-bottom: 2.5mm;
+            margin: 1.5mm 0 3mm;
+            padding-bottom: 2mm;
             border-bottom: 1px solid #d3d9e2;
         }
 
         .doc-title h1 {
             margin: 0;
-            font-size: 14px;
+            font-size: 16.5px;
             font-weight: bold;
             letter-spacing: 0.3px;
             text-transform: uppercase;
@@ -72,14 +72,14 @@
         }
 
         .doc-title p {
-            margin: 1mm 0 0;
-            font-size: 8.5px;
+            margin: 0.8mm 0 0;
+            font-size: 10px;
             color: #4a5565;
         }
 
         .sec-head {
-            margin: 3.5mm 0 1.4mm;
-            font-size: 9.5px;
+            margin: 3.2mm 0 1.2mm;
+            font-size: 11px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.4px;
@@ -88,16 +88,16 @@
 
         ol.rule-list {
             margin: 0;
-            padding-left: 5mm;
-            font-size: 9px;
-            line-height: 1.5;
+            padding-left: 5.5mm;
+            font-size: 10.5px;
+            line-height: 1.45;
             color: #161b24;
         }
 
-        ol.rule-list li { margin-bottom: 1.1mm; }
+        ol.rule-list li { margin-bottom: 1mm; }
 
         .info-box {
-            margin-top: 4mm;
+            margin-top: 3.5mm;
             padding: 2.5mm 3.5mm;
             border: 1px solid {{ $monokrom ? '#161b24' : '#c6cedb' }};
             border-radius: 1.5mm;
@@ -106,7 +106,7 @@
 
         .info-box-title {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 7.5px;
+            font-size: 8.8px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.5px;
@@ -115,25 +115,25 @@
         }
 
         table.link-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
-        table.link-tbl td { vertical-align: top; padding: 0.8mm 2mm 0.8mm 0; font-size: 8px; }
+        table.link-tbl td { vertical-align: top; padding: 0.8mm 2mm 0.8mm 0; font-size: 9.2px; }
         .link-lbl { font-weight: bold; color: #161b24; }
         .link-url {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 7.4px;
+            font-size: 8.5px;
             color: #4a5565;
             word-break: break-all;
         }
 
         .doc-footer {
-            margin-top: 5mm;
-            padding-top: 3mm;
+            margin-top: 4mm;
+            padding-top: 2.5mm;
             border-top: 1px dashed #c6cedb;
         }
 
         table.footer-tbl { width: 100%; border-collapse: collapse; }
         table.footer-tbl td { vertical-align: bottom; padding: 0; }
 
-        .catatan { font-size: 8px; color: #4a5565; }
+        .catatan { font-size: 9px; color: #4a5565; }
 
         table.ttd-tbl { border-collapse: collapse; margin-left: auto; }
         table.ttd-tbl td { vertical-align: middle; padding: 0; }
@@ -148,9 +148,9 @@
         }
 
         .qr-img { width: 16mm; height: 16mm; display: block; }
-        .ttd-jabatan { font-size: 8px; color: #4a5565; }
-        .ttd-nama { font-size: 8.8px; font-weight: bold; color: #161b24; margin-top: 0.6mm; }
-        .ttd-nip { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 7.2px; color: #77808f; margin-top: 0.3mm; }
+        .ttd-jabatan { font-size: 9px; color: #4a5565; }
+        .ttd-nama { font-size: 10px; font-weight: bold; color: #161b24; margin-top: 0.6mm; }
+        .ttd-nip { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 8.2px; color: #77808f; margin-top: 0.3mm; }
     </style>
 </head>
 <body>
