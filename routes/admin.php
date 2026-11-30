@@ -13,6 +13,7 @@ use App\Domain\Admin\Http\Controllers\RoomController;
 use App\Domain\Admin\Http\Controllers\SchoolClassController;
 use App\Domain\Admin\Http\Controllers\SchoolProfileController;
 use App\Domain\Admin\Http\Controllers\SchoolSettingController;
+use App\Domain\Admin\Http\Controllers\UnduhanController;
 use App\Domain\Admin\Http\Controllers\SubjectController;
 use App\Domain\Admin\Http\Controllers\UserController;
 use App\Domain\Admin\Http\Controllers\UserExportController;
@@ -63,6 +64,9 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
 
     // Log aktivitas bersifat baca-saja tanpa rute hapus.
     Route::get('/log', [ActivityLogController::class, 'index'])->name('log');
+
+    Route::get('/unduhan', [UnduhanController::class, 'index'])->name('unduhan');
+    Route::get('/unduhan/{jenis}/pdf', [UnduhanController::class, 'pdf'])->name('unduhan.pdf');
 
     Route::patch('/papan', [PengaturanPapanController::class, 'update'])->name('papan');
     Route::get('/papan/poster', [PengaturanPapanController::class, 'poster'])->name('papan.poster');

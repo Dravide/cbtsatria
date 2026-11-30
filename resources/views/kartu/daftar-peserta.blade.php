@@ -11,33 +11,40 @@
         @include('partials.pdf-fonts')
         @include('partials.pdf-tema')
 
-        @page { margin: 12mm; }
+        @page { margin: 7mm 9mm; }
 
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
             color: #161b24;
-            font-size: 9px;
+            font-size: 10.5px;
         }
 
         .halaman { page-break-after: always; }
         .halaman.terakhir { page-break-after: auto; }
 
-        .logo { max-height: 11mm; max-width: 24mm; display: block; }
+        .pdf-kop-bar { padding: 2mm 4mm; margin-bottom: 2mm; }
+        .pdf-kop-logo-img { max-height: 8.5mm; max-width: 14mm; }
+        .pdf-kop-sekolah { font-size: 10.5px; }
+        .pdf-kop-sub { font-size: 7.2px; margin-top: 0.3mm; }
+        .pdf-meta-bar { padding: 1.8mm 3mm; margin-bottom: 2mm; }
 
-        .judul { font-size: 13px; font-weight: bold; color: #161b24; margin: 0 0 1mm; }
-        .anak { font-size: 8.5px; color: #4a5565; margin: 0; }
+        .logo { max-height: 9mm; max-width: 20mm; display: block; }
+
+        .judul { font-size: 13.5px; font-weight: bold; color: #161b24; margin: 0 0 0.4mm; }
+        .anak { font-size: 9px; color: #4a5565; margin: 0; }
 
         table.daftar {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
         }
 
         table.daftar th {
             background: #edf1f7;
             border: 1px solid #d3d9e2;
-            padding: 1.8mm 2mm;
-            font-size: 7.5px;
+            padding: 1.3mm 2mm;
+            font-size: 8.5px;
             font-weight: bold;
             color: #4a5565;
             text-align: left;
@@ -47,19 +54,33 @@
 
         table.daftar td {
             border: 1px solid #e6eaf0;
-            padding: 1.6mm 2mm;
-            font-size: 9px;
+            padding: 0.75mm 2mm;
+            font-size: 10.5px;
+            line-height: 1.15;
             color: #161b24;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        table.daftar.longgar td {
+            padding: 1.1mm 2mm;
+            font-size: 11.5px;
+        }
+
+        table.daftar.padat td {
+            padding: 0.5mm 1.8mm;
+            font-size: 9.5px;
         }
 
         .c { text-align: center; }
         .mono { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
 
         .kaki {
-            margin-top: 3.5mm;
-            padding-top: 2.5mm;
+            margin-top: 2mm;
+            padding-top: 1.5mm;
             border-top: 1px solid #e6eaf0;
-            font-size: 7.8px;
+            font-size: 8.5px;
             color: #77808f;
         }
 
@@ -94,7 +115,11 @@
                 </div>
             </div>
 
-            <table class="daftar">
+            @php
+                $jumlah = count($peserta);
+                $kelasTabel = $jumlah <= 32 ? 'longgar' : ($jumlah > 40 ? 'padat' : '');
+            @endphp
+            <table class="daftar {{ $kelasTabel }}">
                 <thead>
                     <tr>
                         <th class="c" style="width:14mm">Kursi</th>

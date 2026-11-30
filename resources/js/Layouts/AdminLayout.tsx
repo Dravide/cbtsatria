@@ -64,6 +64,7 @@ const MASTER: ItemNav[] = [
 ];
 
 const SISTEM: ItemNav[] = [
+    { label: 'Unduhan', href: '/admin/unduhan', awalan: false, ikon: 'daftar' },
     { label: 'Log Aktivitas', href: '/admin/log', awalan: false, ikon: 'daftar' },
     { label: 'Pengaturan Sekolah', href: '/admin/pengaturan', awalan: false, ikon: 'pengaturan' },
 ];
