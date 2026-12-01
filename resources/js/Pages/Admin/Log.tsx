@@ -35,6 +35,7 @@ type Baris = {
     aksi: string;
     objek: string | null;
     objek_id: number | null;
+    metadata?: Record<string, unknown> | null;
     ip: string | null;
 };
 
@@ -102,7 +103,7 @@ export default function Log({ baris, filter, jumlah }: Props) {
                     <input
                         value={f.nilai.cari ?? ''}
                         onChange={(e) => f.ubah('cari', e.target.value)}
-                        placeholder="Cari aksi atau jenis objek..."
+                        placeholder="Cari aksi, objek, atau benih..."
                         className={kelasInput + ' max-w-xs'}
                     />
                     <input
@@ -131,7 +132,30 @@ export default function Log({ baris, filter, jumlah }: Props) {
                         ),
                     },
                     { judul: 'Aktor', render: (b) => <span className="text-ink">{b.aktor}</span> },
-                    { judul: 'Aksi', render: (b) => <span className="text-ink-2">{b.aksi}</span> },
+                    {
+                        judul: 'Aksi',
+                        render: (b) => {
+                            const meta = b.metadata ?? null;
+                            const benih = typeof meta?.benih === 'string' ? meta.benih : null;
+                            const mode = typeof meta?.mode === 'string' ? meta.mode : null;
+                            const alasan = typeof meta?.alasan === 'string' ? meta.alasan : null;
+
+                            return (
+                                <div className="space-y-0.5">
+                                    <span className="text-ink-2">{b.aksi}</span>
+                                    {(benih || mode || alasan) && (
+                                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3">
+                                            {benih && (
+                                                <Chip nada="info">#{benih}</Chip>
+                                            )}
+                                            {mode && <span>mode: {mode}</span>}
+                                            {alasan && <span>· {alasan}</span>}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        },
+                    },
                     {
                         judul: 'Objek',
                         kelas: 'w-40',

@@ -340,3 +340,38 @@ it('menolak peserta tanpa izin mengubah event', function () {
         ])
         ->assertForbidden();
 });
+
+it('menyaring daftar peserta event berdasarkan tanda butuh perangkat', function () {
+    $data = eventPerangkat(
+        $this->sekolah, $this->tahun, $this->semester, $this->admin,
+        [['kode' => 'LAB', 'kapasitas' => 6, 'pc' => 4]],
+        5,
+    );
+
+    $event = $data['event'];
+    $ditandai = EventParticipant::query()
+        ->where('event_id', $event->id)
+        ->orderBy('id')
+        ->take(2)
+        ->pluck('id')
+        ->all();
+
+    EventParticipant::query()->whereIn('id', $ditandai)->update(['butuh_perangkat' => true]);
+
+    masukSebagai($this, $this->admin)
+        ->get("/admin/events/{$event->id}/peserta?perangkat=butuh")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filter.perangkat', 'butuh')
+            ->where('angka.butuh_perangkat', 2)
+            ->has('baris.data', 2)
+        );
+
+    masukSebagai($this, $this->admin)
+        ->get("/admin/events/{$event->id}/peserta?perangkat=bawa")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('filter.perangkat', 'bawa')
+            ->has('baris.data', 3)
+        );
+});

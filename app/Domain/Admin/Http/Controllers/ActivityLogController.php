@@ -41,7 +41,7 @@ class ActivityLogController
         $halaman = TabelQuery::buat(
             $query,
             $request,
-            cariDi: ['action', 'entity_type'],
+            cariDi: ['action', 'entity_type', 'metadata_json'],
             bolehDiurut: ['created_at', 'action'],
             penyaring: ['aksi' => 'action', 'aktor' => 'user_id'],
             urutBawaan: 'created_at',
@@ -60,6 +60,7 @@ class ActivityLogController
                 'aksi' => $log->action,
                 'objek' => $log->entity_type,
                 'objek_id' => $log->entity_id,
+                'metadata' => $log->metadata_json,
                 'ip' => $log->ip_address,
             ]),
             'filter' => [

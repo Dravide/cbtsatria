@@ -283,6 +283,23 @@ it('membuka log aktivitas', function () {
         );
 });
 
+it('mencari kode benih di metadata pada log aktivitas admin', function () {
+    $this->actingAs($this->admin);
+
+    app(\App\Domain\Audit\Services\ActivityLogger::class)->log('Menyebar peserta ke ruang', null, [
+        'benih' => 'Z9K2M4',
+        'mode' => 'campur',
+    ]);
+
+    $this->get('/admin/log?cari=Z9K2M4')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Admin/Log')
+            ->where('jumlah', 1)
+            ->where('baris.data.0.metadata.benih', 'Z9K2M4')
+        );
+});
+
 it('membuka laman pengguna dengan tab siswa sebagai bawaan', function () {
     User::factory()->siswa()->untukSekolah($this->sekolah)->count(3)->create();
     User::factory()->siswa()->untukSekolah($this->lain)->count(5)->create();

@@ -870,9 +870,15 @@ class ExamPenempatanController
         $logs = DB::table('activity_logs')
             ->whereIn('entity_type', [class_basename(SchoolEvent::class), SchoolEvent::class])
             ->where('entity_id', $event->id)
-            ->whereIn('action', ['Menyebar peserta ke ruang', 'Mengocok ulang penempatan'])
+            ->whereIn('action', [
+                'Menyebar peserta ke ruang',
+                'Mengocok ulang penempatan',
+                'Mengunci penempatan peserta',
+                'Membuka kunci penempatan peserta',
+                'Menerapkan peta ruang ke satu sesi',
+            ])
             ->orderByDesc('id')
-            ->limit(40)
+            ->limit(150)
             ->get(['id', 'user_id', 'action', 'metadata_json', 'created_at']);
 
         $userIds = $logs->pluck('user_id')->filter()->unique()->values()->all();
@@ -880,7 +886,28 @@ class ExamPenempatanController
             ? collect()
             : DB::table('users')->whereIn('id', $userIds)->pluck('name', 'id');
 
+        $modePerBenih = [];
+
+        foreach ($logs as $row) {
+            $meta = is_string($row->metadata_json)
+                ? json_decode($row->metadata_json, true)
+                : (array) $row->metadata_json;
+
+            $b = trim((string) ($meta['benih'] ?? ''));
+
+            if ($b !== '' && isset($meta['mode']) && ! isset($modePerBenih[$b])) {
+                $modePerBenih[$b] = (string) $meta['mode'];
+            }
+        }
+
         $modePilihan = ModePenempatan::options();
+        $labelAksi = [
+            'Menyebar peserta ke ruang' => 'Sebar',
+            'Mengocok ulang penempatan' => 'Kocok ulang',
+            'Mengunci penempatan peserta' => 'Kunci',
+            'Membuka kunci penempatan peserta' => 'Buka kunci',
+            'Menerapkan peta ruang ke satu sesi' => 'Pakai sesi',
+        ];
         $terlihat = [];
         $hasil = [];
 
@@ -895,7 +922,12 @@ class ExamPenempatanController
                 continue;
             }
 
-            $modeValue = (string) ($meta['mode'] ?? ModePenempatan::Campur->value);
+            $modeValue = (string) (
+                $meta['mode']
+                ?? $modePerBenih[$benih]
+                ?? ($tersimpan?->seed === $benih ? $tersimpan->mode?->value : null)
+                ?? ModePenempatan::Campur->value
+            );
             $kunci = $benih.'|'.$modeValue;
 
             if (isset($terlihat[$kunci])) {
@@ -908,7 +940,7 @@ class ExamPenempatanController
                 'benih' => $benih,
                 'mode' => $modeValue,
                 'mode_label' => $modePilihan[$modeValue] ?? $modeValue,
-                'aksi' => $row->action === 'Mengocok ulang penempatan' ? 'Kocok ulang' : 'Sebar',
+                'aksi' => $labelAksi[$row->action] ?? $row->action,
                 'peserta' => isset($meta['peserta']) ? (int) $meta['peserta'] : null,
                 'oleh' => $row->user_id !== null ? ($namaPengguna->get($row->user_id) ?? null) : null,
                 'waktu' => $row->created_at ? Carbon::parse($row->created_at)->format('d M Y H:i') : null,

@@ -68,7 +68,7 @@ type Props = {
     kelas_tersedia: { id: number; nama: string }[];
     ruang: { id: number; kode: string | null; nama: string | null; kapasitas: number; status: string }[];
     ruang_tersedia: { id: number; kode: string; nama: string; kapasitas: number; byod: boolean }[];
-    filter: { cari: string };
+    filter: { cari: string; perangkat?: string };
 };
 
 export default function EventPeserta({
@@ -81,7 +81,10 @@ export default function EventPeserta({
     ruang_tersedia,
     filter,
 }: Props) {
-    const f = pakaiFilter(`/admin/events/${event.id}/peserta`, { cari: filter.cari });
+    const f = pakaiFilter(`/admin/events/${event.id}/peserta`, {
+        cari: filter.cari,
+        perangkat: filter.perangkat ?? '',
+    });
 
     const [pilihKelas, setPilihKelas] = useState<number[]>(kelas.map((k) => k.id));
     const [pilihRuang, setPilihRuang] = useState<number[]>(ruang.map((r) => r.id));
@@ -133,10 +136,15 @@ export default function EventPeserta({
         >
             <Head title={`Kelas & peserta · ${event.nama}`} />
 
-            <div className="mb-3 grid gap-3 sm:grid-cols-3">
+            <div className="mb-3 grid gap-3 sm:grid-cols-4">
                 <KPI label="Kelas ditetapkan" nilai={angka.kelas} />
                 <KPI label="Peserta terdaftar" nilai={angka.peserta} nada="ok" />
                 <KPI label="Dikecualikan" nilai={angka.dikecualikan} nada={angka.dikecualikan > 0 ? 'warn' : undefined} />
+                <KPI
+                    label="Butuh perangkat"
+                    nilai={angka.butuh_perangkat}
+                    nada={angka.butuh_perangkat > 0 ? 'warn' : undefined}
+                />
             </div>
 
             <div className="mb-4 grid gap-4 lg:grid-cols-2">
@@ -264,9 +272,35 @@ export default function EventPeserta({
                         placeholder="Cari nama atau NIS..."
                         className={kelasInput + ' max-w-xs'}
                     />
+                    <select
+                        value={f.nilai.perangkat ?? ''}
+                        onChange={(e) => {
+                            const nilai = e.target.value;
+                            f.ubah('perangkat', nilai);
+                            const q: Record<string, string> = {};
+                            if ((f.nilai.cari ?? '') !== '') q.cari = f.nilai.cari;
+                            if (nilai !== '') q.perangkat = nilai;
+                            router.get(`/admin/events/${event.id}/peserta`, q, {
+                                preserveState: true,
+                                preserveScroll: true,
+                                replace: true,
+                            });
+                        }}
+                        className={kelasInput + ' max-w-[14rem]'}
+                        aria-label="Filter kebutuhan perangkat"
+                    >
+                        <option value="">Semua perangkat</option>
+                        <option value="butuh">
+                            Ditandai butuh perangkat ({angka.butuh_perangkat})
+                        </option>
+                        <option value="bawa">Bawa perangkat sendiri</option>
+                    </select>
                     <Tombol type="submit" nada="pri">
                         Cari
                     </Tombol>
+                    {(filter.cari !== '' || (filter.perangkat ?? '') !== '') && (
+                        <Tombol onClick={f.reset}>Reset</Tombol>
+                    )}
                 </BilahFilter>
 
                 {/* Aksi massal, bukan per baris: sekolah mengecualikan siswa per

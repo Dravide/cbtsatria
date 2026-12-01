@@ -48,6 +48,11 @@ class EventParticipantController
         $kelasId = $event->classes()->pluck('class_id');
 
         $cari = trim((string) $request->query('cari', ''));
+        $perangkat = trim((string) $request->query('perangkat', ''));
+
+        if (! in_array($perangkat, ['butuh', 'bawa'], true)) {
+            $perangkat = '';
+        }
 
         $query = EventParticipant::query()
             ->where('event_id', $event->id)
@@ -64,6 +69,12 @@ class EventParticipantController
             $query->whereHas('student', fn ($q) => $q
                 ->where('name', 'like', "%{$cari}%")
                 ->orWhere('username', 'like', "%{$cari}%"));
+        }
+
+        if ($perangkat === 'butuh') {
+            $query->where('butuh_perangkat', true);
+        } elseif ($perangkat === 'bawa') {
+            $query->where('butuh_perangkat', false);
         }
 
         $halaman = TabelQuery::buat(
@@ -171,7 +182,7 @@ class EventParticipantController
                     'byod' => $r->device_count === 0,
                 ])->all(),
 
-            'filter' => ['cari' => $cari],
+            'filter' => ['cari' => $cari, 'perangkat' => $perangkat],
         ]);
     }
 
