@@ -5,6 +5,7 @@ use App\Domain\Academic\Models\Semester;
 use App\Domain\Attendance\Models\RoomSignal;
 use App\Domain\Event\Enums\EventStatus;
 use App\Domain\Event\Models\EventAnnouncement;
+use App\Domain\Exam\Enums\StatusSesi;
 use App\Domain\Exam\Services\SesiService;
 use App\Domain\Exam\Services\TokenSesi;
 use App\Domain\Identity\Models\User;
@@ -154,13 +155,17 @@ it('menampilkan token sesi aktif pada /tv dan /tv/denyut saat sesi berjalan', fu
         ->viewData('page')['props'];
 
     expect($props['token'])->not->toBeNull()
-        ->and($props['token']['kode'])->toBe('ABC123');
+        ->and($props['token']['kode'])->toBe('ABC123')
+        ->and($props['tokens'])->toHaveCount(1)
+        ->and($props['tokens'][0]['kode'])->toBe('ABC123')
+        ->and($props['tokens'][0]['mapel'])->not->toBeEmpty();
 
     $denyut = $this->getJson('/tv/'.$this->sekolah->papan_slug.'/denyut')
         ->assertOk()
         ->json();
 
-    expect($denyut['token']['kode'])->toBe('ABC123');
+    expect($denyut['token']['kode'])->toBe('ABC123')
+        ->and($denyut['tokens'])->toHaveCount(1);
 
     app(TokenSesi::class)->cabut($terbit['token']);
 
@@ -168,5 +173,72 @@ it('menampilkan token sesi aktif pada /tv dan /tv/denyut saat sesi berjalan', fu
         ->assertOk()
         ->json();
 
-    expect($sesudahCabut['token'])->toBeNull();
+    expect($sesudahCabut['token'])->toBeNull()
+        ->and($sesudahCabut['tokens'])->toBe([]);
+});
+
+it('menampilkan token seluruh mapel yang berjalan bersamaan dan jadwal sesi berikutnya pada TV', function () {
+    $dataPertama = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin, [
+        'buka' => '-15 minutes',
+        'tutup' => '+2 hours',
+        'akhir' => '+3 hours',
+    ]);
+    $dataPertama['event']->forceFill(['status' => EventStatus::Ongoing])->save();
+
+    $dataKedua = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin, [
+        'buka' => '-5 minutes',
+        'tutup' => '+2 hours',
+        'akhir' => '+3 hours',
+    ]);
+    $dataKedua['event']->forceFill(['status' => EventStatus::Preparation])->save();
+
+    $dataBerikut = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin, [
+        'buka' => '+2 hours',
+        'tutup' => '+3 hours',
+        'akhir' => '+4 hours',
+    ]);
+    $dataBerikut['event']->forceFill(['status' => EventStatus::Preparation])->save();
+
+    $dataSelesai = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin, [
+        'buka' => '+5 hours',
+        'tutup' => '+6 hours',
+        'akhir' => '+7 hours',
+    ]);
+    $dataSelesai['event']->forceFill(['status' => EventStatus::Ready])->save();
+    $dataSelesai['sesi']->forceFill(['status' => StatusSesi::Selesai])->save();
+
+    app(TokenSesi::class)->terbitkan($dataPertama['sesi'], $this->admin->id, 'MTK111');
+    app(SesiService::class)->mulai($dataPertama['sesi'], $this->admin->id);
+
+    app(TokenSesi::class)->terbitkan($dataKedua['sesi'], $this->admin->id, 'IND222');
+    app(SesiService::class)->mulai($dataKedua['sesi'], $this->admin->id);
+
+    Auth::logout();
+    app(SchoolResolver::class)->forget();
+
+    $props = $this->get('/tv/'.$this->sekolah->papan_slug)
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($props['tokens'])->toHaveCount(2);
+    expect(collect($props['tokens'])->pluck('kode')->all())
+        ->toBe(['MTK111', 'IND222']);
+    expect(collect($props['tokens'])->pluck('mapel')->filter()->count())->toBe(2);
+
+    $idBerikutnya = collect($props['sesi_berikutnya'])->pluck('id')->all();
+    expect($idBerikutnya)
+        ->toContain($dataBerikut['sesi']->id)
+        ->toContain($dataKedua['sesi']->id)
+        ->not->toContain($dataPertama['sesi']->id)
+        ->not->toContain($dataSelesai['sesi']->id);
+
+    // Sesi masa depan harus muncul lebih dulu daripada sesi yang jendela bukanya sudah lewat.
+    expect($idBerikutnya[0])->toBe($dataBerikut['sesi']->id);
+
+    $denyut = $this->getJson('/tv/'.$this->sekolah->papan_slug.'/denyut')
+        ->assertOk()
+        ->json();
+
+    expect($denyut['tokens'])->toHaveCount(2)
+        ->and(collect($denyut['sesi_berikutnya'])->pluck('id')->all())->toBe($idBerikutnya);
 });

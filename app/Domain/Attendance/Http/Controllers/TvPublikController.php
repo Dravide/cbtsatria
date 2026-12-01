@@ -91,7 +91,7 @@ class TvPublikController
         $sesiAktifId = isset($potret['sesi']['id']) ? (int) $potret['sesi']['id'] : null;
 
         $selesaiIso = null;
-        $token = null;
+        $tokens = [];
 
         if ($sesiAktifId !== null) {
             $sesiModel = ExamSession::query()
@@ -103,21 +103,22 @@ class TvPublikController
             $selesaiIso = $sesiModel?->hard_end_at?->toIso8601String();
 
             if (($potret['keadaan'] ?? null) === 'berjalan') {
-                $token = $this->tokenAktif($sekolah->id, $sesiAktifId);
+                $tokens = $this->tokensAktif($sekolah->id, $sesiAktifId);
             }
         }
+
+        $token = collect($tokens)->firstWhere('sesi_id', $sesiAktifId) ?? ($tokens[0] ?? null);
+        $statusEventAktif = $this->statusEventAktif();
+        $sekarang = now();
 
         $pengumuman = EventAnnouncement::query()
             ->withoutGlobalScopes()
             ->where('school_id', $sekolah->id)
             ->berlaku()
-            ->whereHas('event', function ($q) use ($sekolah) {
+            ->whereHas('event', function ($q) use ($sekolah, $statusEventAktif) {
                 $q->withoutGlobalScopes()
                     ->where('school_id', $sekolah->id)
-                    ->whereIn('status', [
-                        EventStatus::Ongoing->value,
-                        EventStatus::Ready->value,
-                    ]);
+                    ->whereIn('status', $statusEventAktif);
             })
             ->orderByRaw('CASE nada WHEN ? THEN 0 ELSE 1 END', [EventAnnouncement::NADA_PENTING])
             ->orderByDesc('created_at')
@@ -133,25 +134,30 @@ class TvPublikController
             ->values()
             ->all();
 
+        // Sertakan sesi yang belum selesai/batal dari event aktif: baik yang
+        // jadwal bukanya belum tiba, maupun yang masih berjalan di jendela hari
+        // ini selain sesi utama yang sedang tampil di kisi ruang.
         $sesiBerikutnya = ExamSession::query()
             ->withoutGlobalScopes()
             ->where('school_id', $sekolah->id)
-            ->whereIn('status', [StatusSesi::Siap->value, StatusSesi::Draft->value])
-            ->where('access_opens_at', '>', now())
+            ->whereNotIn('status', [StatusSesi::Selesai->value, StatusSesi::Batal->value])
+            ->where(function ($q) use ($sekarang) {
+                $q->where('access_opens_at', '>', $sekarang)
+                    ->orWhere('hard_end_at', '>=', $sekarang);
+            })
             ->when($sesiAktifId !== null, fn ($q) => $q->where('id', '!=', $sesiAktifId))
-            ->whereHas('exam.event', function ($q) use ($sekolah) {
+            ->whereHas('exam.event', function ($q) use ($sekolah, $statusEventAktif) {
                 $q->withoutGlobalScopes()
                     ->where('school_id', $sekolah->id)
-                    ->whereIn('status', [
-                        EventStatus::Ongoing->value,
-                        EventStatus::Ready->value,
-                    ]);
+                    ->whereIn('status', $statusEventAktif);
             })
             ->with([
                 'exam' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'subject_id', 'title'),
                 'exam.subject' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name'),
             ])
+            ->orderByRaw('CASE WHEN access_opens_at > ? THEN 0 ELSE 1 END', [$sekarang])
             ->orderBy('access_opens_at')
+            ->orderBy('id')
             ->limit(4)
             ->get()
             ->map(fn (ExamSession $s) => [
@@ -205,6 +211,7 @@ class TvPublikController
             'selesai_iso' => $selesaiIso,
             'server_iso' => now()->toIso8601String(),
             'token' => $token,
+            'tokens' => $tokens,
             'pengumuman' => $pengumuman,
             'sesi_berikutnya' => $sesiBerikutnya,
             'sinyal' => $sinyal,
@@ -212,36 +219,93 @@ class TvPublikController
     }
 
     /**
-     * Ambil token sesi aktif secara read-only (tanpa mencatat `exam_token_views` setiap polling 5 detik).
+     * Ambil seluruh token sesi aktif (per mapel) secara read-only
+     * tanpa mencatat `exam_token_views` setiap polling 5 detik.
      *
-     * @return array{kode: string, berlaku_hingga: ?string}|null
+     * @return list<array{
+     *     sesi_id: int,
+     *     sesi: string,
+     *     mapel: ?string,
+     *     ujian: ?string,
+     *     kode: string,
+     *     berlaku_hingga: ?string
+     * }>
      */
-    private function tokenAktif(int $schoolId, int $sesiId): ?array
+    private function tokensAktif(int $schoolId, ?int $sesiUtamaId): array
     {
-        $baris = ExamToken::query()
+        $statusAktif = $this->statusEventAktif();
+
+        $sesiBerjalan = ExamSession::query()
             ->withoutGlobalScopes()
             ->where('school_id', $schoolId)
-            ->where('exam_session_id', $sesiId)
+            ->where('status', StatusSesi::Berjalan->value)
+            ->where(fn ($q) => $q->whereNull('hard_end_at')->orWhere('hard_end_at', '>=', now()))
+            ->whereHas('exam.event', function ($q) use ($schoolId, $statusAktif) {
+                $q->withoutGlobalScopes()
+                    ->where('school_id', $schoolId)
+                    ->whereIn('status', $statusAktif);
+            })
+            ->with([
+                'exam' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'subject_id', 'title'),
+                'exam.subject' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name'),
+            ])
+            ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$sesiUtamaId ?? 0])
+            ->orderBy('access_opens_at')
+            ->orderBy('id')
+            ->get();
+
+        if ($sesiBerjalan->isEmpty()) {
+            return [];
+        }
+
+        $tokenPerSesi = ExamToken::query()
+            ->withoutGlobalScopes()
+            ->where('school_id', $schoolId)
+            ->whereIn('exam_session_id', $sesiBerjalan->pluck('id'))
             ->whereNull('revoked_at')
             ->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>', now()))
             ->whereNotNull('token_encrypted')
-            ->latest('id')
-            ->first(['id', 'token_encrypted', 'valid_until']);
+            ->orderByDesc('id')
+            ->get(['id', 'exam_session_id', 'token_encrypted', 'valid_until'])
+            ->unique('exam_session_id')
+            ->keyBy('exam_session_id');
 
-        if ($baris === null || $baris->token_encrypted === null) {
-            return null;
-        }
+        return $sesiBerjalan
+            ->map(function (ExamSession $sesi) use ($tokenPerSesi): ?array {
+                /** @var ExamToken|null $baris */
+                $baris = $tokenPerSesi->get($sesi->id);
 
-        try {
-            $kode = Crypt::decryptString($baris->token_encrypted);
-        } catch (Throwable) {
-            return null;
-        }
+                if ($baris === null || $baris->token_encrypted === null) {
+                    return null;
+                }
 
-        return [
-            'kode' => $kode,
-            'berlaku_hingga' => $baris->valid_until?->format('H:i'),
-        ];
+                try {
+                    $kode = Crypt::decryptString($baris->token_encrypted);
+                } catch (Throwable) {
+                    return null;
+                }
+
+                return [
+                    'sesi_id' => (int) $sesi->id,
+                    'sesi' => $sesi->label(),
+                    'mapel' => $sesi->exam?->subject?->name,
+                    'ujian' => $sesi->exam?->title,
+                    'kode' => $kode,
+                    'berlaku_hingga' => $baris->valid_until?->format('H:i'),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /** @return list<string> */
+    private function statusEventAktif(): array
+    {
+        return array_values(array_map(
+            fn (EventStatus $s) => $s->value,
+            EventStatus::belumSelesai(),
+        ));
     }
 
     private function sekolah(string $slug): School

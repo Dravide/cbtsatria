@@ -79,6 +79,10 @@ type SinyalTv = {
 };
 
 type TokenTv = {
+    sesi_id?: number;
+    sesi?: string;
+    mapel?: string | null;
+    ujian?: string | null;
     kode: string;
     berlaku_hingga: string | null;
 };
@@ -88,6 +92,7 @@ type MuatanTv = {
     selesai_iso: string | null;
     server_iso: string;
     token?: TokenTv | null;
+    tokens?: TokenTv[];
     pengumuman: PengumumanTv[];
     sesi_berikutnya: SesiBerikutnya[];
     sinyal?: SinyalTv[];
@@ -120,6 +125,32 @@ function formatHitungMundur(sisaDetik: number): string {
     return [jam, menit, sis].map((v) => String(v).padStart(2, '0')).join(':');
 }
 
+function ringkasBeritaAcara(
+    laporan: string,
+    kelasMuted: string,
+    gelap: boolean,
+): { teks: string; kelas: string } {
+    switch (laporan) {
+        case 'selesai':
+            return {
+                teks: 'Selesai',
+                kelas: gelap ? 'text-emerald-400' : 'text-emerald-600',
+            };
+        case 'siap':
+            return {
+                teks: 'Siap',
+                kelas: gelap ? 'text-sky-400' : 'text-sky-600',
+            };
+        case 'draf':
+            return {
+                teks: 'Draf',
+                kelas: gelap ? 'text-amber-400' : 'text-amber-600',
+            };
+        default:
+            return { teks: 'Belum', kelas: kelasMuted };
+    }
+}
+
 function judulSesi(s: SesiTv | null): string {
     if (!s) {
         return 'Belum ada sesi aktif';
@@ -140,6 +171,7 @@ export default function Tv({
     selesai_iso: selesaiAwal,
     server_iso: serverAwal,
     token: tokenAwal = null,
+    tokens: tokensAwal = [],
     pengumuman: pengumumanAwal,
     sesi_berikutnya: berikutAwal,
     sinyal: sinyalAwal = [],
@@ -154,6 +186,7 @@ export default function Tv({
         selesai_iso: selesaiAwal,
         server_iso: serverAwal,
         token: tokenAwal,
+        tokens: tokensAwal,
         pengumuman: pengumumanAwal,
         sesi_berikutnya: berikutAwal,
         sinyal: sinyalAwal,
@@ -285,6 +318,27 @@ export default function Tv({
 
     const totalKendala = potret.angka.terkunci + potret.angka.terputus;
 
+    const daftarToken = useMemo(() => {
+        if (potret.keadaan !== 'berjalan') {
+            return [];
+        }
+        if (muatan.tokens && muatan.tokens.length > 0) {
+            return muatan.tokens;
+        }
+        if (muatan.token) {
+            return [
+                {
+                    ...muatan.token,
+                    sesi_id: muatan.token.sesi_id ?? potret.sesi?.id,
+                    sesi: muatan.token.sesi ?? potret.sesi?.label,
+                    mapel: muatan.token.mapel ?? potret.sesi?.mapel ?? null,
+                    ujian: muatan.token.ujian ?? potret.sesi?.ujian ?? null,
+                },
+            ];
+        }
+        return [];
+    }, [potret.keadaan, potret.sesi, muatan.tokens, muatan.token]);
+
     const tema = gelap
         ? {
               akar: 'bg-slate-950 text-slate-100',
@@ -367,7 +421,7 @@ export default function Tv({
                     </div>
 
                     <div className="flex shrink-0 items-center justify-end gap-4">
-                        {muatan.token && potret.keadaan === 'berjalan' && (
+                        {daftarToken.length === 1 && (
                             <div
                                 className={
                                     'rounded-xl border px-4 py-1.5 text-right ' +
@@ -377,13 +431,13 @@ export default function Tv({
                                 }
                             >
                                 <p className="text-[10px] font-medium uppercase tracking-wider opacity-85">
-                                    Token sesi
-                                    {muatan.token.berlaku_hingga
-                                        ? ` · s.d. ${muatan.token.berlaku_hingga}`
+                                    Token {daftarToken[0].mapel || daftarToken[0].ujian || 'sesi'}
+                                    {daftarToken[0].berlaku_hingga
+                                        ? ` · s.d. ${daftarToken[0].berlaku_hingga}`
                                         : ''}
                                 </p>
                                 <p className="font-mono text-2xl font-bold leading-tight tracking-widest lg:text-3xl">
-                                    {muatan.token.kode}
+                                    {daftarToken[0].kode}
                                 </p>
                             </div>
                         )}
@@ -447,6 +501,47 @@ export default function Tv({
                         </div>
                     </div>
                 </header>
+
+                {/* Strip Token Mapel ketika lebih dari satu mapel berjalan bersamaan */}
+                {daftarToken.length > 1 && (
+                    <section
+                        className={`flex flex-wrap items-center gap-2.5 border-b px-6 py-2 ${tema.header}`}
+                        aria-label="Token Mapel Aktif"
+                    >
+                        <span
+                            className={`text-[11px] font-semibold uppercase tracking-wider ${tema.teks3}`}
+                        >
+                            Token Mapel
+                        </span>
+                        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+                            {daftarToken.map((t) => (
+                                <div
+                                    key={t.sesi_id ?? `${t.mapel ?? t.ujian ?? 'sesi'}-${t.kode}`}
+                                    className={
+                                        'flex items-center gap-2.5 rounded-xl border px-3 py-1 ' +
+                                        (gelap
+                                            ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
+                                            : 'border-emerald-600/40 bg-emerald-50 text-emerald-800')
+                                    }
+                                >
+                                    <div className="min-w-0 leading-tight">
+                                        <p className="truncate text-[11px] font-semibold uppercase tracking-wide">
+                                            {t.mapel || t.ujian || 'Ujian'}
+                                        </p>
+                                        <p className="text-[10px] opacity-80">
+                                            {[t.sesi, t.berlaku_hingga ? `s.d. ${t.berlaku_hingga}` : null]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </p>
+                                    </div>
+                                    <span className="font-mono text-xl font-bold tracking-widest">
+                                        {t.kode}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
 
                 {/* Badan Utama 16:9 */}
                 <main className="grid min-h-0 flex-1 grid-cols-12 gap-4 p-4 lg:gap-5 lg:p-5">
@@ -593,29 +688,29 @@ export default function Tv({
                                                     </div>
                                                 </div>
 
-                                                <div className="grid grid-cols-4 gap-1.5 text-center">
+                                                <div className="grid grid-cols-5 gap-1.5 text-center">
                                                     <div
-                                                        className={`rounded-lg border px-1.5 py-1.5 ${tema.kartuSub}`}
+                                                        className={`flex flex-col justify-between rounded-lg border px-1 py-1.5 ${tema.kartuSub}`}
                                                     >
                                                         <p className="font-mono text-lg font-bold text-sky-400">
                                                             {r.mengerjakan}
                                                         </p>
-                                                        <p className={`text-[10px] ${tema.teks3}`}>
+                                                        <p className={`text-[10px] leading-tight ${tema.teks3}`}>
                                                             Aktif
                                                         </p>
                                                     </div>
                                                     <div
-                                                        className={`rounded-lg border px-1.5 py-1.5 ${tema.kartuSub}`}
+                                                        className={`flex flex-col justify-between rounded-lg border px-1 py-1.5 ${tema.kartuSub}`}
                                                     >
                                                         <p className="font-mono text-lg font-bold text-emerald-400">
                                                             {r.selesai}
                                                         </p>
-                                                        <p className={`text-[10px] ${tema.teks3}`}>
+                                                        <p className={`text-[10px] leading-tight ${tema.teks3}`}>
                                                             Selesai
                                                         </p>
                                                     </div>
                                                     <div
-                                                        className={`rounded-lg border px-1.5 py-1.5 ${tema.kartuSub}`}
+                                                        className={`flex flex-col justify-between rounded-lg border px-1 py-1.5 ${tema.kartuSub}`}
                                                     >
                                                         <p
                                                             className={
@@ -627,12 +722,12 @@ export default function Tv({
                                                         >
                                                             {r.terputus}
                                                         </p>
-                                                        <p className={`text-[10px] ${tema.teks3}`}>
+                                                        <p className={`text-[10px] leading-tight ${tema.teks3}`}>
                                                             Putus
                                                         </p>
                                                     </div>
                                                     <div
-                                                        className={`rounded-lg border px-1.5 py-1.5 ${tema.kartuSub}`}
+                                                        className={`flex flex-col justify-between rounded-lg border px-1 py-1.5 ${tema.kartuSub}`}
                                                     >
                                                         <p
                                                             className={
@@ -644,10 +739,34 @@ export default function Tv({
                                                         >
                                                             {r.terkunci}
                                                         </p>
-                                                        <p className={`text-[10px] ${tema.teks3}`}>
+                                                        <p className={`text-[10px] leading-tight ${tema.teks3}`}>
                                                             Kunci
                                                         </p>
                                                     </div>
+                                                    {(() => {
+                                                        const ba = ringkasBeritaAcara(
+                                                            r.laporan,
+                                                            tema.teks3,
+                                                            gelap,
+                                                        );
+
+                                                        return (
+                                                            <div
+                                                                className={`flex flex-col justify-between rounded-lg border px-1 py-1.5 ${tema.kartuSub}`}
+                                                            >
+                                                                <p
+                                                                    className={`text-sm font-bold leading-7 ${ba.kelas}`}
+                                                                >
+                                                                    {ba.teks}
+                                                                </p>
+                                                                <p
+                                                                    className={`text-[10px] leading-tight ${tema.teks3}`}
+                                                                >
+                                                                    Berita Acara
+                                                                </p>
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </div>
                                             </div>
                                         </article>
