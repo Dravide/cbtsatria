@@ -5,6 +5,7 @@ import KerangkaSiswa from '@/Layouts/KerangkaSiswa';
 import { Chip, Inbox, Modal } from '@/Components/ui';
 import { KotakPonsel } from '@/Components/ponsel';
 import { Html } from '@/Components/PratinjauButir';
+import { IkonZoom, ZoomGambar, type InfoZoomGambar } from '@/Components/ZoomGambar';
 import { renderRumusDalamHtml } from '@/lib/matematika';
 import * as layar from '@/Components/layar';
 
@@ -177,6 +178,7 @@ export default function Kerjakan({
 
     // Peringatan pelanggaran tingkat 1; `sisa` dihitung server agar ambang tidak bocor ke klien.
     const [peringatan, setPeringatan] = useState<{ sisa: number | null } | null>(null);
+    const [gambarZoom, setGambarZoom] = useState<InfoZoomGambar | null>(null);
 
     const mulaiPindahTab = useRef<number | null>(null);
 
@@ -997,8 +999,11 @@ export default function Kerjakan({
                     sedangTerjemah={sedangTerjemah === aktif.id}
                     galatTerjemah={galatTerjemah}
                     padaTerjemahkan={() => terjemahkanButir(aktif.id)}
+                    padaZoomGambar={setGambarZoom}
                 />
             )}
+
+            <ZoomGambar gambar={gambarZoom} padaTutup={() => setGambarZoom(null)} />
 
             {tanda_air_aktif && (
                 <TandaAir
@@ -1221,6 +1226,7 @@ function IsiButir({
     sedangTerjemah,
     galatTerjemah,
     padaTerjemahkan,
+    padaZoomGambar,
 }: {
     butir: Butir;
     jawaban: Record<string, unknown>;
@@ -1230,6 +1236,7 @@ function IsiButir({
     sedangTerjemah: boolean;
     galatTerjemah: string | null;
     padaTerjemahkan: () => void;
+    padaZoomGambar: (gambar: InfoZoomGambar) => void;
 }) {
     // Butir rusak tetap dipertahankan agar nomor soal berikutnya tidak bergeser.
     if (butir.rusak) {
@@ -1301,7 +1308,25 @@ function IsiButir({
                 <div
                     dir={terjemahanAktif?.rtl ? 'rtl' : undefined}
                     lang={terjemahanAktif ? terjemahanAktif.bahasa : undefined}
-                    className="space-y-2.5"
+                    onClick={(e) => {
+                        const target = e.target;
+
+                        if (!(target instanceof HTMLImageElement)) {
+                            return;
+                        }
+
+                        // Gambar di dalam tombol opsi ditangani tombol "Perbesar" khusus agar tidak bentrok memilih opsi.
+                        if (target.closest('button')) {
+                            return;
+                        }
+
+                        e.preventDefault();
+                        padaZoomGambar({
+                            url: target.src,
+                            alt: target.alt || 'Gambar soal',
+                        });
+                    }}
+                    className="space-y-2.5 [&_img]:cursor-zoom-in"
                 >
                     {butir.jenis === 'isian_rumpang' ? (
                         <TeksRumpang
@@ -1327,11 +1352,27 @@ function IsiButir({
                         {butir.media.map((m) => (
                             <figure key={m.id} className="min-w-0">
                                 {m.gambar ? (
-                                    <img
-                                        src={m.url}
-                                        alt={m.nama ?? `Media ${m.id}`}
-                                        className="max-h-56 max-w-full rounded-wf border border-line"
-                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            padaZoomGambar({
+                                                url: m.url,
+                                                alt: m.nama ?? `Media ${m.id}`,
+                                            })
+                                        }
+                                        className="group relative block max-w-full cursor-zoom-in overflow-hidden rounded-wf border border-line bg-surface-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                                        title="Ketuk untuk memperbesar gambar"
+                                    >
+                                        <img
+                                            src={m.url}
+                                            alt={m.nama ?? `Media ${m.id}`}
+                                            className="max-h-56 max-w-full object-contain"
+                                        />
+                                        <span className="pointer-events-none absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-wf bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                                            <IkonZoom />
+                                            <span>Perbesar</span>
+                                        </span>
+                                    </button>
                                 ) : (
                                     <a
                                         href={m.url}
@@ -1394,11 +1435,47 @@ function IsiButir({
                                                 {o.media.map((m) => (
                                                     <span key={m.id} className="block">
                                                         {m.gambar ? (
-                                                            <img
-                                                                src={m.url}
-                                                                alt={m.nama ?? `Media ${m.id}`}
-                                                                className="max-h-32 max-w-full rounded-wf border border-line"
-                                                            />
+                                                            <span className="relative inline-block max-w-full overflow-hidden rounded-wf border border-line bg-surface-2">
+                                                                <img
+                                                                    src={m.url}
+                                                                    alt={m.nama ?? `Media ${m.id}`}
+                                                                    className="max-h-32 max-w-full object-contain"
+                                                                />
+                                                                <span
+                                                                    role="button"
+                                                                    tabIndex={0}
+                                                                    aria-label={`Perbesar gambar ${m.nama ?? `opsi ${o.kunci}`}`}
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        e.preventDefault();
+                                                                        padaZoomGambar({
+                                                                            url: m.url,
+                                                                            alt:
+                                                                                m.nama ??
+                                                                                `Gambar opsi ${o.kunci}`,
+                                                                        });
+                                                                    }}
+                                                                    onKeyDown={(e) => {
+                                                                        if (
+                                                                            e.key === 'Enter' ||
+                                                                            e.key === ' '
+                                                                        ) {
+                                                                            e.stopPropagation();
+                                                                            e.preventDefault();
+                                                                            padaZoomGambar({
+                                                                                url: m.url,
+                                                                                alt:
+                                                                                    m.nama ??
+                                                                                    `Gambar opsi ${o.kunci}`,
+                                                                            });
+                                                                        }
+                                                                    }}
+                                                                    className="absolute right-1 bottom-1 inline-flex cursor-zoom-in items-center gap-1 rounded-wf bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white hover:bg-black/85"
+                                                                >
+                                                                    <IkonZoom />
+                                                                    <span>Perbesar</span>
+                                                                </span>
+                                                            </span>
                                                         ) : (
                                                             /* Jangan pakai <a> di dalam <button> (HTML tidak valid dan memicu pemilihan opsi). */
                                                             <span className="text-[11px] text-ink-3">
