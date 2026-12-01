@@ -259,9 +259,12 @@ class EventReadiness
         }
 
         $pemasangan = app(PemasanganPaket::class);
+        $paketIds = $mapel->pluck('question_package_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $ringkasSemua = $pemasangan->ringkasPaket($paketIds);
 
         $tanpaPaket = [];
         $kosong = [];
+        $total = 0;
 
         foreach ($mapel as $baris) {
             $paketId = $baris->question_package_id === null ? null : (int) $baris->question_package_id;
@@ -273,8 +276,13 @@ class EventReadiness
                 continue;
             }
 
-            if (! $pemasangan->jumlahButir($paketId) > 0) {
-                $kosong[] = $pemasangan->ringkasPaket([$paketId])[$paketId]['nama'] ?? 'Paket';
+            $info = $ringkasSemua[$paketId] ?? null;
+            $jumlah = (int) ($info['butir'] ?? 0);
+
+            if ($jumlah <= 0) {
+                $kosong[] = $info['nama'] ?? 'Paket';
+            } else {
+                $total += $jumlah;
             }
         }
 
@@ -300,12 +308,6 @@ class EventReadiness
                 'Paket '.$this->daftar($kosong).' belum berisi butir soal. Minta Guru penulisnya melengkapinya, lalu tandai Siap.',
                 "/admin/events/{$event->id}/mapel",
             );
-        }
-
-        $total = 0;
-
-        foreach ($mapel as $baris) {
-            $total += $pemasangan->jumlahButir((int) $baris->question_package_id);
         }
 
         return $this->butir(

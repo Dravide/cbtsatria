@@ -66,11 +66,13 @@ class KesiapanUjian implements ButirKesiapanUjian
             ->whereIn('exam_id', $ujian->pluck('id'))
             ->get();
 
+        $temuan = $sesi->isEmpty() ? [] : $this->konflik->periksa($event);
+
         return [
-            'jadwal' => $this->jadwal($event, $sesi),
+            'jadwal' => $this->jadwal($event, $sesi, $temuan),
             'pengawas' => $this->pengawas($event, $sesi),
             'token' => $this->token($sesi),
-            'kapasitas' => $this->kapasitas($event, $ujian, $sesi),
+            'kapasitas' => $this->kapasitas($event, $ujian, $sesi, $temuan),
         ];
     }
 
@@ -81,8 +83,11 @@ class KesiapanUjian implements ButirKesiapanUjian
 
     /* ------------------------------------------------------------- Butir */
 
-    /** @return array<string, mixed> */
-    private function jadwal(SchoolEvent $event, Collection $sesi): array
+    /**
+     * @param  array<int, array{jenis: string, pesan: string, sesi_id: ?int, ruang_id: ?int, peserta_id: ?int, pengawas_id: ?int}>  $temuan
+     * @return array<string, mixed>
+     */
+    private function jadwal(SchoolEvent $event, Collection $sesi, array $temuan): array
     {
         if ($sesi->isEmpty()) {
             return $this->butirGagal(
@@ -108,7 +113,6 @@ class KesiapanUjian implements ButirKesiapanUjian
         // bagian yang membuat gerbangnya berarti: PRD §6.5 meminta "tidak
         // terdapat konflik jadwal atau kapasitas yang belum diselesaikan", dan
         // jadwal yang bentrok bukan jadwal.
-        $temuan = $this->konflik->periksa($event);
         $benturan = array_filter($temuan, fn (array $t) => in_array($t['jenis'], [
             'benturan-ruang', 'benturan-peserta', 'benturan-pengawas',
             'ruang-tidak-aktif', 'ruang-luar-event',
@@ -240,7 +244,7 @@ class KesiapanUjian implements ButirKesiapanUjian
      *
      * @param  Collection<int, Exam>  $ujian
      */
-    private function kapasitas(SchoolEvent $event, Collection $ujian, Collection $sesi): array
+    private function kapasitas(SchoolEvent $event, Collection $ujian, Collection $sesi, array $semuaTemuan): array
     {
         if ($sesi->isEmpty()) {
             return $this->butirGagal(
@@ -252,7 +256,7 @@ class KesiapanUjian implements ButirKesiapanUjian
         }
 
         $temuan = array_filter(
-            $this->konflik->periksa($event),
+            $semuaTemuan,
             fn (array $t) => $t['jenis'] === 'kapasitas-ruang',
         );
 

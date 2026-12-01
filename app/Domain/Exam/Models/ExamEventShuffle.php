@@ -58,6 +58,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'locked_at',
     'locked_by',
     'peserta',
+    'peta_json',
 ])]
 class ExamEventShuffle extends Model
 {
@@ -72,6 +73,7 @@ class ExamEventShuffle extends Model
             'shuffled_at' => 'datetime',
             'locked_at' => 'datetime',
             'peserta' => 'integer',
+            'peta_json' => 'array',
         ];
     }
 

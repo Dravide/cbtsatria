@@ -41,6 +41,12 @@ final class PetaKursiEvent
      */
     private ?Collection $penempatan = null;
 
+    /** @var array<int, bool> */
+    private array $adaBenihRuang = [];
+
+    /** @var array<int, bool> */
+    private array $adaBenihEvent = [];
+
     public function __construct(
         private readonly PenempatanKocok $kocok,
         private readonly NomorKursi $kursi,
@@ -296,9 +302,7 @@ final class PetaKursiEvent
      */
     private function anggotaEfektifBenih(int $eventRoomId): ?Collection
     {
-        $benih = $this->anggotaBenih($eventRoomId);
-
-        if ($benih === null) {
+        if (! $this->eventPunyaBenih($eventRoomId)) {
             return null;
         }
 
@@ -311,7 +315,31 @@ final class PetaKursiEvent
             return $aktual;
         }
 
-        return $benih;
+        return $this->anggotaBenih($eventRoomId);
+    }
+
+    private function eventPunyaBenih(int $eventRoomId): bool
+    {
+        if ($eventRoomId <= 0) {
+            return false;
+        }
+
+        if (isset($this->adaBenihRuang[$eventRoomId])) {
+            return $this->adaBenihRuang[$eventRoomId];
+        }
+
+        $idEvent = (int) EventRoom::query()->whereKey($eventRoomId)->value('event_id');
+
+        if ($idEvent <= 0) {
+            return $this->adaBenihRuang[$eventRoomId] = false;
+        }
+
+        $this->adaBenihEvent[$idEvent] ??= ExamEventShuffle::query()
+            ->where('event_id', $idEvent)
+            ->where('seed', '!=', '')
+            ->exists();
+
+        return $this->adaBenihRuang[$eventRoomId] = $this->adaBenihEvent[$idEvent];
     }
 
     /**

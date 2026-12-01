@@ -9,6 +9,7 @@ use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Exam\Models\ExamSessionRoom;
 use App\Domain\Exam\Models\SupervisionAssignment;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Mesin validasi jadwal - PRD §9.4, §9.5, §9.6, §6.5, dan Fase 5 blueprint.
@@ -252,6 +253,8 @@ class KonflikJadwal
             ->get()
             ->groupBy('event_room_id');
 
+        $sesiById = $sesi->keyBy('id');
+
         foreach ($pemakaian as $perRuang) {
             $daftar = $perRuang->values();
 
@@ -260,8 +263,8 @@ class KonflikJadwal
                     $a = $daftar[$i];
                     $b = $daftar[$j];
 
-                    $sesiA = $sesi->firstWhere('id', $a->exam_session_id);
-                    $sesiB = $sesi->firstWhere('id', $b->exam_session_id);
+                    $sesiA = $sesiById->get($a->exam_session_id);
+                    $sesiB = $sesiById->get($b->exam_session_id);
 
                     if ($sesiA === null || $sesiB === null || ! $this->bertumpang($sesiA, $sesiB)) {
                         continue;
@@ -316,16 +319,46 @@ class KonflikJadwal
      */
     private function benturanPeserta(Collection $sesi): array
     {
-        $temuan = [];
+        if ($sesi->count() < 2) {
+            return [];
+        }
 
-        $penempatan = ExamParticipant::query()
-            ->whereIn('exam_session_id', $sesi->pluck('id'))
+        // Hanya periksa sesi yang benar-benar punya pasangan sesi lain yang bertumpang waktu & tingkat.
+        $sesiList = $sesi->values();
+        $sesiBertumpang = [];
+
+        for ($i = 0; $i < $sesiList->count(); $i++) {
+            for ($j = $i + 1; $j < $sesiList->count(); $j++) {
+                $sa = $sesiList[$i];
+                $sb = $sesiList[$j];
+
+                if ($this->bertumpang($sa, $sb) && $this->beririsanTingkat($sa, $sb)) {
+                    $sesiBertumpang[(int) $sa->id] = true;
+                    $sesiBertumpang[(int) $sb->id] = true;
+                }
+            }
+        }
+
+        if ($sesiBertumpang === []) {
+            return [];
+        }
+
+        $sesiById = $sesi->keyBy('id');
+
+        $baris = DB::table('exam_participants')
+            ->whereIn('exam_session_id', array_keys($sesiBertumpang))
             ->where('status', ExamParticipant::STATUS_TERDAFTAR)
-            ->with('student:id,name')
-            ->get()
+            ->get(['exam_session_id', 'student_id'])
             ->groupBy('student_id');
 
-        foreach ($penempatan as $perSiswa) {
+        $pasanganKonflik = [];
+        $siswaKonflikIds = [];
+
+        foreach ($baris as $studentId => $perSiswa) {
+            if ($perSiswa->count() < 2) {
+                continue;
+            }
+
             $daftar = $perSiswa->values();
 
             for ($i = 0; $i < $daftar->count(); $i++) {
@@ -333,54 +366,52 @@ class KonflikJadwal
                     $a = $daftar[$i];
                     $b = $daftar[$j];
 
-                    if ($a->exam_session_id === $b->exam_session_id) {
+                    if ((int) $a->exam_session_id === (int) $b->exam_session_id) {
                         continue;
                     }
 
-                    $sesiA = $sesi->firstWhere('id', $a->exam_session_id);
-                    $sesiB = $sesi->firstWhere('id', $b->exam_session_id);
+                    $sesiA = $sesiById->get((int) $a->exam_session_id);
+                    $sesiB = $sesiById->get((int) $b->exam_session_id);
 
-                    if ($sesiA === null || $sesiB === null || ! $this->bertumpang($sesiA, $sesiB)) {
+                    if ($sesiA === null || $sesiB === null || ! $this->bertumpang($sesiA, $sesiB) || ! $this->beririsanTingkat($sesiA, $sesiB)) {
                         continue;
                     }
 
-                    // Aturan TINGKAT - lihat `beririsanTingkat()`.
-                    //
-                    // Bahasa Indonesia kelas 7 dan kelas 8 pada jam 07:00 bukan
-                    // benturan: siswanya berbeda. Yang benturan adalah dua ujian
-                    // yang menyentuh tingkat yang sama pada jam yang sama,
-                    // karena siswa yang sama tidak bisa berada di dua ruang.
-                    //
-                    // Pemeriksaan ini pada dasarnya jaring pengaman: siswa yang
-                    // benar-benar terdaftar di dua ujian bertumpang sudah
-                    // tertangkap tanpa aturan tingkat. Ia menutup satu bentuk
-                    // yang lolos darinya - dua ujian di tingkat yang sama yang
-                    // pesertanya BELUM ditarik, sehingga baris penempatannya
-                    // belum ada dan `benturanPeserta` tidak punya pasangan untuk
-                    // dibandingkan.
-                    if (! $this->beririsanTingkat($sesiA, $sesiB)) {
-                        continue;
-                    }
-
-                    $nama = $a->student?->name ?? 'Siswa';
-
-                    $temuan[] = $this->temuan(
-                        'benturan-peserta',
-                        "{$nama} punya {$sesiA->label()} dan {$sesiB->label()} pada jam yang sama.",
-                        $sesiA->id,
-                        null,
-                        $a->student_id,
-                    );
-
-                    $temuan[] = $this->temuan(
-                        'benturan-peserta',
-                        "{$nama} punya {$sesiB->label()} dan {$sesiA->label()} pada jam yang sama.",
-                        $sesiB->id,
-                        null,
-                        $b->student_id,
-                    );
+                    $sid = (int) $studentId;
+                    $siswaKonflikIds[$sid] = true;
+                    $pasanganKonflik[] = [$sid, $sesiA, $sesiB];
                 }
             }
+        }
+
+        if ($pasanganKonflik === []) {
+            return [];
+        }
+
+        $namaSiswa = DB::table('users')
+            ->whereIn('id', array_keys($siswaKonflikIds))
+            ->pluck('name', 'id');
+
+        $temuan = [];
+
+        foreach ($pasanganKonflik as [$sid, $sesiA, $sesiB]) {
+            $nama = $namaSiswa[$sid] ?? 'Siswa';
+
+            $temuan[] = $this->temuan(
+                'benturan-peserta',
+                "{$nama} punya {$sesiA->label()} dan {$sesiB->label()} pada jam yang sama.",
+                $sesiA->id,
+                null,
+                $sid,
+            );
+
+            $temuan[] = $this->temuan(
+                'benturan-peserta',
+                "{$nama} punya {$sesiB->label()} dan {$sesiA->label()} pada jam yang sama.",
+                $sesiB->id,
+                null,
+                $sid,
+            );
         }
 
         return $temuan;

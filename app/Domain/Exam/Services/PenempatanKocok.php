@@ -411,7 +411,7 @@ class PenempatanKocok
      */
     public function susun(SchoolEvent $event, ?string $benih = null, ModePenempatan $mode = ModePenempatan::Campur): array
     {
-        $benih ??= $this->benihBaru();
+        $tersimpan = $this->benihTersimpan($event);
 
         $ruangan = $this->ruanganEvent($event);
 
@@ -419,10 +419,26 @@ class PenempatanKocok
             throw new DomainException("Event {$event->name} belum punya ruang.");
         }
 
+        $kelompok = $this->kelompokKelas($event);
+
+        if ($tersimpan !== null && $tersimpan->terkunci() && ($benih === null || $benih === $tersimpan->seed)) {
+            if ($tersimpan->peta_json === null) {
+                $petaAktual = $this->petaDariPesertaTersimpan($event);
+
+                if ($petaAktual !== []) {
+                    $tersimpan->forceFill(['peta_json' => $petaAktual])->save();
+                }
+            }
+
+            if (is_array($tersimpan->peta_json)) {
+                return $this->susunTerkunci($event, $tersimpan, $ruangan, $kelompok);
+            }
+        }
+
+        $benih ??= $this->benihBaru();
+
         $ruangKhusus = $ruangan->filter(fn (EventRoom $r) => $r->isKhususPerangkat())->values();
         $ruangReguler = $ruangan->reject(fn (EventRoom $r) => $r->isKhususPerangkat())->values();
-
-        $kelompok = $this->kelompokKelas($event);
 
         // Jika tidak ada ruang khusus perangkat, seluruh ruang & peserta memakai alur standar
         // agar perilaku lab campuran (hormatiPerangkat pada PC terbatas) tetap terjaga.
@@ -820,7 +836,14 @@ class PenempatanKocok
             $this->penempatan->sebarKeRuang($ujian, $r['sesi'], $r['peta']);
         }
 
-        $this->simpan($event, $susunan['benih'], $susunan['peserta'], $olehUserId, $mode);
+        $this->simpan(
+            $event,
+            $susunan['benih'],
+            $susunan['peserta'],
+            $olehUserId,
+            $mode,
+            $this->ekstrakPeta($susunan['per_ruang']),
+        );
 
         return [
             'benih' => $susunan['benih'],
@@ -929,26 +952,290 @@ class PenempatanKocok
         return $temuan;
     }
 
-    /** Simpan hasil kocokan secara idempoten (satu baris per event). */
+    /**
+     * Ekstrak peta datar student_id => event_room_id dari susunan per_ruang.
+     *
+     * @param  array<int, array<int, EventParticipant>>  $perRuang
+     * @return array<int, int>
+     */
+    public function ekstrakPeta(array $perRuang): array
+    {
+        $peta = [];
+
+        foreach ($perRuang as $idRuang => $anggota) {
+            foreach ($anggota as $p) {
+                $peta[(int) $p->student_id] = (int) $idRuang;
+            }
+        }
+
+        return $peta;
+    }
+
+    /**
+     * Rekonstruksi peta student_id => event_room_id dari penempatan yang sudah tersimpan di basis data.
+     *
+     * @return array<int, int>
+     */
+    public function petaDariPesertaTersimpan(SchoolEvent $event): array
+    {
+        $idExam = Exam::query()->where('event_id', $event->id)->pluck('id');
+
+        if ($idExam->isEmpty()) {
+            return [];
+        }
+
+        $baris = ExamParticipant::query()
+            ->whereIn('exam_id', $idExam)
+            ->where('status', ExamParticipant::STATUS_TERDAFTAR)
+            ->whereNotNull('exam_session_room_id')
+            ->with('room:id,event_room_id')
+            ->orderBy('id')
+            ->get(['id', 'student_id', 'exam_session_room_id']);
+
+        $peta = [];
+
+        foreach ($baris as $b) {
+            $idRuang = (int) ($b->room?->event_room_id ?? 0);
+
+            if ($idRuang <= 0) {
+                continue;
+            }
+
+            $sid = (int) $b->student_id;
+
+            if (! isset($peta[$sid])) {
+                $peta[$sid] = $idRuang;
+            }
+        }
+
+        return $peta;
+    }
+
+    /**
+     * Susun penempatan dengan mempertahankan peta terkunci bagi peserta lama
+     * dan menempatkan peserta baru ke kursi yang masih kosong tanpa mengacak ulang.
+     *
+     * @param  Collection<int, EventRoom>  $ruangan
+     * @param  array<int, array{kelas: ?int, nama: string, peserta: array<int, EventParticipant>}>  $kelompok
+     * @return array<string, mixed>
+     */
+    private function susunTerkunci(
+        SchoolEvent $event,
+        ExamEventShuffle $tersimpan,
+        Collection $ruangan,
+        array $kelompok,
+    ): array {
+        $mode = $tersimpan->mode ?? ModePenempatan::Campur;
+        $petaTersimpan = $tersimpan->peta_json ?? [];
+
+        $ruangKhusus = $ruangan->filter(fn (EventRoom $r) => $r->isKhususPerangkat())->values();
+        $ruangReguler = $ruangan->reject(fn (EventRoom $r) => $r->isKhususPerangkat())->values();
+
+        $perRuang = [];
+        $kapasitas = [];
+        $pcPerRuang = [];
+
+        foreach ($ruangan as $r) {
+            $perRuang[$r->id] = [];
+            $kapasitas[$r->id] = $r->kapasitasEfektif();
+            $pcPerRuang[$r->id] = $r->kursiBerPerangkat();
+        }
+
+        $semuaPeserta = collect($kelompok)
+            ->flatMap(fn (array $k) => $k['peserta'])
+            ->sortBy('student_id')
+            ->values();
+
+        $tambahan = [];
+
+        // Langkah 1: pertahankan peserta yang sudah terpetakan pada ruang terkuncinya.
+        foreach ($semuaPeserta as $p) {
+            $sid = (int) $p->student_id;
+            $idRuang = isset($petaTersimpan[$sid]) ? (int) $petaTersimpan[$sid] : 0;
+
+            if ($idRuang > 0 && array_key_exists($idRuang, $perRuang)) {
+                $perRuang[$idRuang][] = $p;
+            } else {
+                $tambahan[] = $p;
+            }
+        }
+
+        // Langkah 2: tempatkan peserta baru ke ruang yang masih punya sisa kursi tanpa menggeser peserta lama.
+        $petaBaru = [];
+        $tidakMuat = 0;
+
+        foreach ($tambahan as $p) {
+            $tujuan = $this->pilihRuangKosongTerkunci(
+                $p,
+                $perRuang,
+                $kapasitas,
+                $pcPerRuang,
+                $ruangReguler,
+                $ruangKhusus,
+                $mode,
+            );
+
+            if ($tujuan === null) {
+                $tidakMuat++;
+
+                continue;
+            }
+
+            $perRuang[$tujuan][] = $p;
+            $petaBaru[(int) $p->student_id] = $tujuan;
+        }
+
+        if ($petaBaru !== []) {
+            $gabungan = $petaTersimpan;
+
+            foreach ($petaBaru as $sid => $idRuang) {
+                $gabungan[$sid] = $idRuang;
+            }
+
+            $tersimpan->forceFill([
+                'peta_json' => $gabungan,
+                'peserta' => $semuaPeserta->count() - $tidakMuat,
+            ])->save();
+        }
+
+        $antrean = $semuaPeserta;
+        $kapasitasTotal = $ruangan->sum(fn (EventRoom $r) => $r->kapasitasEfektif());
+        $kapasitasReguler = $ruangReguler->sum(fn (EventRoom $r) => $r->kapasitasEfektif());
+        $kapasitasKhusus = $ruangKhusus->sum(fn (EventRoom $r) => $r->kapasitasEfektif());
+
+        $terisiKhusus = 0;
+        $perRuangReguler = [];
+        foreach ($ruangKhusus as $r) {
+            $terisiKhusus += count($perRuang[$r->id] ?? []);
+        }
+        foreach ($ruangReguler as $r) {
+            $perRuangReguler[$r->id] = $perRuang[$r->id] ?? [];
+        }
+
+        $bertanda = $antrean->filter(fn (EventParticipant $p) => (bool) ($p->butuh_perangkat ?? false))->count();
+        $regulerCount = $antrean->count() - $terisiKhusus;
+
+        return [
+            'benih' => $tersimpan->seed,
+            'mode' => $mode,
+            'antrean' => $antrean,
+            'per_ruang' => $perRuang,
+            'kapasitas' => $kapasitasTotal,
+            'peserta' => $antrean->count(),
+            'kurang' => $tidakMuat > 0 ? $tidakMuat : max(0, $antrean->count() - $kapasitasTotal),
+            'seisi_satu_kelas' => $this->seisiSatuKelas($ruangKhusus->isEmpty() ? $perRuang : $perRuangReguler, $ruangKhusus->isEmpty() ? $ruangan : $ruangReguler),
+            'kelas_terbelah' => $mode === ModePenempatan::Kelas
+                ? $this->kelasTerbelah($ruangKhusus->isEmpty() ? $perRuang : $perRuangReguler, $ruangKhusus->isEmpty() ? $ruangan : $ruangReguler)
+                : [],
+            'rincian_kelas' => $this->rincianKelas($perRuang, $ruangan),
+            'perangkat_kurang' => [],
+            'kursi_berperangkat' => $ruangan->sum(fn (EventRoom $r) => $r->kursiBerPerangkat()),
+            'bertanda' => $bertanda,
+            'peserta_reguler' => $ruangKhusus->isEmpty() ? $antrean->count() : $regulerCount,
+            'kapasitas_reguler' => $ruangKhusus->isEmpty() ? $kapasitasTotal : $kapasitasReguler,
+            'kurang_reguler' => $ruangKhusus->isEmpty()
+                ? max(0, $antrean->count() - $kapasitasTotal)
+                : max(0, $regulerCount - $kapasitasReguler),
+            'ruang_reguler' => $ruangKhusus->isEmpty() ? $ruangan->count() : $ruangReguler->count(),
+            'ruang_khusus' => $ruangKhusus->count(),
+            'kapasitas_khusus' => $kapasitasKhusus,
+            'terisi_khusus' => $terisiKhusus,
+        ];
+    }
+
+    /**
+     * Pilih ruang yang masih memiliki kursi kosong untuk peserta tambahan saat penempatan dikunci.
+     *
+     * @param  array<int, array<int, EventParticipant>>  $perRuang
+     * @param  array<int, int>  $kapasitas
+     * @param  array<int, int>  $pcPerRuang
+     * @param  Collection<int, EventRoom>  $ruangReguler
+     * @param  Collection<int, EventRoom>  $ruangKhusus
+     */
+    private function pilihRuangKosongTerkunci(
+        EventParticipant $peserta,
+        array $perRuang,
+        array $kapasitas,
+        array $pcPerRuang,
+        Collection $ruangReguler,
+        Collection $ruangKhusus,
+        ModePenempatan $mode,
+    ): ?int {
+        $butuhPc = (bool) ($peserta->butuh_perangkat ?? false);
+
+        if ($butuhPc && $ruangKhusus->isNotEmpty()) {
+            foreach ($ruangKhusus as $r) {
+                if (count($perRuang[$r->id]) < $kapasitas[$r->id]) {
+                    return $r->id;
+                }
+            }
+        }
+
+        if ($butuhPc) {
+            foreach ($ruangReguler as $r) {
+                $terisi = count($perRuang[$r->id]);
+                if ($terisi < $kapasitas[$r->id] && $terisi < ($pcPerRuang[$r->id] ?? 0)) {
+                    return $r->id;
+                }
+            }
+        }
+
+        // Pada mode kelas, prioritaskan ruang yang sudah ditempati teman sekelasnya jika masih muat.
+        if ($mode === ModePenempatan::Kelas && $peserta->class_id !== null) {
+            foreach ($ruangReguler as $r) {
+                $isi = $perRuang[$r->id];
+                if (count($isi) >= $kapasitas[$r->id]) {
+                    continue;
+                }
+                if (collect($isi)->contains(fn (EventParticipant $x) => $x->class_id === $peserta->class_id)) {
+                    return $r->id;
+                }
+            }
+        }
+
+        // Pilih ruang reguler dengan sisa kursi terbanyak agar pembagian tetap seimbang.
+        $kandidat = $ruangReguler
+            ->filter(fn (EventRoom $r) => count($perRuang[$r->id]) < $kapasitas[$r->id])
+            ->sortByDesc(fn (EventRoom $r) => $kapasitas[$r->id] - count($perRuang[$r->id]))
+            ->first();
+
+        if ($kandidat !== null) {
+            return $kandidat->id;
+        }
+
+        return null;
+    }
+
+    /** Simpan hasil kocokan secara idempoten (satu baris per event).
+     *
+     * @param  array<int, int>|null  $peta
+     */
     public function simpan(
         SchoolEvent $event,
         string $benih,
         int $peserta,
         ?int $olehUserId,
         ModePenempatan $mode = ModePenempatan::Campur,
+        ?array $peta = null,
     ): ExamEventShuffle {
+        $data = [
+            'seed' => $benih,
+            'mode' => $mode,
+            'shuffled_at' => now(),
+            'shuffled_by' => $olehUserId,
+            'peserta' => $peserta,
+        ];
+
+        if ($peta !== null) {
+            $data['peta_json'] = $peta;
+        }
+
         return ExamEventShuffle::query()->updateOrCreate(
             [
                 'school_id' => $event->school_id,
                 'event_id' => $event->id,
             ],
-            [
-                'seed' => $benih,
-                'mode' => $mode,
-                'shuffled_at' => now(),
-                'shuffled_by' => $olehUserId,
-                'peserta' => $peserta,
-            ],
+            $data,
         );
     }
 

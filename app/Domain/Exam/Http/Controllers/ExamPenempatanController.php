@@ -219,9 +219,25 @@ class ExamPenempatanController
             return back()->with('galat', 'Penempatan ini sudah dikunci.');
         }
 
+        $peta = $tersimpan->peta_json;
+
+        if ($peta === null) {
+            $peta = $kocok->petaDariPesertaTersimpan($event);
+
+            if ($peta === []) {
+                try {
+                    $susunan = $kocok->susun($event, $tersimpan->seed, $tersimpan->mode);
+                    $peta = $kocok->ekstrakPeta($susunan['per_ruang'] ?? []);
+                } catch (DomainException) {
+                    $peta = [];
+                }
+            }
+        }
+
         $tersimpan->forceFill([
             'locked_at' => now(),
             'locked_by' => $request->user()->id,
+            'peta_json' => $peta !== [] ? $peta : $tersimpan->peta_json,
         ])->save();
 
         $logger->log('Mengunci penempatan peserta', $event, ['benih' => $tersimpan->seed]);
@@ -295,10 +311,16 @@ class ExamPenempatanController
         $penempatan->tarikPeserta($ujian);
 
         try {
+            $tersimpan = $kocok->benihTersimpan($event);
+            $benihPakai = ($tersimpan !== null && $tersimpan->terkunci())
+                ? $tersimpan->seed
+                : ($data['benih'] ?? $tersimpan?->seed);
+            $modePakai = $tersimpan?->mode ?? ModePenempatan::Campur;
+
             $susunan = $kocok->susun(
                 $event,
-                $data['benih'] ?? null,
-                $tersimpanMode = ($kocok->benihTersimpan($event)?->mode ?? ModePenempatan::Campur),
+                $benihPakai,
+                $modePakai,
             );
         } catch (DomainException $e) {
             return back()->with('galat', $e->getMessage());

@@ -1,6 +1,8 @@
 <?php
 
 use App\Domain\Academic\Models\AcademicYear;
+use App\Domain\Academic\Models\SchoolClass;
+use App\Domain\Event\Services\EventParticipantService;
 use App\Domain\Exam\Models\ExamEventShuffle;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamSession;
@@ -13,49 +15,8 @@ use App\Domain\Tenancy\Models\School;
 use Inertia\Testing\AssertableInertia;
 
 /**
- * Penempatan peserta ke ruang dengan kocokan berbenih - PRD §9.5, plate 16b.
- *
- * ---------------------------------------------------------------------
- * SATU peta untuk seluruh event
- * ---------------------------------------------------------------------
- * Keputusan yang diuji di sini dibalik pada 07 Nov 2026: ruang siswa berlaku
- * sepanjang event, bukan berganti tiap sesi. Pertanyaan "anak saya di ruang
- * berapa?" dijawab sekali, dan jawabannya berlaku sampai ujian selesai.
- *
- * Yang dibayar sebagai gantinya adalah aturan yang harus diuji terpisah:
- * setiap sesi wajib memakai SELURUH ruang event. Sesi yang ruangnya kurang
- * membatalkan penyebaran seluruhnya - dan test "menolak menyebar bila satu
- * sesi tidak memakai seluruh ruang event" adalah yang menjaganya, karena
- * pelanggarannya tidak menghasilkan galat apa pun: hasilnya siswa yang
- * "sudah ditempatkan" tetapi tidak muncul di daftar ruang mana pun.
- *
- * ---------------------------------------------------------------------
- * Dua janji yang bisa dilanggar tanpa satu pun galat muncul
- * ---------------------------------------------------------------------
- *   1. "Siswa diacak masuk tiap ruangan, campur semua tingkatan." Yang
- *      membuktikannya BUKAN bahwa satu kocokan kebetulan menghasilkan ruang
- *      campuran - itu bisa terjadi meski tanpa aturan apa pun. Yang
- *      membuktikannya adalah SEPULUH benih berbeda, dan tidak satu pun
- *      menghasilkan ruang seisi satu kelas.
- *
- *   2. "Daftar ruang yang sudah dicetak masih berlaku." Yang membuktikannya
- *      adalah benih yang sama menghasilkan kursi yang sama, DAN kursi yang
- *      benar-benar tersimpan sama persis dengan yang ditampilkan layar.
- *      Kalau keduanya dihitung dengan cara yang berbeda, perselisihannya baru
- *      ketahuan saat siswa berdiri di depan pintu ruang yang salah.
- *
- * ---------------------------------------------------------------------
- * Mengapa eventnya disusun sendiri, bukan lewat `siapkanEvent()` di ExamTest
- * ---------------------------------------------------------------------
- * Helper itu membuat SATU kelas berisi empat siswa. Dengan satu kelas, rotasi
- * dan kocok rata menghasilkan hal yang sama - sehingga test lulus tanpa
- * membuktikan apa pun tentang campuran. Di sini kelasnya dua dan ukurannya
- * sengaja BEDA (3 dan 5): dengan ukuran yang sama, urutan rotasi tidak pernah
- * terlihat pengaruhnya.
- *
- * Kelasnya juga sengaja berukuran lebih kecil daripada kapasitas ruang, supaya
- * pembagiannya benar-benar terjadi di dua ruang. Dengan satu ruang penuh dan
- * satu ruang kosong, pemeriksaan campuran tidak berarti apa-apa.
+ * Penempatan peserta ke ruang dengan kocokan berbenih untuk seluruh event.
+ * Fixture memakai dua kelas berukuran berbeda (3 dan 5) lebih kecil dari kapasitas ruang agar rotasi campuran benar-benar teruji.
  */
 beforeEach(function () {
     $this->sekolah = School::factory()->create();
@@ -69,13 +30,7 @@ beforeEach(function () {
     ]);
 });
 
-/* ---------------------------------------------------------- Kocok berbenih */
-
 it('menghasilkan kursi yang sama dari benih yang sama', function () {
-    // Inilah janji yang membuat daftar ruang yang dicetak bisa dipercaya.
-    // Tanpa ini, membuka laman penempatan dua kali menghasilkan dua susunan
-    // yang berbeda - dan Admin yang mencetak daftarnya pagi menemukan susunan
-    // lain sore harinya, tanpa satu pun galat yang memberi tahu.
     $d = siapkanKocok($this->admin, $this->tahun);
     $kocok = app(PenempatanKocok::class);
 
@@ -87,9 +42,6 @@ it('menghasilkan kursi yang sama dari benih yang sama', function () {
 });
 
 it('menghasilkan susunan berbeda dari benih yang berbeda', function () {
-    // Pasangan dari test di atas, dan yang membuatnya berarti: kalau SEMUA
-    // benih menghasilkan urutan yang sama, test pertama lulus tanpa
-    // membuktikan apa pun tentang benihnya.
     $d = siapkanKocok($this->admin, $this->tahun);
     $kocok = app(PenempatanKocok::class);
 
@@ -100,15 +52,7 @@ it('menghasilkan susunan berbeda dari benih yang berbeda', function () {
 });
 
 it('mengembalikan generator acak global setelah mengocok', function () {
-    // Buktinya bukan "angkanya kelihatan acak", melainkan perbandingan dua
-    // tarikan SESUDAH dua kocokan berbenih sama. Bila benihnya tidak
-    // dikembalikan, `mt_srand($benih)` di dalam kocokan men-start ulang
-    // generatornya, dan kedua tarikan itu pasti identik: benih yang sama,
-    // jumlah angka yang dikonsumsi sama.
-    //
-    // Kalau itu terjadi, permintaan BERIKUTNYA di proses yang sama - kode
-    // pengawas, token sesi - ikut memakai urutan yang bisa dihitung dari satu
-    // benih yang kebetulan terlihat di layar.
+    // Jika mt_srand() tidak dipulihkan setelah kocokan, dua tarikan acak sesudahnya akan identik.
     $d = siapkanKocok($this->admin, $this->tahun);
     $kocok = app(PenempatanKocok::class);
 
@@ -118,21 +62,14 @@ it('mengembalikan generator acak global setelah mengocok', function () {
     $kocok->susun($d['event'], 'BENIH1');
     $sesudahKedua = tarikanAcak(5);
 
-    // Dikembalikan ke keadaan acak supaya test berikutnya tidak mewarisi
-    // urutan dari test ini.
+    // Pulihkan generator acak agar test berikutnya tidak mewarisi urutan ini.
     mt_srand();
 
     expect($sesudahPertama)->not->toBe($sesudahKedua);
 });
 
-/* -------------------------------------------------------- Campur tingkatan */
-
 it('merotasi peserta antar kelas sehingga tidak ada ruang seisi satu kelas', function () {
-    // Inti permintaannya: siswa diacak masuk tiap ruangan, campur semua
-    // tingkatan. Kocok rata TIDAK menjamin ini - ia hanya membuatnya MUNGKIN,
-    // dan pada sekolah dengan tiga kelas besar, ruang seisi satu kelas adalah
-    // kemungkinan yang nyata. Karena itu yang dibuktikan di sini adalah
-    // ATURANNYA: sepuluh benih berbeda, dan tidak satu pun boleh melanggarnya.
+    // Uji sepuluh benih berbeda untuk memastikan rotasi kelas selalu mencampur ruang, bukan kebetulan.
     $d = siapkanKocok($this->admin, $this->tahun);
     $kocok = app(PenempatanKocok::class);
 
@@ -144,21 +81,14 @@ it('merotasi peserta antar kelas sehingga tidak ada ruang seisi satu kelas', fun
         expect($susunan['seisi_satu_kelas'])
             ->toBe([], "benih {$b} menghasilkan ruang seisi satu kelas");
 
-        // Dan pembagiannya memang terjadi: dua ruang terisi, bukan satu ruang
-        // penuh dan satu ruang kosong - keadaan yang membuat pemeriksaan
-        // campuran di atas tidak membuktikan apa-apa.
+        // Pastikan kedua ruang terisi agar pemeriksaan campuran tidak kosong.
         expect(collect($susunan['per_ruang'])->filter(fn (array $a) => $a !== [])->count())
             ->toBe(2, "benih {$b} tidak membagi peserta ke dua ruang");
     }
 });
 
 it('memakai setiap peserta tepat sekali', function () {
-    // Rotasi yang salah bisa menggandakan atau menjatuhkan orang, dan keduanya
-    // terlihat sama di layar: cacahnya bisa saja benar sementara namanya salah.
-    //
-    // Yang dihitung adalah SELURUH peserta event, bukan peserta ujian: peta ini
-    // berlaku untuk event, sehingga siswa yang hanya ikut satu mapel pun sudah
-    // punya kursi sejak mapel pertama.
+    // Peta mencakup seluruh peserta event, bukan hanya peserta satu ujian.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     $susunan = app(PenempatanKocok::class)->susun($d['event'], 'SEKALI1');
@@ -173,8 +103,7 @@ it('memakai setiap peserta tepat sekali', function () {
 });
 
 it('melaporkan ruang seisi satu kelas lewat kode ruangnya, bukan true', function () {
-    // Nilainya dipakai langsung di layar sebagai "R-04 · seisi XII-3". `true`
-    // yang lolos ke sana akan tampil di depan Admin sebagai "1 · seisi 1".
+    // Nilai ini ditampilkan langsung di UI sebagai kode ruang, bukan boolean.
     $d = siapkanKocok($this->admin, $this->tahun);
     $kocok = app(PenempatanKocok::class);
     $ruangan = $kocok->ruanganEvent($d['event']);
@@ -186,19 +115,12 @@ it('melaporkan ruang seisi satu kelas lewat kode ruangnya, bukan true', function
 
     expect($kocok->seisiSatuKelas([$pertama->id => $satuKelas->all()], $ruangan))
         ->toBe([$pertama->id => $pertama->room->code])
-        // Dan ruang berisi satu orang TIDAK dihitung: melaporkannya berarti
-        // setiap pratinjau pada event yang belum lengkap berbunyi seperti
-        // kegagalan.
+        // Ruang berisi satu orang tidak dihitung sebagai seisi satu kelas.
         ->and($kocok->seisiSatuKelas([$pertama->id => [$satuKelas->first()]], $ruangan))
         ->toBe([]);
 });
 
-/* ------------------------------------------------------ Menyebar sungguhan */
-
 it('menyebar persis seperti yang ditampilkan pratinjau', function () {
-    // Janji yang paling mahal bila dilanggar. Keduanya dihitung dari benih
-    // yang sama, dan test ini yang membuktikan bahwa cara menghitungnya memang
-    // sama - bukan hanya bahwa keduanya "kelihatannya acak".
     $d = siapkanKocok($this->admin, $this->tahun);
     $kocok = app(PenempatanKocok::class);
 
@@ -220,20 +142,8 @@ it('menyebar persis seperti yang ditampilkan pratinjau', function () {
 });
 
 it('menarik peserta lebih dulu, sehingga sebar tidak menulis nol kursi', function () {
-    // Bug yang ditemukan 07 Nov 2026 di layar siswa: event yang jadwalnya
-    // lengkap dan sudah "disebar" tetap membalas "Belum ada ujian yang
-    // ditempatkan untuk Anda".
-    //
-    // Sebabnya penarikan peserta hanya dikerjakan `ExamJadwalController::sebar()`,
-    // sedangkan tombol "Sebar peserta" di laman Penempatan memanggil
-    // `sebarEvent()` langsung. Karena `petaSesi()` hanya bisa memetakan peserta
-    // ujian yang barisnya sudah ada, penyebaran itu melaporkan "8 peserta
-    // disebar" sambil menulis NOL baris - dan tidak satu pun galat muncul.
-    //
-    // Helper `siapkanKocok()` memanggil `tarikPeserta()` sendiri, dan itulah
-    // yang menyembunyikan bug ini dari seluruh test di berkas ini. Test ini
-    // menghapus barisnya lebih dulu supaya keadaannya sama dengan event yang
-    // jadwalnya baru disusun Admin dan belum pernah lewat laman Jadwal.
+    // Hapus baris exam_participants yang dibuat siapkanKocok() agar menyerupai event baru.
+    // sebarEvent() harus menarik peserta dulu, bukan menulis nol kursi secara diam-diam.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     ExamParticipant::query()->where('exam_id', $d['ujian']->id)->delete();
@@ -244,14 +154,11 @@ it('menarik peserta lebih dulu, sehingga sebar tidak menulis nol kursi', functio
         ->post(jalurPenempatan($d['event']), ['benih' => 'TARIK1'])
         ->assertRedirect();
 
-    // Delapan peserta event ada, dan kedelapan-delapannya mendapat kursi.
     expect(ExamParticipant::query()->where('exam_id', $d['ujian']->id)->count())->toBe(8)
         ->and(ExamParticipant::query()->where('exam_id', $d['ujian']->id)
             ->whereNull('exam_session_room_id')->count())->toBe(0);
 
-    // Dan yang menentukan bagi siswa: `JadwalSiswaController` membaca
-    // `exam_participants.student_id`. Seorang siswa dari event itu harus
-    // benar-benar menemukan barisnya - bukan sekadar "ada delapan baris".
+    // JadwalSiswaController membaca exam_participants.student_id.
     $siswa = ExamParticipant::query()->where('exam_id', $d['ujian']->id)->first()->student_id;
 
     expect(ExamParticipant::query()
@@ -262,18 +169,8 @@ it('menarik peserta lebih dulu, sehingga sebar tidak menulis nol kursi', functio
 });
 
 it('memberi satu ruang yang sama pada setiap sesi', function () {
-    // Inti keputusan per-event: yang berpindah antar mapel hanyalah ID baris
-    // ruangnya - "R-01 pada Matematika" dan "R-01 pada Bahasa Indonesia" adalah
-    // dua baris berbeda - sementara KODE ruang yang dibaca siswa tetap sama.
-    //
-    // Yang dibandingkan karenanya KODE ruang, bukan id-nya. Test yang
-    // membandingkan id akan lulus meski petanya berbeda per sesi, karena id-nya
-    // memang selalu berbeda.
-    //
-    // Ujiannya dua, masing-masing satu sesi: satu ujian dengan dua sesi ditolak
-    // oleh `sebarEvent()` - lihat test "menolak ujian yang punya lebih dari satu
-    // sesi". Dua mapel adalah bentuk yang nyata; sesi susulan tidak, karena
-    // peta event tidak tahu siswa mana yang duduk di sesi mana.
+    // Bandingkan kode ruang (bukan ID exam_session_room) karena tiap ujian punya baris ruang-sesi sendiri.
+    // Memakai dua ujian satu-sesi karena sebarEvent() menolak ujian dengan lebih dari satu sesi.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     [$ujianKedua, $sesiKedua] = ujianTambahan($this->admin, $d['event'], 'Kedua');
@@ -297,14 +194,10 @@ it('memberi satu ruang yang sama pada setiap sesi', function () {
     $pertama = $ruangSiswa($d['ujian']->id);
     $kedua = $ruangSiswa($ujianKedua->id);
 
-    // Kedua sesi terisi seluruhnya, dan tidak ada seorang pun yang jatuh.
     expect($pertama)->toHaveCount(8)
         ->and($kedua)->toHaveCount(8)
-        // Dan setiap siswa memegang KODE ruang yang sama di kedua mapel - itu
-        // seluruh janjinya.
         ->and($kedua)->toBe($pertama);
 
-    // Sesi yang benar-benar dipakai memang dua, bukan satu yang tertimpa.
     expect(ExamParticipant::query()->where('exam_id', $d['ujian']->id)
         ->pluck('exam_session_id')->unique()->all())->toBe([$d['sesi']->id])
         ->and(ExamParticipant::query()->where('exam_id', $ujianKedua->id)
@@ -312,14 +205,7 @@ it('memberi satu ruang yang sama pada setiap sesi', function () {
 });
 
 it('menolak ujian yang punya lebih dari satu sesi', function () {
-    // Satu baris `exam_participants` hanya bisa menunjuk SATU sesi. Peta event
-    // tidak tahu siswa mana yang duduk di sesi susulan, jadi menyebarkannya ke
-    // kedua sesi akan menulis kursi yang sama berulang kali - dan yang terakhir
-    // menang, diam-diam. Siapa yang ada di sesi mana lalu ditentukan urutan
-    // query, bukan keputusan Admin.
-    //
-    // Lebih baik ditolak dengan sebabnya daripada menghasilkan penempatan yang
-    // tampak berhasil.
+    // Satu baris exam_participants hanya menunjuk satu sesi, jadi peta event menolak ujian bersesi ganda.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     app(SesiService::class)->buat($d['ujian'], [
@@ -340,13 +226,7 @@ it('menolak ujian yang punya lebih dari satu sesi', function () {
 });
 
 it('mengunci kocokan sehingga menyebar ulang tidak memindahkan seorang pun', function () {
-    // Yang membuat tombol "Sebar" aman ditekan dua kali, dan yang membuat
-    // halaman boleh dibuka ulang tanpa membatalkan daftar yang sudah dicetak.
-    //
-    // Benih yang dikirim kedua kali adalah benih yang sama dengan yang
-    // ditampilkan layar. Yang membuatnya tetap kursi yang sama adalah
-    // `sebarEvent()` yang jatuh ke benih tersimpan ketika diberi `null` - dan
-    // itulah yang diuji test setelah ini.
+    // Sebar ulang dengan benih sama atau null (jatuh ke benih tersimpan) tidak boleh mengubah kursi.
     $d = siapkanKocok($this->admin, $this->tahun);
     $url = jalurPenempatan($d['event']);
 
@@ -364,16 +244,8 @@ it('mengunci kocokan sehingga menyebar ulang tidak memindahkan seorang pun', fun
 });
 
 it('mengganti benih saat dikocok ulang, dan tetap satu baris per event', function () {
-    // Kocok ulang MENGGANTI, bukan menambah. Dua baris untuk satu event berarti
-    // dua kebenaran tentang kursi yang sama - dan yang dibaca layar adalah
-    // baris yang kebetulan lebih dulu.
-    //
-    // Yang sengaja TIDAK dituntut di sini: bahwa pesertanya benar-benar
-    // berpindah. Itu bergantung pada benih acak yang baru, sehingga test yang
-    // menuntutnya gagal kira-kira satu dari tiga puluh kali. Yang dituntut
-    // sebagai gantinya adalah kursi yang tersimpan tetap sama dengan hasil
-    // hitung dari benih yang tersimpan - syarat yang membuat perpindahan itu
-    // bisa dipercaya ketika ia memang terjadi.
+    // Kocok ulang mengganti baris yang ada agar tetap satu baris per event.
+    // Tidak menuntut perpindahan posisi karena benih acak baru bisa kebetulan menghasilkan urutan sama.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     masukSebagai($this, $this->admin)
@@ -395,22 +267,8 @@ it('mengganti benih saat dikocok ulang, dan tetap satu baris per event', functio
         ->toBe(petaKocokanSesi($kocok, $d['event'], $d['sesi'], $susunan['per_ruang']));
 });
 
-/* ------------------------------------------------------------------- Layar */
-
 it('menghitung terisi dari peta EVENT, bukan dari peta sesi', function () {
-    // Dibaca terbalik dari versi sebelumnya, dan itu keputusan 09 Nov 2026.
-    //
-    // Versi 09 Nov pagi menghitung `terisi` dari peta SESI supaya angkanya
-    // cocok dengan laman denah waktu itu. Denahnya sendiri kemudian dibetulkan:
-    // yang digambarnya adalah kursi yang tidak berpindah antar sesi, sehingga
-    // "penghuni di sesi ini" bukan angka yang berlaku sepanjang ujian - pada
-    // ujian yang diikuti sebagian kelas, ruang berkapasitas 35 terbaca
-    // sebelas, lalu berganti lagi saat mapel berikutnya dibuka.
-    //
-    // Fixture-nya sengaja begini: ujiannya hanya untuk SATU kelas dari dua,
-    // sehingga selisih antara "peserta ujian ini" (3) dan "penghuni ruang"
-    // (8) benar-benar ada. Tanpa selisih itu, test ini lulus walau `terisi`
-    // dihitung dari peta mana pun.
+    // Ujian hanya menargetkan satu kelas (3 siswa) dari total 8 peserta event agar selisih peta sesi vs peta event terlihat.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     ujianSatuKelas($this->admin, $d['event'], $d['kelas']['X-1'], 'Sempit');
@@ -428,11 +286,7 @@ it('menghitung terisi dari peta EVENT, bukan dari peta sesi', function () {
 });
 
 it('menyebut angka ruang yang sama dengan laman denah', function () {
-    // Inti laporan 09 Nov 2026: dua laman, satu ruang, dua angka. Yang
-    // mengikat adalah peta EVENT - kursi anak tidak berpindah antar sesi -
-    // jadi denah dan pratinjau harus membaca himpunan yang sama. Ujian yang
-    // hanya diikuti satu kelas dipakai justru karena di situlah keduanya dulu
-    // bercerai: peta sesi menyebut 3, peta event menyebut 8.
+    // Ujian satu kelas dipakai karena di situlah angka peta sesi (3) berbeda dari peta event (8).
     $d = siapkanKocok($this->admin, $this->tahun);
 
     $sesiSempit = ujianSatuKelas($this->admin, $d['event'], $d['kelas']['X-1'], 'Sempit');
@@ -455,9 +309,7 @@ it('menyebut angka ruang yang sama dengan laman denah', function () {
         expect($r['terisi'])->toBe($dariDenah[$r['id']]['terisi']);
     }
 
-    // Dan yang tersimpan untuk ujian sempit itu memang tiga orang - bukan
-    // delapan. Keduanya benar sekaligus: `exam_session_room_id` menunjuk tiga
-    // peserta ujian itu, sementara ruangnya dihuni delapan orang event.
+    // Baris exam_participants untuk ujian sempit tetap hanya 3 siswa meski ruang dihuni 8 peserta event.
     expect(ExamParticipant::query()
         ->where('exam_id', $sesiSempit->exam_id)
         ->whereNotNull('exam_session_room_id')
@@ -465,9 +317,6 @@ it('menyebut angka ruang yang sama dengan laman denah', function () {
 });
 
 it('mengirim pratinjau berisi nama dan kelas setiap peserta', function () {
-    // Pratinjau yang hanya berisi "4/4" tidak membuktikan apa pun tentang
-    // campurannya - dan campuran itulah yang diminta. Karena itu namanya
-    // dikirim UTUH.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     masukSebagai($this, $this->admin)
@@ -500,23 +349,12 @@ it('mengirim pratinjau berisi nama dan kelas setiap peserta', function () {
 });
 
 it('mengirim satu peta ruang yang sama, sesi mana pun yang diminta', function () {
-    // Sampai 2026-11-09 laman ini punya pemilih sesi: `?sesi=` memilih sesi
-    // yang pratinjaunya ditampilkan. Pilihan itu dibuang bersama bentuknya,
-    // karena yang ditanyakan Admin adalah "anak saya di ruang berapa" - dan
-    // jawabannya satu untuk seluruh ujian.
-    //
-    // Test ini menjaga supaya `?sesi=` tidak diam-diam kembali berpengaruh:
-    // dua permintaan dengan sesi berbeda harus menghasilkan peta yang SAMA
-    // PERSIS. Yang tetap per sesi adalah KELAYAKAN di tabel bawah - dan itu
-    // memang pertanyaan yang berbeda.
+    // Parameter ?sesi= tidak boleh mengubah peta ruang karena satu peta berlaku untuk seluruh event.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     [$ujianKedua, $sesiKedua] = ujianTambahan($this->admin, $d['event'], 'Kedua');
 
-    // Disebar dulu dengan benih tetap. Tanpa itu setiap muat membuat benih
-    // BARU - dan dua permintaan yang berbeda benihnya memang menghasilkan dua
-    // peta yang berbeda, sehingga yang diuji jadi kebetulan generatornya,
-    // bukan pengaruh `?sesi=`.
+    // Sebar dulu dengan benih tetap agar kedua permintaan tidak menghasilkan benih acak berbeda.
     masukSebagai($this, $this->admin)
         ->post(jalurPenempatan($d['event']), ['benih' => 'PETA11'])
         ->assertRedirect();
@@ -562,18 +400,8 @@ it('menandai event yang sudah dikocok sebagai terkunci', function () {
         );
 });
 
-/* -------------------------------------------------------------- Kapasitas */
-
 it('melaporkan ujian yang sesinya tidak memakai seluruh ruang event, tanpa menggagalkan ujian lain', function () {
-    // Satu sesi yang ruangnya kurang adalah keadaan yang Admin perbaiki di
-    // laman jadwal - bukan kerusakan aplikasi. Laman yang gagal seluruhnya
-    // karena satu sesi membuat Admin menebak sesi mana yang bermasalah.
-    //
-    // Sebabnya disebut lengkap: RUANG mana yang belum dipakai sesi itu, DAN
-    // berapa peserta yang jatuh karenanya. Menyebut salah satunya saja membuat
-    // Admin memperbaiki ruangnya tanpa tahu berapa orang yang kehilangan kursi.
-    // Sejak 2026-11-16 kalimatnya juga menyebut TINDAKANNYA (centang ruang di
-    // laman Jadwal) - gejalanya saja terbaca sebagai kerusakan.
+    // Sesi yang ruangnya kurang harus melaporkan ruang yang belum dipakai, jumlah peserta terdampak, dan saran perbaikan.
     $d = siapkanKocok($this->admin, $this->tahun);
     $ruangEvent = $d['event']->rooms()->orderBy('id')->pluck('id')->all();
 
@@ -598,15 +426,7 @@ it('melaporkan ujian yang sesinya tidak memakai seluruh ruang event, tanpa mengg
 });
 
 it('tidak menawarkan sesi susulan di tabel penempatan, dan tidak memblokir Sebar', function () {
-    // Regresi 2026-11-16. Sesi susulan memakai SEBAGIAN ruang event karena
-    // pesertanya dipindahkan satu per satu. Selama ia ikut terdaftar sebagai
-    // "sesi yang harus bisa memakai peta ruang event", setiap event yang punya
-    // susulan SELALU dilaporkan tidak bisa disebar - dan tombol Sebar mati
-    // untuk seluruh event, termasuk sesi utamanya yang sehat.
-    //
-    // Menekan "Pakai penempatan" pada sesi susulan bahkan lebih buruk:
-    // peta event akan menarik kembali siswa susulan ke ruang sesi utama,
-    // membatalkan pemindahan yang baru saja Admin buat.
+    // Sesi susulan memakai sebagian ruang event dan dikecualikan agar tidak memblokir tombol Sebar.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     $susulan = app(ExamSusulanService::class)->buatSesi(
@@ -623,11 +443,9 @@ it('tidak menawarkan sesi susulan di tabel penempatan, dan tidak memblokir Sebar
         ->get(jalurPenempatan($d['event']))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            // Hanya sesi UTAMA yang muncul - bukan sesi susulan.
             ->has('baris', 1)
             ->where('baris.0.sesi_id', $d['sesi']->id)
             ->where('baris.0.bisa', true)
-            // Dan karena itu Sebar tetap bisa ditekan.
             ->where('laman.bisa_sebar', true)
         );
 
@@ -635,15 +453,7 @@ it('tidak menawarkan sesi susulan di tabel penempatan, dan tidak memblokir Sebar
 });
 
 it('menolak menyebar bila satu sesi tidak memakai seluruh ruang event', function () {
-    // Test yang menjaga keputusan per-event. Pelanggarannya TIDAK menghasilkan
-    // galat apa pun bila dibiarkan: hasilnya siswa yang sudah punya
-    // `exam_session_id` tetapi tidak muncul di daftar ruang mana pun, dan yang
-    // menemukannya adalah pengawas saat siswa berdiri di depan pintu dengan
-    // daftar yang tidak memuat namanya.
-    //
-    // Karena itu penyebarannya ditolak SELURUHNYA - bukan diterapkan pada sesi
-    // yang bisa sambil melewati yang tidak. Termasuk pada sesi yang SEHAT:
-    // itulah bedanya dengan penyebaran yang diterapkan sebagian.
+    // Penolakan bersifat menyeluruh, termasuk untuk sesi yang sehat, agar tidak ada peserta tanpa ruang.
     $d = siapkanKocok($this->admin, $this->tahun);
     $ruangEvent = $d['event']->rooms()->orderBy('id')->pluck('id')->all();
 
@@ -657,18 +467,10 @@ it('menolak menyebar bila satu sesi tidak memakai seluruh ruang event', function
         ->whereNull('exam_session_room_id')->count())->toBe(8)
         ->and(ExamParticipant::query()->where('exam_id', $ujianKedua->id)
             ->whereNull('exam_session_room_id')->count())->toBe(8)
-        // Dan tidak ada satu baris kocokan pun: penolakannya sebelum satu baris
-        // ditulis.
         ->and(ExamEventShuffle::query()->where('event_id', $d['event']->id)->count())->toBe(0);
 });
 
-/* -------------------------------------- Pakai penempatan untuk SATU sesi */
-
 it('menerapkan peta event ke satu sesi, persis seperti pratinjau', function () {
-    // Tombol "Pakai penempatan" di tabel kelayakan adalah jalan keluar untuk
-    // sesi yang belum bisa disebar bersama seluruh event: peta event yang sama,
-    // dipakai ke satu sesi itu saja. Janjinya sama dengan penyebaran penuh -
-    // kursi yang tersimpan harus sama persis dengan yang ditampilkan layar.
     $d = siapkanKocok($this->admin, $this->tahun);
     $kocok = app(PenempatanKocok::class);
 
@@ -681,19 +483,12 @@ it('menerapkan peta event ke satu sesi, persis seperti pratinjau', function () {
     expect(petaTersimpan($d['ujian']))
         ->toBe(petaKocokanSesi($kocok, $d['event'], $d['sesi'], $susunan['per_ruang']));
 
-    // Penerapan per sesi TIDAK menulis baris kocokan event. Baris itu bukan
-    // bukti penyebaran - "sudah disebar" dibaca dari kursi yang tersimpan -
-    // dan menulisnya di sini berarti mengunci peta ruang yang belum tentu
-    // selesai berubah.
+    // Penerapan per sesi tidak menulis ExamEventShuffle agar peta ruang event belum terkunci.
     expect(ExamEventShuffle::query()->where('event_id', $d['event']->id)->count())->toBe(0);
 });
 
 it('menolak menerapkan peta ke sesi yang belum memakai seluruh ruang event', function () {
-    // Sesi yang ruangnya kurang tidak boleh memakai peta event. Petanya adalah
-    // pemetaan ruang EVENT, dan sesi yang tidak memakai seluruhnya akan
-    // membuat sebagian peserta tersimpan "sudah ditempatkan" tanpa pernah
-    // muncul di ruang mana pun - pasangan dari aturan yang menjaga penyebaran
-    // seluruh event, dan dilanggar dengan galat yang sama.
+    // Sesi yang belum memakai seluruh ruang event ditolak agar tidak ada peserta tersimpan tanpa ruang.
     $d = siapkanKocok($this->admin, $this->tahun);
     $ruangEvent = $d['event']->rooms()->orderBy('id')->pluck('id')->all();
 
@@ -709,10 +504,7 @@ it('menolak menerapkan peta ke sesi yang belum memakai seluruh ruang event', fun
 });
 
 it('membalas 404 untuk sesi milik event sekolah lain', function () {
-    // Binding `{sesi}` ditemukan di seluruh sekolah, dan scope tenant tidak
-    // menutupnya karena sekolahnya sama. Tanpa pemeriksaan `pastikanSesiMilikEvent`,
-    // peta event A bisa diterapkan ke sesi milik event B - 404, bukan 403:
-    // bagi event ini sesi itu tidak ada.
+    // Binding {sesi} lintas event dicegah dengan 404 agar keberadaan sesi lain tidak bocor.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     $sekolahLain = School::factory()->create();
@@ -726,10 +518,7 @@ it('membalas 404 untuk sesi milik event sekolah lain', function () {
 });
 
 it('menolak sesi yang kapasitasnya lebih sempit daripada ruang eventnya', function () {
-    // Sesi boleh menimpa kapasitas ruangnya. Bila penimpaan itu membuat
-    // petanya tidak muat, sesi itulah yang bermasalah - bukan petanya, dan
-    // bukan seluruh event. Angka yang menentukan tetap kapasitas ruang EVENT,
-    // karena itulah yang membentuk petanya.
+    // Jika capacity_override sesi lebih sempit dari ruang event, sesi tersebut ditandai tidak layak.
     $d = siapkanKocok($this->admin, $this->tahun);
 
     $d['ruang']->first()
@@ -754,10 +543,6 @@ it('menolak sesi yang kapasitasnya lebih sempit daripada ruang eventnya', functi
 });
 
 it('menolak menyebar ketika kursinya kurang tanpa menulis satu baris pun', function () {
-    // Mengisi sebagian menghasilkan penempatan yang terlihat berhasil: separuh
-    // siswa punya ruang, separuhnya menggantung tanpa penjelasan. Yang
-    // menemukannya adalah pengawas di hari-H, saat siswa berdiri di depan
-    // pintu dengan daftar yang tidak memuat namanya.
     $d = siapkanKocok($this->admin, $this->tahun, kapasitasPerRuang: 2);
 
     masukSebagai($this, $this->admin)
@@ -770,15 +555,13 @@ it('menolak menyebar ketika kursinya kurang tanpa menulis satu baris pun', funct
 });
 
 it('menolak menyebar pada event yang belum punya ruang', function () {
-    // Peserta tanpa ruang bukan "belum ditempatkan" - mereka tidak punya
-    // tempat duduk sama sekali. Eventnya juga tidak boleh dinyatakan siap.
     $d = siapkanKocok($this->admin, $this->tahun, jumlahRuang: 0);
 
     masukSebagai($this, $this->admin)
         ->post(jalurPenempatan($d['event']), ['benih' => 'KOSONG'])
         ->assertSessionHas('galat');
 
-    // Dan laman penempatannya tetap terbuka, dengan pesannya - bukan 500.
+    // Laman penempatan harus tetap terbuka dengan pesan, bukan 500.
     masukSebagai($this, $this->admin)
         ->get(jalurPenempatan($d['event']))
         ->assertOk()
@@ -794,12 +577,8 @@ it('menolak menyebar pada event yang belum punya ruang', function () {
         ->whereNull('exam_session_room_id')->count())->toBe(8);
 });
 
-/* ---------------------------------------------------------------- Isolasi */
-
 it('membalas 404 untuk event milik sekolah lain', function () {
-    // Scope tenant yang menutup ini, dan buktinya tetap perlu: 404, bukan 403.
-    // 403 membuktikan barisnya ada, dan itu sudah membocorkan satu bit tentang
-    // event yang belum tentu boleh dilihat.
+    // Mengembalikan 404 (bukan 403) agar keberadaan event sekolah lain tidak bocor.
     $sekolahLain = School::factory()->create();
     $adminLain = User::factory()->admin()->untukSekolah($sekolahLain)->create();
     $tahunLain = AcademicYear::factory()->untukSekolah($sekolahLain)->aktif()->create();
@@ -815,12 +594,7 @@ it('membalas 404 untuk event milik sekolah lain', function () {
 });
 
 it('menolak Guru menyebar peserta maupun membuka penempatan', function () {
-    // Guru dan Admin sama-sama melihat event yang sama-sama milik sekolahnya,
-    // sehingga yang menolak bukan scope tenant. Yang menolak adalah Policy:
-    // `update` menuntut Admin, dan `view` menuntut Guru itu benar-benar
-    // ditugaskan pada eventnya. Guru yang tidak ditugaskan ke mana pun adalah
-    // keadaan biasa, bukan serangan - dan baginya 403 adalah jawaban yang
-    // benar, bukan 404.
+    // Guru di sekolah yang sama ditolak oleh policy (403), bukan scope tenant.
     $d = siapkanKocok($this->admin, $this->tahun);
     $guru = User::factory()->guru()->untukSekolah($this->sekolah)->create();
 
@@ -834,4 +608,78 @@ it('menolak Guru menyebar peserta maupun membuka penempatan', function () {
 
     expect(ExamParticipant::query()->where('exam_id', $d['ujian']->id)
         ->whereNull('exam_session_room_id')->count())->toBe(8);
+});
+
+it('tidak mengacak ulang peserta yang sudah dikunci ketika ada satu siswa baru ditambahkan', function () {
+    $d = siapkanKocok($this->admin, $this->tahun, kapasitasPerRuang: 5);
+    $url = jalurPenempatan($d['event']);
+
+    masukSebagai($this, $this->admin)->post($url, ['benih' => 'KUNCI1']);
+    masukSebagai($this, $this->admin)->post("{$url}/kunci")->assertRedirect();
+
+    $petaAwal = petaTersimpan($d['ujian']);
+    expect($petaAwal)->toHaveCount(8);
+
+    // Tambah 1 siswa baru setelah penempatan dikunci.
+    $kelas = SchoolClass::query()
+        ->whereIn('id', $d['event']->classes()->pluck('class_id'))
+        ->firstOrFail();
+    $siswaBaru = User::factory()->siswa()->untukSekolah($this->sekolah)->create(['name' => 'Siswa Baru']);
+    app(EventParticipantService::class)->tambahManual($d['event'], $siswaBaru->id, $kelas->id);
+
+    // Pratinjau halaman penempatan tidak menggeser peserta lama.
+    $kocok = app(PenempatanKocok::class);
+    $tersimpan = $kocok->benihTersimpan($d['event']);
+    $susunan = $kocok->susun($d['event'], $tersimpan->seed, $tersimpan->mode);
+
+    expect($susunan['peserta'])->toBe(9)
+        ->and($susunan['kurang'])->toBe(0);
+
+    // Pakai penempatan ke sesi hanya menambahkan siswa baru tanpa memindahkan 8 siswa lama.
+    masukSebagai($this, $this->admin)
+        ->post("{$url}/sesi/{$d['sesi']->id}", ['benih' => $tersimpan->seed])
+        ->assertRedirect();
+
+    $petaSesudah = petaTersimpan($d['ujian']);
+    expect($petaSesudah)->toHaveCount(9);
+
+    foreach ($petaAwal as $studentId => $ruangAwal) {
+        expect($petaSesudah[$studentId])->toBe($ruangAwal);
+    }
+
+    // Pastikan tidak ada ruang yang melebihi kapasitasnya (kapasitas tiap ruang = 5).
+    $muatan = array_count_values($petaSesudah);
+    foreach ($muatan as $jumlah) {
+        expect($jumlah)->toBeLessThanOrEqual(5);
+    }
+});
+
+it('memulihkan peta terkunci dari peserta tersimpan bila peta_json belum ada', function () {
+    $d = siapkanKocok($this->admin, $this->tahun, kapasitasPerRuang: 5);
+    $url = jalurPenempatan($d['event']);
+
+    masukSebagai($this, $this->admin)->post($url, ['benih' => 'LEGCY1']);
+    masukSebagai($this, $this->admin)->post("{$url}/kunci")->assertRedirect();
+
+    // Simulasikan data lama sebelum kolom peta_json ada.
+    ExamEventShuffle::query()->where('event_id', $d['event']->id)->update(['peta_json' => null]);
+
+    $petaAwal = petaTersimpan($d['ujian']);
+
+    $kelas = SchoolClass::query()
+        ->whereIn('id', $d['event']->classes()->pluck('class_id'))
+        ->firstOrFail();
+    $siswaBaru = User::factory()->siswa()->untukSekolah($this->sekolah)->create(['name' => 'Susulan Baru']);
+    app(EventParticipantService::class)->tambahManual($d['event'], $siswaBaru->id, $kelas->id);
+
+    masukSebagai($this, $this->admin)
+        ->post("{$url}/sesi/{$d['sesi']->id}", ['benih' => 'LEGCY1'])
+        ->assertRedirect();
+
+    $petaSesudah = petaTersimpan($d['ujian']);
+    expect($petaSesudah)->toHaveCount(9);
+
+    foreach ($petaAwal as $studentId => $ruangAwal) {
+        expect($petaSesudah[$studentId])->toBe($ruangAwal);
+    }
 });
