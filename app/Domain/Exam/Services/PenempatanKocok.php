@@ -992,14 +992,15 @@ class PenempatanKocok
             ->whereIn('exam_id', $idExam)
             ->where('status', ExamParticipant::STATUS_TERDAFTAR)
             ->whereNotNull('exam_session_room_id')
-            ->with('room:id,event_room_id')
+            ->with(['room:id,event_room_id', 'originRoom:id,event_room_id'])
             ->orderBy('id')
-            ->get(['id', 'student_id', 'exam_session_room_id']);
+            ->get(['id', 'student_id', 'exam_session_room_id', 'emergency_origin_room_id']);
 
         $peta = [];
 
         foreach ($baris as $b) {
-            $idRuang = (int) ($b->room?->event_room_id ?? 0);
+            // Peserta yang dipindahkan sementara ke lab tetap tercatat pada ruang asalnya yang terkunci.
+            $idRuang = (int) ($b->originRoom?->event_room_id ?? $b->room?->event_room_id ?? 0);
 
             if ($idRuang <= 0) {
                 continue;

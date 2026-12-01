@@ -3,6 +3,8 @@
 use App\Domain\Academic\Models\AcademicYear;
 use App\Domain\Academic\Models\Semester;
 use App\Domain\Attendance\Models\AttendanceRecord;
+use App\Domain\Exam\Services\PenempatanKocok;
+use App\Domain\Exam\Services\PetaKursiEvent;
 use App\Domain\Facility\Models\RoomEntryLink;
 use App\Domain\Identity\Models\User;
 use App\Domain\Tenancy\Models\School;
@@ -181,4 +183,45 @@ it('admin dapat menghapus penempatan per PC maupun mereset seluruh penempatan PC
     expect((int) $p2->exam_session_room_id)->toBe($ruangAsal->id)
         ->and($p2->emergency_seat_number)->toBeNull()
         ->and($p2->emergency_moved_at)->toBeNull();
+});
+
+it('siswa yang dipindahkan ke ruang lab namanya tetap tampil di ruang sebelumnya dan tidak mengacak nomor kursi terkunci', function () {
+    $ruangAsal = $this->d['ruang'][0];
+    $ruangLab = $this->d['ruang'][1];
+    $pengawas = $ruangAsal->supervisors()->with('supervisor')->firstOrFail()->supervisor;
+
+    $petaKursiAwal = app(PetaKursiEvent::class)->kursi((int) $ruangAsal->event_room_id);
+    $jumlahAwal = $ruangAsal->participants()->count();
+    $peserta = $ruangAsal->participants()->orderBy('id')->firstOrFail();
+
+    masukSebagai($this, $pengawas)
+        ->post("/pengawas/ruang/{$ruangAsal->id}/presensi/{$peserta->id}/pindah-ruang", [
+            'ruang_tujuan_id' => $ruangLab->id,
+            'mode' => 'pc',
+            'nomor_pc' => 5,
+            'alasan' => 'Pindah ke lab PC',
+        ])
+        ->assertRedirect("/pengawas/ruang/{$ruangAsal->id}/presensi");
+
+    // Nomor kursi & peta tersimpan ruang asal tidak berubah setelah siswa dipindahkan ke lab.
+    $petaKursiSesudah = app(PetaKursiEvent::class)->kursi((int) $ruangAsal->event_room_id);
+    expect($petaKursiSesudah)->toBe($petaKursiAwal);
+
+    $petaTersimpan = app(PenempatanKocok::class)->petaDariPesertaTersimpan($this->d['event']);
+    expect($petaTersimpan[(int) $peserta->student_id])->toBe((int) $ruangAsal->event_room_id);
+
+    // Nama siswa tetap muncul di daftar presensi ruang asal lengkap dengan keterangan pindah ke lab.
+    $props = masukSebagai($this, $pengawas)
+        ->get("/pengawas/ruang/{$ruangAsal->id}/presensi")
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($props['kursi'])->toHaveCount($jumlahAwal)
+        ->and($props['rekap']['total'])->toBe($jumlahAwal);
+
+    $barisDipindah = collect($props['kursi'])->firstWhere('peserta_id', $peserta->id);
+    expect($barisDipindah)->not->toBeNull()
+        ->and($barisDipindah['kursi'])->toBe($petaKursiAwal[(int) $peserta->student_id])
+        ->and($barisDipindah['dipindah_ke']['ruang'])->toBe($ruangLab->eventRoom->room->code)
+        ->and($barisDipindah['dipindah_ke']['nomor_pc'])->toBe(5);
 });

@@ -35,10 +35,16 @@ const SELANG_PENGAKUAN_MS = 15_000;
  * lebih lama daripada ujiannya sendiri. Karena itu tombol "Hadir" langsung
  * mengirim, dan yang tersisa hanya "Ubah" untuk membuka lapisan plate 13.
  */
+type InfoPindah = {
+    ruang: string;
+    mode: string | null;
+    nomor_pc: number | null;
+};
+
 type Kursi = {
     record_id: number;
     peserta_id: number;
-    kursi: number;
+    kursi: number | null;
     nama: string;
     nis: string | null;
     kelas: string | null;
@@ -57,6 +63,8 @@ type Kursi = {
     sisa: string | null;
     /** `pindai 07:32` / `pengawas 07:28`, atau null bila belum ada presensi. */
     sumber: { jenis: 'pindai' | 'pengawas'; jam: string | null } | null;
+    dipindah_ke?: InfoPindah | null;
+    pindahan_dari?: InfoPindah | null;
 };
 
 /** Kode pindai yang sedang tampil - plate A1/A2. */
@@ -128,11 +136,11 @@ export default function Presensi({ ruang, rekap, kursi, pindai, pengakuan }: Pro
             (k) =>
                 k.nama.toLowerCase().includes(q) ||
                 (k.nis ?? '').toLowerCase().includes(q) ||
-                String(k.kursi) === q,
+                (k.kursi !== null && String(k.kursi) === q),
         );
     }, [kursi, cari]);
 
-    const belum = kursi.filter((k) => k.status === 'pending');
+    const belum = kursi.filter((k) => k.status === 'pending' && !k.dipindah_ke);
 
     const tandaiSemua = () => {
         if (belum.length === 0) {
@@ -530,7 +538,7 @@ export default function Presensi({ ruang, rekap, kursi, pindai, pengakuan }: Pro
                     return (
                         <BarisKursi
                             key={k.record_id}
-                            kursi={k.kursi}
+                            kursi={k.kursi ?? (k.pindahan_dari?.nomor_pc ? `PC ${k.pindahan_dari.nomor_pc}` : '—')}
                             nama={k.nama}
                             nada={putus ? 'bad' : null}
                             identitas={[k.nis, k.kelas].filter(Boolean).join(' · ')}
@@ -543,25 +551,45 @@ export default function Presensi({ ruang, rekap, kursi, pindai, pengakuan }: Pro
                                         yang harus dibidik dengan ujung jempol
                                         di depan pintu adalah tombol yang salah
                                         tekan. */}
-                                    <button
-                                        type="button"
-                                        onClick={() => toggle(k.record_id)}
-                                        title="Pilih untuk verifikasi massal"
-                                        aria-pressed={pilih.includes(k.record_id)}
-                                        className={
-                                            'relative grid size-6 place-items-center rounded-wf border text-[11px] ' +
-                                            'after:absolute after:-inset-2.5 after:content-[\'\'] ' +
-                                            (pilih.includes(k.record_id)
-                                                ? 'border-accent bg-accent-soft text-accent'
-                                                : 'border-line text-ink-3')
-                                        }
-                                    >
-                                        {pilih.includes(k.record_id) ? '✓' : '○'}
-                                    </button>
+                                    {!k.dipindah_ke && (
+                                        <button
+                                            type="button"
+                                            onClick={() => toggle(k.record_id)}
+                                            title="Pilih untuk verifikasi massal"
+                                            aria-pressed={pilih.includes(k.record_id)}
+                                            className={
+                                                'relative grid size-6 place-items-center rounded-wf border text-[11px] ' +
+                                                'after:absolute after:-inset-2.5 after:content-[\'\'] ' +
+                                                (pilih.includes(k.record_id)
+                                                    ? 'border-accent bg-accent-soft text-accent'
+                                                    : 'border-line text-ink-3')
+                                            }
+                                        >
+                                            {pilih.includes(k.record_id) ? '✓' : '○'}
+                                        </button>
+                                    )}
 
                                     <Chip nada={k.status_nada as 'ok'}>
                                         {k.status_pendek}
                                     </Chip>
+
+                                    {k.dipindah_ke && (
+                                        <Chip nada="info">
+                                            Pindah ke {k.dipindah_ke.ruang}
+                                            {k.dipindah_ke.mode === 'pc' && k.dipindah_ke.nomor_pc
+                                                ? ` · PC ${k.dipindah_ke.nomor_pc}`
+                                                : ''}
+                                        </Chip>
+                                    )}
+
+                                    {k.pindahan_dari && (
+                                        <Chip nada="warn">
+                                            Dari {k.pindahan_dari.ruang}
+                                            {k.pindahan_dari.mode === 'pc' && k.pindahan_dari.nomor_pc
+                                                ? ` · PC ${k.pindahan_dari.nomor_pc}`
+                                                : ''}
+                                        </Chip>
+                                    )}
 
                                     {/* Sumbernya, dan itu bukan kolom
                                         tersembunyi - plate C: "anak saya hadir
@@ -593,7 +621,7 @@ export default function Presensi({ ruang, rekap, kursi, pindai, pengakuan }: Pro
                                 // sering ditekan di seluruh aplikasi -
                                 // satu ketukan per siswa, sambil berdiri, di
                                 // depan pintu - dan `py-1.5` memberinya 30px.
-                                k.status === 'pending' ? (
+                                k.status === 'pending' && !k.dipindah_ke ? (
                                     <button
                                         type="button"
                                         onClick={() => tandai(k.record_id, 'hadir')}
@@ -607,7 +635,7 @@ export default function Presensi({ ruang, rekap, kursi, pindai, pengakuan }: Pro
                                         href={`/pengawas/ruang/${ruang.id}/presensi/${k.peserta_id}`}
                                         className="inline-grid min-h-11 place-items-center rounded-wf border border-line bg-surface px-3 text-xs text-ink-2"
                                     >
-                                        Ubah
+                                        {k.dipindah_ke ? 'Detail' : 'Ubah'}
                                     </Link>
                                 )
                             }

@@ -271,6 +271,8 @@ class KehadiranService
                 'penempatan.student.studentProfile:id,user_id,nis',
                 'penempatan.pesertaEvent.kelas:id,name',
                 'penempatan.exam:id,title,allow_late_entry',
+                'penempatan.room.eventRoom.room:id,code',
+                'penempatan.originRoom.eventRoom.room:id,code',
                 'log' => fn ($q) => $q->orderByDesc('id'),
             ])
             ->get()
@@ -372,8 +374,11 @@ class KehadiranService
         return AttendanceRecord::query()->whereIn(
             'exam_participant_id',
             ExamParticipant::query()
-                ->where('exam_session_room_id', $ruang->id)
                 ->where('status', ExamParticipant::STATUS_TERDAFTAR)
+                ->where(function ($q) use ($ruang): void {
+                    $q->where('exam_session_room_id', $ruang->id)
+                        ->orWhere('emergency_origin_room_id', $ruang->id);
+                })
                 ->pluck('id'),
         );
     }

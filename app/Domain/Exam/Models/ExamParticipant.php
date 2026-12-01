@@ -102,4 +102,14 @@ class ExamParticipant extends Model
     {
         return $this->belongsTo(ExamSessionRoom::class, 'exam_session_room_id');
     }
+
+    /**
+     * Ruang sesi asal sebelum peserta dipindahkan darurat (misalnya ke ruang lab PC).
+     *
+     * @return BelongsTo<ExamSessionRoom, $this>
+     */
+    public function originRoom(): BelongsTo
+    {
+        return $this->belongsTo(ExamSessionRoom::class, 'emergency_origin_room_id');
+    }
 }

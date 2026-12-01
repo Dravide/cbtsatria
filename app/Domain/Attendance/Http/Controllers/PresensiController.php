@@ -90,37 +90,59 @@ class PresensiController
             'rekap' => $this->kehadiran->rekap($ruang),
             'pindai' => $this->payloadPindai($ruang),
             'pengakuan' => $this->daftarPengakuan($ruang, $nomor),
-            'kursi' => $records->values()->map(fn (AttendanceRecord $r) => [
-                'record_id' => $r->id,
-                'peserta_id' => $r->exam_participant_id,
-                // Bukan kolom di basis data: nomor kursi DIHITUNG, dan
-                // dihitung satu tempat - lihat catatan panjang di NomorKursi
-                // tentang mengapa menyimpannya justru lebih buruk.
-                'kursi' => $nomor[(int) $r->penempatan?->student_id] ?? null,
-                'nama' => $r->penempatan?->student?->name ?? 'Peserta',
-                // NIS datang dari profil siswa, bukan dari baris peserta
-                // event: yang menyimpannya adalah StudentProfile, dan
-                // menyalinnya ke peserta event berarti dua tempat yang bisa
-                // berbeda diam-diam saat siswa pindah kelas.
-                'nis' => $r->penempatan?->student?->studentProfile?->nis,
-                'kelas' => $r->penempatan?->pesertaEvent?->kelas?->name,
+            'kursi' => $records->values()->map(function (AttendanceRecord $r) use ($nomor, $sumber, $ruang): array {
+                $p = $r->penempatan;
+                $dipindahKe = ($p !== null && (int) $p->exam_session_room_id !== (int) $ruang->id)
+                    ? [
+                        'ruang' => $p->room?->eventRoom?->room?->code ?? "R-{$p->exam_session_room_id}",
+                        'mode' => $p->emergency_device_mode,
+                        'nomor_pc' => $p->emergency_seat_number,
+                    ]
+                    : null;
+                $pindahanDari = ($p !== null
+                    && (int) $p->exam_session_room_id === (int) $ruang->id
+                    && $p->emergency_origin_room_id !== null)
+                    ? [
+                        'ruang' => $p->originRoom?->eventRoom?->room?->code ?? "R-{$p->emergency_origin_room_id}",
+                        'mode' => $p->emergency_device_mode,
+                        'nomor_pc' => $p->emergency_seat_number,
+                    ]
+                    : null;
 
-                'status' => $r->attendance_status->value,
-                'status_label' => $r->attendance_status->label(),
-                'status_pendek' => $r->attendance_status->pendek(),
-                'status_nada' => $r->attendance_status->nada(),
+                return [
+                    'record_id' => $r->id,
+                    'peserta_id' => $r->exam_participant_id,
+                    // Bukan kolom di basis data: nomor kursi DIHITUNG, dan
+                    // dihitung satu tempat - lihat catatan panjang di NomorKursi
+                    // tentang mengapa menyimpannya justru lebih buruk.
+                    'kursi' => $nomor[(int) $p?->student_id] ?? null,
+                    'nama' => $p?->student?->name ?? 'Peserta',
+                    // NIS datang dari profil siswa, bukan dari baris peserta
+                    // event: yang menyimpannya adalah StudentProfile, dan
+                    // menyalinnya ke peserta event berarti dua tempat yang bisa
+                    // berbeda diam-diam saat siswa pindah kelas.
+                    'nis' => $p?->student?->studentProfile?->nis,
+                    'kelas' => $p?->pesertaEvent?->kelas?->name,
 
-                // Kolom Pengerjaan berasal dari server dan tidak bisa
-                // diketik siapa pun - plate 12 memisahkannya dari kolom
-                // Presensi justru karena keduanya masalah yang berbeda.
-                'pengerjaan' => $this->pengerjaan($r),
-                'sisa' => $r->log->count() > 0 ? $r->log->count().' perubahan' : null,
+                    'status' => $r->attendance_status->value,
+                    'status_label' => $r->attendance_status->label(),
+                    'status_pendek' => $r->attendance_status->pendek(),
+                    'status_nada' => $r->attendance_status->nada(),
 
-                // Sumbernya, dan itu bukan kolom tersembunyi - plate C:
-                // "anak saya hadir atas dasar apa" dijawab dari layar yang
-                // sama. null berarti belum ada presensi sama sekali.
-                'sumber' => $sumber[$r->exam_participant_id] ?? null,
-            ])->all(),
+                    // Kolom Pengerjaan berasal dari server dan tidak bisa
+                    // diketik siapa pun - plate 12 memisahkannya dari kolom
+                    // Presensi justru karena keduanya masalah yang berbeda.
+                    'pengerjaan' => $this->pengerjaan($r),
+                    'sisa' => $r->log->count() > 0 ? $r->log->count().' perubahan' : null,
+
+                    // Sumbernya, dan itu bukan kolom tersembunyi - plate C:
+                    // "anak saya hadir atas dasar apa" dijawab dari layar yang
+                    // sama. null berarti belum ada presensi sama sekali.
+                    'sumber' => $sumber[$r->exam_participant_id] ?? null,
+                    'dipindah_ke' => $dipindahKe,
+                    'pindahan_dari' => $pindahanDari,
+                ];
+            })->all(),
         ]);
     }
 
@@ -710,7 +732,10 @@ class PresensiController
      */
     private function milikRuang(ExamSessionRoom $ruang, ExamParticipant $peserta): AttendanceRecord
     {
-        if ((int) $peserta->exam_session_room_id !== (int) $ruang->id) {
+        if (
+            (int) $peserta->exam_session_room_id !== (int) $ruang->id
+            && (int) $peserta->emergency_origin_room_id !== (int) $ruang->id
+        ) {
             abort(404);
         }
 

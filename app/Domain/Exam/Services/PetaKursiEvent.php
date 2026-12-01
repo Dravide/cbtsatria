@@ -135,12 +135,12 @@ final class PetaKursiEvent
         return $this->nomorDari($anggota);
     }
 
-    /** Nomor kursi satu siswa di ruang event-nya. */
+    /** Nomor kursi satu siswa di ruang event asalnya (tetap pada ruang terkunci meski pindah lab sementara). */
     public function kursiSatu(ExamParticipant $peserta): ?int
     {
-        $peserta->loadMissing('room:id,event_room_id');
+        $peserta->loadMissing(['room:id,event_room_id', 'originRoom:id,event_room_id']);
 
-        $idRuang = (int) $peserta->room?->event_room_id;
+        $idRuang = (int) ($peserta->originRoom?->event_room_id ?? $peserta->room?->event_room_id);
 
         if ($idRuang <= 0) {
             return null;
@@ -165,9 +165,9 @@ final class PetaKursiEvent
 
         return ExamParticipant::query()
             ->whereHas('room.session.exam', fn ($q) => $q->where('event_id', $event->id))
-            ->with('room:id,event_room_id')
+            ->with(['room:id,event_room_id', 'originRoom:id,event_room_id'])
             ->get()
-            ->groupBy(fn (ExamParticipant $p) => (int) $p->room?->event_room_id)
+            ->groupBy(fn (ExamParticipant $p) => (int) ($p->originRoom?->event_room_id ?? $p->room?->event_room_id))
             // Jangan beri typehint int pada $idRuang karena Collection::filter meneruskan kunci apa adanya.
             ->filter(fn (Collection $anggota, $idRuang) => (int) $idRuang > 0)
             ->map(fn (Collection $anggota) => $anggota->unique('student_id')->count());
@@ -542,8 +542,16 @@ final class PetaKursiEvent
      */
     private function baris(int $eventRoomId): Collection
     {
+        // Gunakan ruang asal (emergency_origin_room_id) bila peserta dipindahkan darurat ke ruang lab
+        // agar susunan & nomor kursi ruang asal maupun ruang lab tidak bergeser/teracak.
         return $this->barisRuangCache[$eventRoomId] ??= ExamParticipant::query()
-            ->whereHas('room', fn ($q) => $q->where('event_room_id', $eventRoomId))
+            ->where(function ($q) use ($eventRoomId): void {
+                $q->whereHas('originRoom', fn ($o) => $o->where('event_room_id', $eventRoomId))
+                    ->orWhere(function ($r) use ($eventRoomId): void {
+                        $r->whereNull('emergency_origin_room_id')
+                            ->whereHas('room', fn ($rr) => $rr->where('event_room_id', $eventRoomId));
+                    });
+            })
             ->with([
                 'student:id,name',
                 'student.studentProfile:id,user_id,nis',
