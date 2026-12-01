@@ -103,6 +103,11 @@ class PenempatanService
                             ->from('exam_attempts')
                             ->whereColumn('exam_attempts.exam_participant_id', 'exam_participants.id');
                     })
+                    ->whereNotExists(function ($q) {
+                        $q->select(DB::raw(1))
+                            ->from('exam_incidents')
+                            ->whereColumn('exam_incidents.exam_participant_id', 'exam_participants.id');
+                    })
                     ->delete();
             }
 
