@@ -230,6 +230,8 @@ class HadirSiswaController extends SiswaDasar
         }
 
         $sesi = $ruang->session;
+        $mulaiEfektif = $ruang->bukaEfektif($sesi);
+        $akhirEfektif = $ruang->akhirEfektif($sesi);
 
         return [
             'kode' => $ruang->eventRoom?->room?->code,
@@ -238,9 +240,9 @@ class HadirSiswaController extends SiswaDasar
             'sesi' => $sesi?->label(),
             'ujian' => $sesi?->exam?->title,
             'mapel' => $sesi?->exam?->subject?->name,
-            'jam' => $sesi === null
+            'jam' => ($mulaiEfektif === null || $akhirEfektif === null)
                 ? null
-                : $sesi->access_opens_at?->format('H:i').'–'.$sesi->hard_end_at?->format('H:i'),
+                : $mulaiEfektif->format('H:i').'–'.$akhirEfektif->format('H:i'),
             'sekolah' => $ruang->school?->name,
         ];
     }

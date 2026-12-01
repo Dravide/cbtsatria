@@ -189,14 +189,14 @@ class CekRuangPublik
                 'exam' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'school_id', 'event_id', 'subject_id', 'title'),
                 'exam.subject' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name'),
                 'session' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'exam_id', 'session_number', 'jenis', 'access_opens_at', 'hard_end_at', 'status'),
-                'room' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'exam_session_id', 'event_room_id'),
+                'room' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'exam_session_id', 'event_room_id', 'wave_number', 'access_opens_at', 'hard_end_at'),
                 'room.eventRoom' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'event_id', 'room_id', 'capacity_override'),
                 'room.eventRoom.room' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'code', 'name', 'location', 'capacity'),
             ])
             ->get()
             ->filter(fn (ExamParticipant $p) => $p->session !== null && $p->session->status !== StatusSesi::Batal)
             ->sortBy(fn (ExamParticipant $p) => [
-                $p->session?->access_opens_at?->getTimestamp() ?? PHP_INT_MAX,
+                ($p->room?->bukaEfektif($p->session) ?? $p->session?->access_opens_at)?->getTimestamp() ?? PHP_INT_MAX,
                 (int) ($p->session?->session_number ?? 0),
             ])
             ->values();
@@ -211,14 +211,16 @@ class CekRuangPublik
         $jadwal = $penempatan->map(function (ExamParticipant $p) {
             $sesi = $p->session;
             $ruang = $p->room?->eventRoom?->room;
-            $mulai = $sesi?->access_opens_at?->format('H:i') ?? '--:--';
-            $selesai = $sesi?->hard_end_at?->format('H:i') ?? '--:--';
+            $bukaEfektif = $p->room?->bukaEfektif($sesi) ?? $sesi?->access_opens_at;
+            $akhirEfektif = $p->room?->akhirEfektif($sesi) ?? $sesi?->hard_end_at;
+            $mulai = $bukaEfektif?->format('H:i') ?? '--:--';
+            $selesai = $akhirEfektif?->format('H:i') ?? '--:--';
 
             return [
                 'id' => (int) $p->id,
                 'ujian' => $p->exam?->title,
                 'mapel' => $p->exam?->subject?->name,
-                'hari_tanggal' => $sesi?->access_opens_at?->locale('id')->translatedFormat('l, d M Y'),
+                'hari_tanggal' => $bukaEfektif?->locale('id')->translatedFormat('l, d M Y'),
                 'jam' => "{$mulai}–{$selesai}",
                 'sesi_label' => $sesi?->label(),
                 'ruang_kode' => $ruang?->code,

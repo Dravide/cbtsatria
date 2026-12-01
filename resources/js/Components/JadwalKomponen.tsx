@@ -19,6 +19,17 @@ export type Baris = {
     tutup_iso: string | null;
     akhir_iso: string | null;
     ruang_id: number[];
+    gelombang?: {
+        nomor: number;
+        mulai: string | null;
+        selesai: string | null;
+        buka_iso: string | null;
+        tutup_iso: string | null;
+        akhir_iso: string | null;
+        ruang_awal: string | null;
+        ruang_akhir: string | null;
+        jumlah_ruang: number;
+    }[];
     bentrok: { jenis: string; pesan: string }[];
 };
 

@@ -251,8 +251,10 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::delete('/events/{event}/ujian/{ujian}', [ExamJadwalController::class, 'hapusUjian'])->name('events.ujian.hapus');
 
     Route::post('/events/{event}/ujian/{ujian}/sesi', [ExamJadwalController::class, 'simpanSesi'])->name('events.sesi.store');
-    // Harus sebelum {sesi} agar segmen statis "susulan" tidak di-bind sebagai id sesi.
+    // Harus sebelum {sesi} agar segmen statis "susulan" dan "gelombang" tidak di-bind sebagai id sesi.
     Route::post('/events/{event}/ujian/{ujian}/sesi/susulan', [ExamJadwalController::class, 'simpanSesiSusulan'])->name('events.sesi.susulan');
+    Route::post('/events/{event}/ujian/{ujian}/sesi/gelombang', [ExamJadwalController::class, 'bagiGelombangSesi'])->name('events.sesi.gelombang');
+    Route::delete('/events/{event}/ujian/{ujian}/sesi/{sesi}/gelombang', [ExamJadwalController::class, 'resetGelombangSesi'])->name('events.sesi.gelombang.reset');
     Route::put('/events/{event}/ujian/{ujian}/sesi/{sesi}', [ExamJadwalController::class, 'ubahSesi'])->name('events.sesi.update');
     Route::post('/events/{event}/ujian/{ujian}/sesi/{sesi}/siapkan', [ExamJadwalController::class, 'siapkanSesi'])->name('events.sesi.siapkan');
     Route::post('/events/{event}/ujian/{ujian}/sesi/{sesi}/mulai', [ExamJadwalController::class, 'mulaiSesi'])->name('events.sesi.mulai');

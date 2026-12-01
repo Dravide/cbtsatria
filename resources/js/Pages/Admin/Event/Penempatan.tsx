@@ -80,6 +80,7 @@ type Baris = {
     peserta: number;
     bisa: boolean;
     sebab: string | null;
+    gelombang?: { nomor: number; total: number } | null;
 };
 
 type Pratinjau = {
@@ -916,10 +917,15 @@ export default function EventPenempatan({
                         {
                             judul: 'Ujian · sesi',
                             render: (b) => (
-                                <span>
+                                <span className="inline-flex flex-wrap items-center gap-1.5">
                                     <span className="text-sm text-ink">{b.sesi}</span>
-                                    <span className="ml-2 text-xs text-ink-2">{b.ujian}</span>
-                                    <span className="ml-2 text-[11px] text-ink-3">
+                                    {b.gelombang && (
+                                        <Chip nada="info">
+                                            Gel. {b.gelombang.nomor}/{b.gelombang.total}
+                                        </Chip>
+                                    )}
+                                    <span className="text-xs text-ink-2">{b.ujian}</span>
+                                    <span className="text-[11px] text-ink-3">
                                         {b.tanggal} {b.jam}
                                     </span>
                                 </span>
@@ -939,7 +945,11 @@ export default function EventPenempatan({
                             judul: 'Kelayakan',
                             render: (b) =>
                                 b.bisa ? (
-                                    <span className="text-xs text-ok">siap memakai peta</span>
+                                    <span className="text-xs text-ok">
+                                        {b.gelombang
+                                            ? `siap memakai peta · gelombang ${b.gelombang.nomor}/${b.gelombang.total}`
+                                            : 'siap memakai peta'}
+                                    </span>
                                 ) : (
                                     <span className="text-xs text-bad">{b.sebab}</span>
                                 ),

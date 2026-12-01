@@ -11,6 +11,7 @@ use App\Domain\Event\Enums\EventStatus;
 use App\Domain\Event\Models\EventAnnouncement;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamSession;
+use App\Domain\Exam\Models\ExamSessionRoom;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -265,11 +266,17 @@ class JadwalSiswaController extends SiswaDasar
         CarbonInterface $sekarang,
     ): array {
         $sesi = $p->session;
+        $ruang = $p->room;
         $ujian = $p->exam;
 
+        $mulaiEfektif = $ruang?->bukaEfektif($sesi) ?? $sesi?->access_opens_at;
+        $akhirEfektif = $ruang?->akhirEfektif($sesi) ?? $sesi?->hard_end_at;
+
         $bolehMulai = $sesi !== null
-            && $sekarang >= $sesi->access_opens_at
-            && $sekarang <= $sesi->hard_end_at;
+            && $mulaiEfektif !== null
+            && $akhirEfektif !== null
+            && $sekarang >= $mulaiEfektif
+            && $sekarang <= $akhirEfektif;
 
         $selesai = $attempt !== null
             && in_array($attempt->status, [ExamAttempt::STATUS_DIKIRIM, ExamAttempt::STATUS_KEDALUWARSA], true);
@@ -292,27 +299,29 @@ class JadwalSiswaController extends SiswaDasar
 
         $utama = ! $selesai
             && $sesi !== null
-            && $sesi->hard_end_at >= $sekarang
-            && $sesi->access_opens_at <= $batasUtama;
+            && $mulaiEfektif !== null
+            && $akhirEfektif !== null
+            && $akhirEfektif >= $sekarang
+            && $mulaiEfektif <= $batasUtama;
 
-        $status = $this->statusBaris($p, $attempt, $sesi, $presensi, $sekarang);
+        $status = $this->statusBaris($p, $attempt, $sesi, $ruang, $presensi, $sekarang);
 
         return [
             'peserta_id' => $p->id,
             'mapel' => $ujian?->subject?->name,
             'ujian' => $ujian?->title,
             'event' => $ujian?->event?->name,
-            'tanggal' => $sesi?->access_opens_at?->format('d M'),
-            'tanggal_iso' => $sesi?->access_opens_at?->toIso8601String(),
-            'jam' => $sesi === null
+            'tanggal' => $mulaiEfektif?->format('d M'),
+            'tanggal_iso' => $mulaiEfektif?->toIso8601String(),
+            'jam' => ($mulaiEfektif === null || $akhirEfektif === null)
                 ? null
-                : $sesi->access_opens_at->format('H:i').'–'.$sesi->hard_end_at->format('H:i'),
-            'mulai' => $sesi?->access_opens_at?->toIso8601String(),
-            'hard_end' => $sesi?->hard_end_at?->toIso8601String(),
-            'ruang' => $p->room?->eventRoom?->room?->code,
-            'ruang_nama' => $p->room?->eventRoom?->room?->name,
+                : $mulaiEfektif->format('H:i').'–'.$akhirEfektif->format('H:i'),
+            'mulai' => $mulaiEfektif?->toIso8601String(),
+            'hard_end' => $akhirEfektif?->toIso8601String(),
+            'ruang' => $ruang?->eventRoom?->room?->code,
+            'ruang_nama' => $ruang?->eventRoom?->room?->name,
             'kursi' => $this->nomorKursi($p),
-            'hitung_mundur' => $this->hitungMundur($sesi, $sekarang),
+            'hitung_mundur' => $this->hitungMundur($mulaiEfektif, $sekarang),
 
             'utama' => $utama,
             'boleh_mulai' => $bolehMulai && ! $selesai,
@@ -370,13 +379,13 @@ class JadwalSiswaController extends SiswaDasar
      * ketiganya bukan "menunggu", dan menghitung mundur ke waktu yang tidak
      * akan datang adalah janji yang tidak ditepati.
      */
-    private function hitungMundur(?ExamSession $sesi, CarbonInterface $sekarang): ?int
+    private function hitungMundur(?CarbonInterface $mulaiEfektif, CarbonInterface $sekarang): ?int
     {
-        if ($sesi === null || $sekarang->gte($sesi->access_opens_at)) {
+        if ($mulaiEfektif === null || $sekarang->gte($mulaiEfektif)) {
             return null;
         }
 
-        return max(0, (int) $sekarang->diffInSeconds($sesi->access_opens_at));
+        return max(0, (int) $sekarang->diffInSeconds($mulaiEfektif));
     }
 
     /**
@@ -391,6 +400,7 @@ class JadwalSiswaController extends SiswaDasar
         ExamParticipant $p,
         ?ExamAttempt $attempt,
         ?ExamSession $sesi,
+        ?ExamSessionRoom $ruang,
         ?AttendanceRecord $presensi,
         CarbonInterface $sekarang,
     ): string {
@@ -412,7 +422,10 @@ class JadwalSiswaController extends SiswaDasar
             return 'belum dijadwalkan';
         }
 
-        if ($sekarang > $sesi->hard_end_at) {
+        $mulaiEfektif = $ruang?->bukaEfektif($sesi) ?? $sesi->access_opens_at;
+        $akhirEfektif = $ruang?->akhirEfektif($sesi) ?? $sesi->hard_end_at;
+
+        if ($akhirEfektif !== null && $sekarang > $akhirEfektif) {
             return 'terlewat';
         }
 
@@ -429,20 +442,20 @@ class JadwalSiswaController extends SiswaDasar
             && $presensi->verified_at !== null;
 
         if (! $hadir) {
-            if ($sekarang >= $sesi->access_opens_at) {
+            if ($mulaiEfektif !== null && $sekarang >= $mulaiEfektif) {
                 return 'presensi belum';
             }
 
-            if ($sesi->access_opens_at->isSameDay($sekarang)) {
+            if ($mulaiEfektif !== null && $mulaiEfektif->isSameDay($sekarang)) {
                 return 'hari ini';
             }
 
-            return $sesi->access_opens_at->isSameDay($sekarang->copy()->addDay())
+            return $mulaiEfektif !== null && $mulaiEfektif->isSameDay($sekarang->copy()->addDay())
                 ? 'besok'
                 : 'terjadwal';
         }
 
-        return $sesi->access_opens_at > $sekarang ? 'siap' : 'siap dimulai';
+        return $mulaiEfektif !== null && $mulaiEfektif > $sekarang ? 'siap' : 'siap dimulai';
     }
 
     private function nadaBaris(string $status): string

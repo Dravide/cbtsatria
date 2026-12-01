@@ -91,6 +91,7 @@ abstract class SiswaDasar
     {
         $ujian = $peserta->exam;
         $sesi = $peserta->session;
+        $ruang = $peserta->room;
 
         return [
             'peserta_id' => $peserta->id,
@@ -98,10 +99,10 @@ abstract class SiswaDasar
             'mapel' => $ujian?->subject?->name,
             'durasi' => $sesi?->durasiMenit(),
             'sesi' => $sesi?->label(),
-            'mulai' => $sesi?->access_opens_at?->toIso8601String(),
-            'berakhir' => $sesi?->hard_end_at?->toIso8601String(),
-            'ruang' => $peserta->room?->eventRoom?->room?->code,
-            'ruang_nama' => $peserta->room?->eventRoom?->room?->name,
+            'mulai' => ($ruang?->bukaEfektif($sesi) ?? $sesi?->access_opens_at)?->toIso8601String(),
+            'berakhir' => ($ruang?->akhirEfektif($sesi) ?? $sesi?->hard_end_at)?->toIso8601String(),
+            'ruang' => $ruang?->eventRoom?->room?->code,
+            'ruang_nama' => $ruang?->eventRoom?->room?->name,
             'kursi' => $this->nomorKursi($peserta),
         ];
     }

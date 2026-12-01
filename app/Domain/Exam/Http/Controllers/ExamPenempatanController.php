@@ -722,6 +722,13 @@ class ExamPenempatanController
     private function sebabTidakBisa(array $peta): array
     {
         return array_merge(
+            ($peta['ruang_ganda'] ?? []) === []
+                ? []
+                : ['ruang dipakai lebih dari satu sesi utama: '.implode(', ', $peta['ruang_ganda'])
+                    .' - pisahkan ruang antar gelombang di laman Jadwal & sesi'],
+            ($peta['ruang_kosong'] ?? false)
+                ? ['sesi ini belum memiliki ruang - pilih ruang di laman Jadwal & sesi']
+                : [],
             ($peta['ruang_hilang'] ?? []) === []
                 ? []
                 : ['sesi ini belum memakai ruang '.implode(', ', $peta['ruang_hilang'])
@@ -752,6 +759,7 @@ class ExamPenempatanController
         ?string $pesanEvent = null,
     ): array {
         $baris = [];
+        $sesiUtamaPerUjian = $sesi->reject(fn (ExamSession $s) => $s->susulan())->groupBy('exam_id');
 
         foreach ($sesi as $s) {
             if ($pesanEvent !== null) {
@@ -766,12 +774,13 @@ class ExamPenempatanController
                     'ruang' => 0,
                     'bisa' => false,
                     'sebab' => $pesanEvent,
+                    'gelombang' => null,
                 ];
 
                 continue;
             }
 
-            $peta = $kocok->petaSesi($event, $s, $perRuang);
+            $peta = $kocok->petaSesi($event, $s, $perRuang, $sesiUtamaPerUjian->get($s->exam_id));
 
             $sebab = $this->sebabTidakBisa($peta);
 
@@ -787,6 +796,7 @@ class ExamPenempatanController
                 'ruang' => count(array_unique($peta['peta'])),
                 'bisa' => $peta['lengkap'],
                 'sebab' => $sebab === [] ? null : implode('; ', $sebab),
+                'gelombang' => $peta['gelombang'] ?? null,
             ];
         }
 

@@ -84,6 +84,165 @@ class SesiService
     }
 
     /**
+     * Atur pembagian gelombang waktu per kelompok ruang di dalam SATU sesi utama.
+     * Sesi induk tetap satu (menghindari penumpukan baris sesi di jadwal, peluncuran, token, dan pengawas);
+     * hanya kolom gelombang & jendela waktu pada `exam_session_rooms` yang diisi, sementara
+     * `exam_session_rooms.id`, plot pengawas, kursi peserta, dan presensi tetap 100% utuh.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{sesi: ExamSession, jumlah_gelombang: int, total_ruang: int}
+     */
+    public function bagiGelombang(Exam $ujian, array $data): array
+    {
+        $this->periksaJendela($data);
+
+        $jeda = (int) ($data['jeda_menit'] ?? 0);
+        $ukuran = (int) ($data['ruang_per_gelombang'] ?? 0);
+
+        if ($jeda < 1 || $ukuran < 1) {
+            throw ValidationException::withMessages([
+                'ruang_per_gelombang' => 'Jeda waktu dan jumlah ruang per gelombang minimal 1.',
+            ]);
+        }
+
+        $utama = $ujian->sessions()
+            ->where('jenis', '!=', JenisSesi::Susulan->value)
+            ->orderBy('session_number')
+            ->get();
+
+        if ($utama->count() > 1) {
+            throw new DomainException(
+                'Ujian ini sudah memiliki lebih dari satu sesi utama. Satukan ke satu sesi utama bila ingin memakai gelombang ruang.',
+            );
+        }
+
+        /** @var ExamSession|null $sesi */
+        $sesi = $utama->first();
+
+        if ($sesi !== null && ! in_array($sesi->status, [StatusSesi::Draft, StatusSesi::Siap], true)) {
+            throw new DomainException(
+                "Sesi {$sesi->label()} berstatus {$sesi->status->label()} dan tidak bisa diatur gelombangnya.",
+            );
+        }
+
+        $buka0 = Carbon::parse($data['access_opens_at']);
+        $tutup0 = Carbon::parse($data['access_closes_at']);
+        $akhir0 = Carbon::parse($data['hard_end_at']);
+        $durasi = isset($data['duration_minutes']) ? (int) $data['duration_minutes'] : null;
+
+        return DB::transaction(function () use ($ujian, $sesi, $jeda, $ukuran, $buka0, $tutup0, $akhir0, $durasi): array {
+            if ($sesi === null) {
+                $sesi = ExamSession::create([
+                    'school_id' => $ujian->school_id,
+                    'exam_id' => $ujian->id,
+                    'session_number' => $this->nomorBerikutnya($ujian),
+                    'jenis' => JenisSesi::Utama->value,
+                    'access_opens_at' => $buka0,
+                    'access_closes_at' => $tutup0,
+                    'hard_end_at' => $akhir0,
+                    'duration_minutes' => $durasi,
+                    'status' => StatusSesi::Draft,
+                ]);
+            }
+
+            if ($sesi->rooms()->doesntExist()) {
+                $ruangAktif = EventRoom::query()
+                    ->where('event_id', $ujian->event_id)
+                    ->where('status', 'aktif')
+                    ->orderBy('id')
+                    ->pluck('id')
+                    ->all();
+
+                foreach ($ruangAktif as $idEr) {
+                    $sesi->rooms()->firstOrCreate([
+                        'school_id' => $sesi->school_id,
+                        'event_room_id' => $idEr,
+                    ]);
+                }
+            }
+
+            $daftarRuang = $sesi->rooms()
+                ->with('eventRoom.room:id,code')
+                ->get()
+                ->sortBy(
+                    fn (ExamSessionRoom $r) => $r->eventRoom?->room?->code ?? "R-{$r->event_room_id}",
+                    SORT_NATURAL | SORT_FLAG_CASE,
+                )
+                ->values();
+
+            $totalRuang = $daftarRuang->count();
+
+            if ($totalRuang < 2 || $totalRuang <= $ukuran) {
+                throw new DomainException(
+                    "Jumlah ruang ({$totalRuang}) tidak cukup untuk dibagi dengan {$ukuran} ruang per gelombang (minimal 2 gelombang).",
+                );
+            }
+
+            $chunks = $daftarRuang->chunk($ukuran)->values();
+            $geserAkhir = ($chunks->count() - 1) * $jeda;
+
+            $bukaSesi = $buka0->copy();
+            $tutupSesi = $tutup0->copy()->addMinutes($geserAkhir);
+            $akhirSesi = $akhir0->copy()->addMinutes($geserAkhir);
+
+            // Rentang sesi induk mencakup awal gelombang 1 s.d. akhir gelombang terakhir agar token & penutup otomatis aman.
+            $sesi->forceFill([
+                'access_opens_at' => $bukaSesi,
+                'access_closes_at' => $tutupSesi,
+                'hard_end_at' => $akhirSesi,
+                'duration_minutes' => $durasi ?? $sesi->duration_minutes,
+            ])->save();
+
+            $tokenAktif = $sesi->tokenAktif();
+
+            if ($tokenAktif !== null) {
+                $tokenAktif->forceFill([
+                    'valid_from' => $bukaSesi,
+                    'valid_until' => $akhirSesi,
+                ])->save();
+            }
+
+            foreach ($chunks as $idx => $chunk) {
+                $geser = $idx * $jeda;
+
+                ExamSessionRoom::query()
+                    ->whereIn('id', $chunk->pluck('id')->all())
+                    ->update([
+                        'wave_number' => $idx + 1,
+                        'access_opens_at' => $buka0->copy()->addMinutes($geser),
+                        'access_closes_at' => $tutup0->copy()->addMinutes($geser),
+                        'hard_end_at' => $akhir0->copy()->addMinutes($geser),
+                    ]);
+            }
+
+            return [
+                'sesi' => $sesi->refresh(),
+                'jumlah_gelombang' => $chunks->count(),
+                'total_ruang' => $totalRuang,
+            ];
+        });
+    }
+
+    /** Hapus pembagian gelombang di dalam sesi sehingga seluruh ruang kembali mengikuti jam sesi induknya. */
+    public function resetGelombang(ExamSession $sesi): ExamSession
+    {
+        if (! in_array($sesi->status, [StatusSesi::Draft, StatusSesi::Siap], true)) {
+            throw new DomainException(
+                "Sesi {$sesi->label()} berstatus {$sesi->status->label()} dan gelombangnya tidak bisa direset.",
+            );
+        }
+
+        $sesi->rooms()->update([
+            'wave_number' => null,
+            'access_opens_at' => null,
+            'access_closes_at' => null,
+            'hard_end_at' => null,
+        ]);
+
+        return $sesi->refresh();
+    }
+
+    /**
      * Pindahkan sesi dari Draft ke Siap setelah paket soal dibekukan.
      * Kelengkapan ruang dan pengawas sengaja diperiksa di `mulai()`, bukan di sini.
      */

@@ -209,9 +209,10 @@ class MesinUjian
 
         $sekarang = now();
 
-        // PRD §11.5: yang lebih dulu antara durasi dan akhir sesi.
+        // PRD §11.5: yang lebih dulu antara durasi dan akhir sesi (atau gelombang ruang peserta).
+        $akhirEfektif = $peserta->room?->akhirEfektif($sesi) ?? $sesi->hard_end_at;
         $batasDurasi = $sekarang->copy()->addMinutes($sesi->durasiMenit());
-        $deadline = $batasDurasi->lt($sesi->hard_end_at) ? $batasDurasi : $sesi->hard_end_at->copy();
+        $deadline = $batasDurasi->lt($akhirEfektif) ? $batasDurasi : $akhirEfektif->copy();
 
         $nomor = (int) ExamAttempt::query()
             ->where('exam_participant_id', $peserta->id)

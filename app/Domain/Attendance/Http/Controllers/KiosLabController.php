@@ -126,8 +126,8 @@ class KiosLabController
                     ?? $ruang->session?->exam?->title,
                 'jam' => $ruang->session === null
                     ? null
-                    : $ruang->session->access_opens_at->format('H:i')
-                        .'–'.$ruang->session->hard_end_at->format('H:i'),
+                    : $ruang->bukaEfektif()?->format('H:i')
+                        .'–'.$ruang->akhirEfektif()?->format('H:i'),
                 'berjalan' => $this->berjalan($ruang),
             ],
             'penghuni' => $this->penghuniKursi($ruang, $nomor),
@@ -331,7 +331,10 @@ class KiosLabController
             return false;
         }
 
-        return now()->between($sesi->access_opens_at, $sesi->hard_end_at);
+        $buka = $ruang->bukaEfektif($sesi);
+        $akhir = $ruang->akhirEfektif($sesi);
+
+        return $buka !== null && $akhir !== null && now()->between($buka, $akhir);
     }
 
     /**
@@ -385,14 +388,16 @@ class KiosLabController
         if (! $this->berjalan($ruang)) {
             $sesi = $ruang->session;
             $sekarang = now();
+            $buka = $ruang->bukaEfektif($sesi);
+            $akhir = $ruang->akhirEfektif($sesi);
 
             // Tiga kalimat, bukan satu: yang dibaca teknisi yang memasang
             // monitor perlu tahu JADWALNYA, bukan hanya bahwa ia belum bisa
             // dipakai - dan apakah jadwalnya belum tiba atau sudah lewat.
-            $kapan = $sekarang->lt($sesi->access_opens_at)
-                ? 'Jadwalnya '.$sesi->access_opens_at->format('d M · H:i').' – '
-                    .$sesi->hard_end_at->format('H:i').'.'
-                : 'Sesi ini sudah berakhir pukul '.$sesi->hard_end_at->format('d M · H:i').'.';
+            $kapan = ($buka !== null && $sekarang->lt($buka))
+                ? 'Jadwalnya '.$buka->format('d M · H:i').' – '
+                    .$akhir?->format('H:i').'.'
+                : 'Sesi ini sudah berakhir pukul '.$akhir?->format('d M · H:i').'.';
 
             return 'Sesi ruang ini tidak sedang berjalan. '.$kapan;
         }

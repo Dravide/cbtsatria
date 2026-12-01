@@ -47,6 +47,7 @@ export default function EventSesi({
     angka,
 }: Props) {
     const [panelSesi, setPanelSesi] = useState(false);
+    const [panelGelombang, setPanelGelombang] = useState(false);
     const [panelSusulan, setPanelSusulan] = useState(false);
     const [sesiDiubah, setSesiDiubah] = useState<Baris | null>(null);
     const [susulanDiisi, setSusulanDiisi] = useState<Baris | null>(null);
@@ -57,6 +58,56 @@ export default function EventSesi({
 
     const jalur = `/admin/events/${event.id}`;
     const barisBentrok = temuan.filter((t) => t.sesi_id !== null).length;
+
+    const sesiUtama = baris.filter((b) => !b.susulan);
+    const ruangAktif = ruang.filter((r) => r.status === 'aktif');
+    const petaPemilikRuang = new Map<number, string[]>();
+
+    for (const s of sesiUtama) {
+        for (const idRuang of s.ruang_id) {
+            const daftar = petaPemilikRuang.get(idRuang) ?? [];
+            daftar.push(s.label);
+            petaPemilikRuang.set(idRuang, daftar);
+        }
+    }
+
+    const kodeRuangById = new Map(ruang.map((r) => [r.id, r.kode ?? `R-${r.id}`]));
+    const ruangGanda = [...petaPemilikRuang.entries()]
+        .filter(([, pemilik]) => pemilik.length > 1)
+        .map(([idRuang, pemilik]) => `${kodeRuangById.get(idRuang) ?? `R-${idRuang}`} (${pemilik.join(', ')})`);
+    const ruangBelumMasuk = ruangAktif.filter((r) => !petaPemilikRuang.has(r.id));
+
+    const sesiSumberGelombang = sesiUtama.length === 1 ? sesiUtama[0] : undefined;
+    const jumlahRuangGelombang =
+        sesiSumberGelombang && sesiSumberGelombang.ruang_id.length > 0
+            ? sesiSumberGelombang.ruang_id.length
+            : ruangAktif.length;
+    const sudahBergelombang =
+        (sesiSumberGelombang?.gelombang?.length ?? 0) > 1;
+    const bisaBagiGelombang =
+        sesiUtama.length <= 1 &&
+        jumlahRuangGelombang >= 2 &&
+        (sesiSumberGelombang === undefined ||
+            sesiSumberGelombang.status === 'draft' ||
+            sesiSumberGelombang.status === 'siap');
+
+    const pemilikLainUntuk = (excludeSesiId?: number) => {
+        const hasil = new Map<number, string[]>();
+
+        for (const s of sesiUtama) {
+            if (excludeSesiId !== undefined && s.id === excludeSesiId) {
+                continue;
+            }
+
+            for (const idRuang of s.ruang_id) {
+                const daftar = hasil.get(idRuang) ?? [];
+                daftar.push(s.label);
+                hasil.set(idRuang, daftar);
+            }
+        }
+
+        return hasil;
+    };
 
     const tersaring = baris.filter((b) => {
         if (saringStatus !== 'semua' && b.status !== saringStatus) {
@@ -103,6 +154,15 @@ export default function EventSesi({
                         Tambah sesi susulan
                     </Tombol>
 
+                    {bisaBagiGelombang && (
+                        <Tombol
+                            onClick={() => setPanelGelombang(true)}
+                            title="Atur atau ubah gelombang waktu per kelompok ruang di dalam sesi utama"
+                        >
+                            {sudahBergelombang ? 'Ubah gelombang' : 'Bagi gelombang'}
+                        </Tombol>
+                    )}
+
                     <Tombol nada="pri" onClick={() => setPanelSesi(true)}>
                         Tambah sesi
                     </Tombol>
@@ -146,13 +206,57 @@ export default function EventSesi({
                 </div>
             )}
 
+            {sesiUtama.length > 1 && (
+                <div
+                    className={
+                        'mt-3 rounded-wf border px-3 py-2 text-xs leading-relaxed ' +
+                        (ruangGanda.length > 0
+                            ? 'border-bad/30 bg-bad-bg text-bad'
+                            : ruangBelumMasuk.length > 0
+                              ? 'border-warn/30 bg-warn-bg text-warn'
+                              : 'border-ok/30 bg-ok-bg text-ok')
+                    }
+                >
+                    {ruangGanda.length > 0 ? (
+                        <>
+                            <strong>Ruang ganda antar sesi utama:</strong> {ruangGanda.join('; ')}.
+                            Pisahkan agar setiap ruang hanya berada di satu gelombang untuk penempatan peserta.
+                        </>
+                    ) : ruangBelumMasuk.length > 0 ? (
+                        <>
+                            <strong>Cakupan gelombang belum lengkap:</strong> ruang{' '}
+                            {ruangBelumMasuk.map((r) => r.kode ?? `R-${r.id}`).join(', ')} belum
+                            terpasang di gelombang mana pun.
+                        </>
+                    ) : (
+                        <>
+                            <strong>Cakupan gelombang lengkap ({ruangAktif.length} ruang):</strong> seluruh
+                            ruang aktif terpasang di {sesiUtama.length} sesi utama tanpa ruang ganda.
+                        </>
+                    )}
+                </div>
+            )}
+
             {panelSesi && (
                 <div className="mt-4">
                     <FormSesi
                         jalur={jalur}
                         ujianAktif={ujian_aktif}
                         ruang={ruang}
+                        pemilikRuangLain={pemilikLainUntuk()}
                         padaTutup={() => setPanelSesi(false)}
+                    />
+                </div>
+            )}
+
+            {panelGelombang && (
+                <div className="mt-4">
+                    <FormGelombang
+                        jalur={jalur}
+                        ujianAktif={ujian_aktif}
+                        ruang={ruang}
+                        sesiSumber={sesiSumberGelombang}
+                        padaTutup={() => setPanelGelombang(false)}
                     />
                 </div>
             )}
@@ -187,6 +291,7 @@ export default function EventSesi({
                         ujianAktif={ujian_aktif}
                         ruang={ruang}
                         sesiAwal={sesiDiubah}
+                        pemilikRuangLain={pemilikLainUntuk(sesiDiubah.id)}
                         padaTutup={() => setSesiDiubah(null)}
                     />
                 </div>
@@ -299,10 +404,12 @@ export default function EventSesi({
                                             jalur={jalur}
                                             baris={b}
                                             terbuka={terbuka === b.id}
+                                            bisaGelombang={bisaBagiGelombang && !b.susulan}
                                             padaBuka={() =>
                                                 setTerbuka(terbuka === b.id ? null : b.id)
                                             }
                                             padaUbah={setSesiDiubah}
+                                            padaGelombang={() => setPanelGelombang(true)}
                                             padaSusulan={setSusulanDiisi}
                                         />
                                     ))}
@@ -381,15 +488,19 @@ function BarisSesi({
     jalur,
     baris,
     terbuka,
+    bisaGelombang,
     padaBuka,
     padaUbah,
+    padaGelombang,
     padaSusulan,
 }: {
     jalur: string;
     baris: Baris;
     terbuka: boolean;
+    bisaGelombang: boolean;
     padaBuka: () => void;
     padaUbah: (baris: Baris) => void;
+    padaGelombang: () => void;
     padaSusulan: (baris: Baris) => void;
 }) {
     const final = baris.status === 'selesai' || baris.status === 'batal';
@@ -431,6 +542,27 @@ function BarisSesi({
                         <span className="ml-1.5">
                             <Chip nada="info">susulan</Chip>
                         </span>
+                    )}
+                    {baris.gelombang && baris.gelombang.length > 1 && (
+                        <>
+                            <span className="ml-1.5">
+                                <Chip nada="info">{baris.gelombang.length} gelombang</Chip>
+                            </span>
+                            <div className="mt-1 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-ink-3">
+                                {baris.gelombang.map((g) => {
+                                    const rentangRuang =
+                                        g.ruang_awal && g.ruang_akhir && g.ruang_awal !== g.ruang_akhir
+                                            ? `${g.ruang_awal}..${g.ruang_akhir}`
+                                            : (g.ruang_awal ?? `${g.jumlah_ruang} rg`);
+
+                                    return (
+                                        <span key={g.nomor} className="font-mono">
+                                            Gel.{g.nomor} {g.mulai ?? '—'} ({rentangRuang})
+                                        </span>
+                                    );
+                                })}
+                            </div>
+                        </>
                     )}
                 </td>
 
@@ -479,8 +611,10 @@ function BarisSesi({
                             baris={baris}
                             final={final}
                             terbuka={terbuka}
+                            bisaGelombang={bisaGelombang}
                             padaBuka={padaBuka}
                             padaUbah={padaUbah}
+                            padaGelombang={padaGelombang}
                             padaSusulan={padaSusulan}
                         />
                     </div>
@@ -519,6 +653,47 @@ function BarisSesi({
                                 {baris.ruang_kode.length > 0 ? baris.ruang_kode.join(', ') : 'belum ada'}
                                 {' · '}Peserta: {baris.peserta}
                             </p>
+
+                            {baris.gelombang && baris.gelombang.length > 1 && (
+                                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 rounded-wf border border-line bg-surface px-2.5 py-2">
+                                    <div className="space-y-0.5">
+                                        <p className="font-medium text-ink">
+                                            Jadwal gelombang dalam sesi ini:
+                                        </p>
+                                        <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-ink-2">
+                                            {baris.gelombang.map((g) => (
+                                                <span key={g.nomor}>
+                                                    Gel. {g.nomor}: {g.mulai ?? '—'}–{g.selesai ?? '—'} (
+                                                    {g.ruang_awal && g.ruang_akhir && g.ruang_awal !== g.ruang_akhir
+                                                        ? `${g.ruang_awal} s.d. ${g.ruang_akhir}`
+                                                        : (g.ruang_awal ?? `${g.jumlah_ruang} ruang`)}
+                                                    )
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    {(baris.status === 'draft' || baris.status === 'siap') && (
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {bisaGelombang && (
+                                                <Tombol nada="sek" onClick={padaGelombang}>
+                                                    Ubah gelombang
+                                                </Tombol>
+                                            )}
+                                            <Tombol
+                                                nada="sek"
+                                                onClick={() =>
+                                                    router.delete(
+                                                        `${jalur}/ujian/${baris.ujian_id}/sesi/${baris.id}/gelombang`,
+                                                        { preserveScroll: true },
+                                                    )
+                                                }
+                                            >
+                                                Reset gelombang
+                                            </Tombol>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </td>
                 </tr>
@@ -577,16 +752,20 @@ function AksiLainnya({
     baris,
     final,
     terbuka,
+    bisaGelombang,
     padaBuka,
     padaUbah,
+    padaGelombang,
     padaSusulan,
 }: {
     jalur: string;
     baris: Baris;
     final: boolean;
     terbuka: boolean;
+    bisaGelombang: boolean;
     padaBuka: () => void;
     padaUbah: (baris: Baris) => void;
+    padaGelombang: () => void;
     padaSusulan: (baris: Baris) => void;
 }) {
     const [menuTerbuka, setMenuTerbuka] = useState(false);
@@ -708,6 +887,20 @@ function AksiLainnya({
                     >
                         Ubah jendela &amp; ruang
                     </button>
+
+                    {bisaGelombang && (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                                setMenuTerbuka(false);
+                                padaGelombang();
+                            }}
+                            className="block w-full px-3 py-2 text-left text-xs text-ink-2 hover:bg-surface-2 hover:text-ink"
+                        >
+                            {(baris.gelombang?.length ?? 0) > 1 ? 'Ubah gelombang' : 'Bagi gelombang'}
+                        </button>
+                    )}
 
                     {baris.susulan && (
                         <button
@@ -917,12 +1110,239 @@ function PanelSusulan({
     );
 }
 
+function tambahMenitIso(iso: string, menit: number): string {
+    if (!iso) {
+        return '';
+    }
+
+    const d = new Date(iso);
+
+    if (Number.isNaN(d.getTime())) {
+        return '';
+    }
+
+    const t = new Date(d.getTime() + menit * 60_000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+
+    return `${pad(t.getHours())}:${pad(t.getMinutes())}`;
+}
+
+function FormGelombang({
+    jalur,
+    ujianAktif,
+    ruang,
+    sesiSumber,
+    padaTutup,
+}: {
+    jalur: string;
+    ujianAktif: Ujian;
+    ruang: RuangEvent[];
+    sesiSumber?: Baris;
+    padaTutup: () => void;
+}) {
+    const sumberRuang =
+        sesiSumber && sesiSumber.ruang_id.length > 0
+            ? ruang.filter((r) => sesiSumber.ruang_id.includes(r.id))
+            : ruang.filter((r) => r.status === 'aktif');
+
+    const gelAwal = sesiSumber?.gelombang;
+    const gel0 = gelAwal && gelAwal.length > 0 ? gelAwal[0] : undefined;
+    const gel1 = gelAwal && gelAwal.length > 1 ? gelAwal[1] : undefined;
+
+    const selisihMenit = (() => {
+        if (!gel0?.buka_iso || !gel1?.buka_iso) {
+            return 10;
+        }
+        const t0 = new Date(gel0.buka_iso).getTime();
+        const t1 = new Date(gel1.buka_iso).getTime();
+        const mnt = Math.round((t1 - t0) / 60_000);
+
+        return Number.isFinite(mnt) && mnt >= 1 ? mnt : 10;
+    })();
+
+    const defaultUkuran =
+        gel0?.jumlah_ruang ??
+        (sumberRuang.length >= 22 ? 11 : Math.max(1, Math.ceil(sumberRuang.length / 2)));
+
+    const [buka, setBuka] = useState(gel0?.buka_iso ?? sesiSumber?.buka_iso ?? '');
+    const [tutup, setTutup] = useState(gel0?.tutup_iso ?? sesiSumber?.tutup_iso ?? '');
+    const [akhir, setAkhir] = useState(gel0?.akhir_iso ?? sesiSumber?.akhir_iso ?? '');
+    const [jedaMenit, setJedaMenit] = useState(selisihMenit);
+    const [ruangPerGelombang, setRuangPerGelombang] = useState(defaultUkuran);
+    const [galat, setGalat] = useState<string | null>(null);
+
+    const ukuranValid = Math.max(1, Math.floor(ruangPerGelombang || 1));
+    const jedaValid = Math.max(1, Math.floor(jedaMenit || 1));
+
+    const pratinjauGelombang: {
+        nomor: number;
+        jamMulai: string;
+        jamAkhir: string;
+        ruang: RuangEvent[];
+    }[] = [];
+
+    for (let i = 0; i < sumberRuang.length; i += ukuranValid) {
+        const nomor = pratinjauGelombang.length + 1;
+        const geser = (nomor - 1) * jedaValid;
+
+        pratinjauGelombang.push({
+            nomor,
+            jamMulai: tambahMenitIso(buka, geser),
+            jamAkhir: tambahMenitIso(akhir, geser),
+            ruang: sumberRuang.slice(i, i + ukuranValid),
+        });
+    }
+
+    const bisaSimpan =
+        buka !== '' &&
+        tutup !== '' &&
+        akhir !== '' &&
+        pratinjauGelombang.length >= 2;
+
+    const simpan = () => {
+        setGalat(null);
+
+        router.post(
+            `${jalur}/ujian/${ujianAktif.id}/sesi/gelombang`,
+            {
+                access_opens_at: buka,
+                access_closes_at: tutup,
+                hard_end_at: akhir,
+                jeda_menit: jedaValid,
+                ruang_per_gelombang: ukuranValid,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => padaTutup(),
+                onError: (e: Record<string, string>) =>
+                    setGalat(Object.values(e)[0] ?? 'Gelombang sesi tidak bisa dibuat.'),
+            },
+        );
+    };
+
+    return (
+        <Kotak
+            judul="Atur gelombang ruang di dalam 1 sesi utama"
+            aksi={
+                <>
+                    <Tombol nada="sek" onClick={padaTutup}>
+                        Batal
+                    </Tombol>
+                    <Tombol nada="pri" disabled={!bisaSimpan} onClick={simpan}>
+                        Terapkan {pratinjauGelombang.length} gelombang
+                    </Tombol>
+                </>
+            }
+        >
+            {galat && (
+                <div className="mb-3">
+                    <Peringatan>{galat}</Peringatan>
+                </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <Field label="Mulai gelombang 1" petunjuk="Akses dibuka awal">
+                    <input
+                        type="datetime-local"
+                        value={buka}
+                        onChange={(e) => setBuka(e.target.value)}
+                        className={kelasInput}
+                    />
+                </Field>
+
+                <Field label="Batas mulai gel. 1" petunjuk="Orang terakhir mulai">
+                    <input
+                        type="datetime-local"
+                        value={tutup}
+                        onChange={(e) => setTutup(e.target.value)}
+                        className={kelasInput}
+                    />
+                </Field>
+
+                <Field label="Batas akhir gel. 1" petunjuk="Ujian berhenti mutlak">
+                    <input
+                        type="datetime-local"
+                        value={akhir}
+                        onChange={(e) => setAkhir(e.target.value)}
+                        className={kelasInput}
+                    />
+                </Field>
+
+                <Field label="Geser jeda (menit)" petunjuk="Antar gelombang">
+                    <input
+                        type="number"
+                        min={1}
+                        max={240}
+                        value={jedaMenit}
+                        onChange={(e) => setJedaMenit(Number(e.target.value))}
+                        className={kelasInput}
+                    />
+                </Field>
+
+                <Field label="Ruang / gelombang" petunjuk={`Dari ${sumberRuang.length} ruang`}>
+                    <input
+                        type="number"
+                        min={1}
+                        max={Math.max(1, sumberRuang.length - 1)}
+                        value={ruangPerGelombang}
+                        onChange={(e) => setRuangPerGelombang(Number(e.target.value))}
+                        className={kelasInput}
+                    />
+                </Field>
+            </div>
+
+            <div className="mt-4 rounded-wf border border-line bg-surface-2/40 p-3">
+                <p className="mb-2 text-xs font-medium text-ink">
+                    Pratinjau pembagian ({pratinjauGelombang.length} gelombang)
+                </p>
+
+                {pratinjauGelombang.length < 2 ? (
+                    <p className="text-xs text-bad">
+                        Kurangi jumlah ruang per gelombang agar terbentuk minimal 2 gelombang.
+                    </p>
+                ) : (
+                    <div className="space-y-1.5 text-xs">
+                        {pratinjauGelombang.map((g) => {
+                            const awal = g.ruang[0]?.kode ?? `R-${g.ruang[0]?.id}`;
+                            const akhirKode =
+                                g.ruang[g.ruang.length - 1]?.kode ??
+                                `R-${g.ruang[g.ruang.length - 1]?.id}`;
+
+                            return (
+                                <div
+                                    key={g.nomor}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-wf border border-line bg-surface px-2.5 py-1.5"
+                                >
+                                    <span>
+                                        <strong>Gelombang {g.nomor}</strong>
+                                    </span>
+                                    <span className="font-mono text-ink-2">
+                                        {g.jamMulai && g.jamAkhir ? `${g.jamMulai} – ${g.jamAkhir}` : 'Isi jam di atas'}
+                                        {' · '}
+                                        {g.ruang.length > 1 ? `${awal} s.d. ${akhirKode}` : awal} ({g.ruang.length} ruang)
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+
+                <p className="mt-2.5 text-[11px] leading-relaxed text-ink-2">
+                    Tetap menjadi <strong>1 Sesi Utama</strong> (tidak menambah baris sesi di jadwal, pengawas,
+                    maupun token). {sesiSumber ? 'Plot pengawas, kursi peserta, dan presensi tetap utuh 100%.' : ''}
+                </p>
+            </div>
+        </Kotak>
+    );
+}
+
 function FormSesi({
     jalur,
     ujianAktif,
     ruang,
     sesiAwal,
     susulan = false,
+    pemilikRuangLain,
     padaTutup,
 }: {
     jalur: string;
@@ -930,6 +1350,7 @@ function FormSesi({
     ruang: RuangEvent[];
     sesiAwal?: Baris;
     susulan?: boolean;
+    pemilikRuangLain?: Map<number, string[]>;
     padaTutup: () => void;
 }) {
     const mengubah = sesiAwal !== undefined;
@@ -937,12 +1358,21 @@ function FormSesi({
     const [buka, setBuka] = useState(sesiAwal?.buka_iso ?? '');
     const [tutup, setTutup] = useState(sesiAwal?.tutup_iso ?? '');
     const [akhir, setAkhir] = useState(sesiAwal?.akhir_iso ?? '');
+    const ruangBebas = ruang.filter((r) => !(pemilikRuangLain?.has(r.id) ?? false));
     const [pilihRuang, setPilihRuang] = useState<number[]>(() => {
         if (sesiAwal !== undefined) {
             return sesiAwal.ruang_id;
         }
 
-        return susulan ? (ruang[0] ? [ruang[0].id] : []) : ruang.map((r) => r.id);
+        if (susulan) {
+            return ruang[0] ? [ruang[0].id] : [];
+        }
+
+        if (pemilikRuangLain && pemilikRuangLain.size > 0 && ruangBebas.length > 0) {
+            return ruangBebas.map((r) => r.id);
+        }
+
+        return ruang.map((r) => r.id);
     });
     const [galat, setGalat] = useState<string | null>(null);
 
@@ -1039,29 +1469,65 @@ function FormSesi({
             </div>
 
             <div className="mt-4">
-                <p className="mb-2 text-xs font-medium text-ink-2">Ruang</p>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-ink-2">Ruang</p>
+                    {ruang.length > 1 && (
+                        <div className="flex flex-wrap gap-2 text-[11px]">
+                            {!susulan && pemilikRuangLain && pemilikRuangLain.size > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setPilihRuang(ruangBebas.map((r) => r.id))}
+                                    className="text-accent hover:underline"
+                                >
+                                    Pilih ruang bebas ({ruangBebas.length})
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setPilihRuang(ruang.map((r) => r.id))}
+                                className="text-ink-2 hover:text-ink hover:underline"
+                            >
+                                Semua
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPilihRuang([])}
+                                className="text-ink-3 hover:text-ink hover:underline"
+                            >
+                                Kosongkan
+                            </button>
+                        </div>
+                    )}
+                </div>
                 <div className="flex flex-wrap gap-3">
-                    {ruang.map((r) => (
-                        <label key={r.id} className="flex items-center gap-1.5 text-sm">
-                            <input
-                                type="checkbox"
-                                checked={pilihRuang.includes(r.id)}
-                                onChange={(e) =>
-                                    setPilihRuang(
-                                        e.target.checked
-                                            ? [...pilihRuang, r.id]
-                                            : pilihRuang.filter((x) => x !== r.id),
-                                    )
-                                }
-                            />
-                            <span className="font-mono text-xs text-ink-2">{r.kode}</span>
-                            <span className="text-ink">{r.nama}</span>
-                            <span className="font-mono text-[11px] text-ink-3">
-                                {r.kapasitas}
-                            </span>
-                            {r.status !== 'aktif' && <Chip nada="warn">{r.status}</Chip>}
-                        </label>
-                    ))}
+                    {ruang.map((r) => {
+                        const pemilikLain = !susulan ? pemilikRuangLain?.get(r.id) : undefined;
+
+                        return (
+                            <label key={r.id} className="flex items-center gap-1.5 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={pilihRuang.includes(r.id)}
+                                    onChange={(e) =>
+                                        setPilihRuang(
+                                            e.target.checked
+                                                ? [...pilihRuang, r.id]
+                                                : pilihRuang.filter((x) => x !== r.id),
+                                        )
+                                    }
+                                />
+                                <span className="font-mono text-xs text-ink-2">{r.kode}</span>
+                                <span className="text-ink">{r.nama}</span>
+                                <span className="font-mono text-[11px] text-ink-3">
+                                    {r.kapasitas}
+                                </span>
+                                {pemilikLain && pemilikLain.length > 0 && (
+                                    <Chip nada="mute">di {pemilikLain.join(', ')}</Chip>
+                                )}
+                                {r.status !== 'aktif' && <Chip nada="warn">{r.status}</Chip>}
+                            </label>
+                        );
+                    })}
 
                     {ruang.length === 0 && (
                         <p className="text-xs text-ink-3">

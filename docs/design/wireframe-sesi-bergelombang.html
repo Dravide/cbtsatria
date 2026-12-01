@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sesi Bergelombang per Kelompok Ruang</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* ============================================================
+   Sesi bergelombang per kelompok ruang — rancangan teknis + wireframe
+   Token, primitif .wf, dan rangka diselaraskan dengan wireframe-susulan.html
+   dan wireframe-admin.html agar terbaca sebagai satu sistem desain.
+   ============================================================ */
+:root{
+  --paper:#eceff4;
+  --surface:#ffffff;
+  --surface-2:#e4e9f0;
+  --line:#d3d9e2;
+  --ink:#161b24;
+  --ink-2:#4a5565;
+  --ink-3:#77808f;
+  --accent:#1e4fa3;
+  --accent-soft:#e3ebf9;
+  --ok:#186b47; --warn:#8a5a06; --bad:#9b2530; --info:#1f5f7a;
+  --ok-bg:#e2f2e9; --warn-bg:#fbf0d9; --bad-bg:#fae4e6; --info-bg:#e1eff4;
+
+  --wf-bg:#ffffff;
+  --wf-soft:#f2f4f8;
+  --wf-line:#c6cedb;
+  --wf-dash:#a9b5c5;
+  --wf-hair:#e6eaf0;
+  --wf-head:#edf1f7;
+  --wf-ink:#2b3442;
+  --wf-dim:#8892a3;
+  --on-accent:#ffffff;
+
+  --font-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+
+  --r:8px;
+  --shadow:0 1px 2px rgba(16,22,32,.05), 0 10px 26px -18px rgba(16,22,32,.35);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0b0e14; --surface:#151a23; --surface-2:#1c222c; --line:#2a323e;
+    --ink:#e7ecf4; --ink-2:#a4aebd; --ink-3:#7b8596; --accent:#7aa8f0; --accent-soft:#1a2740;
+    --ok:#6ecfa0; --warn:#e0b062; --bad:#f08b93; --info:#79c0da;
+    --ok-bg:#122c22; --warn-bg:#2e2413; --bad-bg:#331a1d; --info-bg:#12252d;
+    --wf-bg:#181d27; --wf-soft:#1f2531; --wf-line:#3a4453; --wf-dash:#4b5666; --wf-hair:#28303c;
+    --wf-head:#1e2430; --wf-ink:#dee4ee; --wf-dim:#8894a5; --on-accent:#0b0e14;
+    --shadow:0 1px 2px rgba(0,0,0,.5), 0 12px 30px -20px rgba(0,0,0,.9);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0b0e14; --surface:#151a23; --surface-2:#1c222c; --line:#2a323e;
+  --ink:#e7ecf4; --ink-2:#a4aebd; --ink-3:#7b8596; --accent:#7aa8f0; --accent-soft:#1a2740;
+  --ok:#6ecfa0; --warn:#e0b062; --bad:#f08b93; --info:#79c0da;
+  --ok-bg:#122c22; --warn-bg:#2e2413; --bad-bg:#331a1d; --info-bg:#12252d;
+  --wf-bg:#181d27; --wf-soft:#1f2531; --wf-line:#3a4453; --wf-dash:#4b5666; --wf-hair:#28303c;
+  --wf-head:#1e2430; --wf-ink:#dee4ee; --wf-dim:#8894a5; --on-accent:#0b0e14;
+  --shadow:0 1px 2px rgba(0,0,0,.5), 0 12px 30px -20px rgba(0,0,0,.9);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font:14px/1.6 var(--font-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:0 56px;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.15;letter-spacing:-.02em}
+p{margin:0}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--surface-2);border:1px solid var(--line);padding:1px 5px;border-radius:4px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto}
+
+.top{border-bottom:1px solid var(--line);background:var(--surface);margin-left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1 * max(16px,env(safe-area-inset-right,0px)));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top-in{max-width:1180px;margin:0 auto;padding:12px 0;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.brand{font-family:var(--font-display);font-weight:700}
+.brand span{color:var(--ink-3);font-weight:500}
+.top-in .r{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--ink-3);display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.theme-btn{font:500 11px/1 var(--font-mono);padding:4px 8px;border-radius:4px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);cursor:pointer}
+.head{padding:30px 0 18px;display:grid;gap:14px}
+.eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);font-weight:500}
+.head h1{font-size:2.05rem}
+.head .lede{color:var(--ink-2);max-width:78ch}
+.scope{display:flex;gap:8px;flex-wrap:wrap}
+.tag{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+
+/* ---------- seksi dokumen ---------- */
+.sec{margin-top:34px;display:grid;gap:16px}
+.sec > header{display:grid;gap:6px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.sec > header h2{font-size:1.32rem;display:flex;gap:10px;align-items:baseline}
+.sec > header em{font-style:normal;font-family:var(--font-mono);font-size:12px;color:var(--accent);letter-spacing:.08em}
+.sec > header p{color:var(--ink-2);font-size:13.5px;max-width:80ch}
+.prose{display:grid;gap:11px;max-width:84ch;color:var(--ink-2);font-size:14px}
+.prose strong{color:var(--ink);font-weight:600}
+.prose ul{margin:0;padding-left:20px;display:grid;gap:5px}
+.prose li::marker{color:var(--accent)}
+.prose .lead{color:var(--ink)}
+
+/* ---------- callout ---------- */
+.callout{border-left:3px solid var(--info);background:var(--info-bg);color:var(--ink-2);padding:11px 14px;border-radius:0 var(--r) var(--r) 0;display:grid;gap:5px;font-size:13.5px}
+.callout.warn{border-left-color:var(--warn);background:var(--warn-bg)}
+.callout.bad{border-left-color:var(--bad);background:var(--bad-bg)}
+.callout.ok{border-left-color:var(--ok);background:var(--ok-bg)}
+.callout b{font-family:var(--font-display);color:var(--ink);font-size:13.5px}
+
+/* ---------- tabel pembanding ---------- */
+.cmp{width:100%;border-collapse:collapse;font-size:13px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.cmp th,.cmp td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+.cmp thead th{background:var(--surface-2);font-family:var(--font-mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);font-weight:500}
+.cmp tbody tr:last-child td{border-bottom:0}
+.cmp td:first-child{color:var(--ink);font-weight:500}
+.cmp .yes{color:var(--ok);font-weight:600}
+.cmp .no{color:var(--bad);font-weight:600}
+.cmp .mid{color:var(--warn);font-weight:600}
+
+/* ---------- daftar jebakan ---------- */
+.traps{display:grid;gap:12px}
+.trap{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
+@media (min-width:720px){.trap{grid-template-columns:240px minmax(0,1fr)}}
+.trap .t-l{background:var(--surface-2);padding:12px 14px;display:grid;gap:5px;align-content:start;border-bottom:1px solid var(--line)}
+@media (min-width:720px){.trap .t-l{border-bottom:0;border-right:1px solid var(--line)}}
+.trap .t-l .no{font-family:var(--font-mono);font-size:11px;color:var(--bad);letter-spacing:.06em}
+.trap .t-l b{font-family:var(--font-display);font-size:13.5px;line-height:1.25}
+.trap .t-r{padding:12px 14px;display:grid;gap:7px;font-size:13px;color:var(--ink-2)}
+.trap .t-r .fix{display:grid;grid-template-columns:auto 1fr;gap:6px;align-items:baseline}
+.trap .t-r .fix .k{font-family:var(--font-mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-3)}
+.trap .t-r code{font-size:12px}
+
+/* ---------- wireframe primitives ---------- */
+.wf{position:relative;background:var(--wf-bg);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);color:var(--wf-ink);font-size:10.5px;line-height:1.35;overflow:hidden;min-width:0}
+.chrome{display:flex;gap:8px;align-items:center;padding:6px 9px;border-bottom:1px solid var(--wf-hair);background:var(--wf-head)}
+.chrome .dot{width:6px;height:6px;border-radius:99px;background:var(--wf-dash);flex:none}
+.chrome .url{font-family:var(--font-mono);font-size:9.5px;color:var(--wf-dim);margin-left:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.chrome .who{margin-left:auto;font-size:9.5px;color:var(--wf-dim);white-space:nowrap}
+.grid2{display:grid;grid-template-columns:132px minmax(0,1fr);min-height:0}
+@media (max-width:640px){.grid2{grid-template-columns:42px minmax(0,1fr)} .ni span{display:none!important}}
+.rail{border-right:1px solid var(--wf-hair);background:var(--wf-soft);padding:8px 6px;display:grid;gap:3px;align-content:start;min-width:0}
+.rail .mark{width:18px;height:18px;border-radius:4px;background:var(--accent);color:var(--on-accent);font:700 9.5px/18px var(--font-display);text-align:center;margin:0 auto 6px}
+.ni{display:flex;gap:6px;align-items:center;padding:5px 7px;border-radius:4px;font-size:10px;color:var(--wf-dim);min-width:0}
+.ni i{width:8px;height:8px;border-radius:2px;background:var(--wf-line);flex:none}
+.ni span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ni.on{background:var(--wf-bg);color:var(--wf-ink);box-shadow:inset 2px 0 0 var(--accent);font-weight:500}
+.ni.on i{background:var(--accent)}
+.main{display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0}
+.tbar{display:flex;gap:7px;align-items:center;padding:7px 9px;border-bottom:1px solid var(--wf-hair);background:var(--wf-bg);flex-wrap:wrap;min-width:0}
+.sel{font-size:9.5px;padding:2px 6px;border:1px solid var(--wf-dash);border-radius:4px;background:var(--wf-soft);color:var(--wf-ink);white-space:nowrap}
+.sel.ev{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.sp{margin-left:auto}
+.body{padding:10px;display:grid;gap:8px;align-content:start;min-width:0}
+.ph{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ph b{font-family:var(--font-display);font-size:12.5px}
+.ph .sub{font-size:9.5px;color:var(--wf-dim)}
+.cols{display:grid;gap:7px;min-width:0}
+.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:640px){.c4{grid-template-columns:repeat(2,minmax(0,1fr))} .c3{grid-template-columns:1fr}}
+.box{border:1px dashed var(--wf-dash);border-radius:5px;background:var(--wf-soft);padding:7px;display:grid;gap:6px;min-width:0}
+.box.solid{border-style:solid;border-color:var(--wf-hair);background:var(--wf-bg)}
+.box .lb{font:500 8.5px/1 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--wf-dim)}
+.kpi{display:grid;gap:3px;border:1px solid var(--wf-hair);border-radius:5px;padding:6px 8px;background:var(--wf-bg);min-width:0}
+.kpi .lb{font:500 8.5px/1 var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--wf-dim)}
+.kpi b{font-family:var(--font-display);font-size:14px;font-variant-numeric:tabular-nums}
+.tbl{display:grid;gap:0;border:1px solid var(--wf-hair);border-radius:5px;overflow:hidden;min-width:0}
+.tr{display:grid;gap:6px;align-items:center;padding:5px 8px;border-bottom:1px solid var(--wf-hair);min-width:0}
+.tr:last-child{border-bottom:0}
+.tr.th{background:var(--wf-head);font:500 8.5px/1.2 var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--wf-dim)}
+.tr .c{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:9.5px}
+.tr .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.chip{display:inline-block;font:500 8.5px/1 var(--font-mono);padding:2.5px 6px;border-radius:99px;border:1px solid;white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}
+.chip.bad{background:var(--bad-bg);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+.chip.info{background:var(--info-bg);color:var(--info);border-color:color-mix(in srgb,var(--info) 30%,transparent)}
+.chip.mute{background:var(--wf-soft);color:var(--wf-dim);border-color:var(--wf-dash)}
+.chip.vio{background:color-mix(in srgb,var(--accent) 12%,var(--wf-bg));color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+.btn{display:inline-block;font-size:9.5px;padding:3.5px 8px;border-radius:4px;border:1px solid var(--wf-dash);background:var(--wf-bg);color:var(--wf-ink);white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
+.btn.off{opacity:.45}
+.field{display:grid;gap:3px}
+.field .lb{font-size:9px;color:var(--wf-dim)}
+.input{height:20px;border:1px solid var(--wf-dash);border-radius:4px;background:var(--wf-bg);padding:2px 6px;font-family:var(--font-mono);font-size:9.5px;color:var(--wf-ink);display:flex;align-items:center}
+.check-grid{display:flex;flex-wrap:wrap;gap:5px}
+.rpill{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border:1px solid var(--wf-hair);border-radius:4px;background:var(--wf-bg);font-family:var(--font-mono);font-size:8.5px;color:var(--wf-dim)}
+.rpill.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:500}
+.rpill.used{border-style:dashed;opacity:.55;text-decoration:line-through}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--wf-hair);flex-wrap:wrap}
+.tab{font-size:9.5px;padding:4px 8px;color:var(--wf-dim);border-bottom:2px solid transparent}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:500}
+.inbox{border-left:3px solid var(--info);background:var(--info-bg);color:var(--info);padding:6px 8px;border-radius:0 5px 5px 0;font-size:9.5px}
+.inbox.warn{border-left-color:var(--warn);background:var(--warn-bg);color:var(--warn)}
+.inbox.bad{border-left-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+.inbox.ok{border-left-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
+
+/* ---------- galeri shot ---------- */
+.shots{display:grid;gap:22px;grid-template-columns:1fr}
+@media (min-width:960px){.shots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.shot{display:grid;gap:9px;min-width:0;align-content:start;margin:0}
+.shot.wide{grid-column:1/-1}
+.cap{display:flex;gap:9px;align-items:baseline;flex-wrap:wrap}
+.cap .n{font-family:var(--font-mono);font-size:11px;color:var(--accent);font-weight:500;letter-spacing:.08em}
+.cap h3{font-size:1rem}
+.cap .path{font-family:var(--font-mono);font-size:11px;color:var(--ink-3);margin-left:auto}
+.note{border-left:3px solid var(--accent);background:var(--surface);border-radius:0 var(--r) var(--r) 0;padding:11px 13px;font-size:13px;color:var(--ink-2);line-height:1.6}
+.note > * + *{margin-top:5px}
+.note.gap{border-left-color:var(--warn)}
+.note b{font-family:var(--font-display);color:var(--ink);font-size:13px}
+
+/* ---------- diagram svg ---------- */
+figure.diagram{margin:0;display:grid;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 14px;overflow-x:auto}
+figure.diagram svg{width:100%;min-width:680px;height:auto;display:block;color:var(--ink)}
+figure.diagram figcaption{font-size:12.5px;color:var(--ink-2);max-width:86ch}
+
+footer{border-top:1px solid var(--line);margin-top:34px;padding-top:16px;display:flex;gap:14px;flex-wrap:wrap;font-family:var(--font-mono);font-size:12px;color:var(--ink-3)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-in">
+    <div class="brand">School CBT <span>/ sesi bergelombang per kelompok ruang</span></div>
+    <div class="r">
+      <span>rancangan teknis + wireframe · 4 plate</span>
+      <span>opsi 2: dukung multi-sesi utama disjoint</span>
+      <button class="theme-btn" type="button" onclick="const r=document.documentElement; r.dataset.theme = r.dataset.theme==='dark'?'light':'dark'">Tema</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="head">
+    <div class="eyebrow">Rancangan teknis + wireframe</div>
+    <h1>Memecah satu ujian ke beberapa sesi ruang (staggered start)</h1>
+    <p class="lede">Satu ujian besar (mis. <b>990 siswa di 33 ruang</b>) ingin dipecah menjadi <b>3 gelombang masuk</b>: Ruang 1–11 pukul <code>07:00</code>, Ruang 12–22 pukul <code>07:10</code>, dan Ruang 23–33 pukul <code>07:20</code> agar lonjakan login &amp; muat soal tidak menumpuk di server pada detik yang sama—tetapi tetap memakai <b>satu peta tempat duduk event</b>, <b>satu daftar nilai/analisis</b>, dan <b>jumlah pengawas yang sama</b>.</p>
+    <div class="scope">
+      <span class="tag">disjoint room waves</span>
+      <span class="tag">07:00 · 07:10 · 07:20</span>
+      <span class="tag">tanpa ujian duplikat</span>
+      <span class="tag">1 peta kursi event</span>
+      <span class="tag">pengawas tetap 33 slot</span>
+    </div>
+  </div>
+
+  <!-- ============================ A. KEPUTUSAN INTI ============================ -->
+  <section class="sec">
+    <header>
+      <h2><em>A</em> Mengapa ditolak hari ini &amp; model yang diusulkan</h2>
+      <p>Hari ini <code>PenempatanKocok::sebarEvent()</code> menolak bila sebuah ujian memiliki &gt;1 sesi utama, dan <code>petaSesi()</code> menuntut satu sesi memuat seluruh ruang event. Padahal untuk kasus 33 ruang dibagi 3 gelombang, tiap sesi memegang himpunan ruang yang <b>saling lepas (disjoint)</b>.</p>
+    </header>
+
+    <div class="prose">
+      <p class="lead">Aturan baru di <code>PenempatanKocok</code> &amp; <code>KonflikJadwal</code>: satu <code>exam_id</code> <strong>diperbolehkan</strong> memiliki lebih dari satu sesi utama (<code>jenis = utama</code>), <strong>selama dua syarat terpenuhi</strong>:</p>
+      <ul>
+        <li><strong>Ruang saling lepas (disjoint):</strong> tidak boleh ada <code>event_room_id</code> yang sama di dua sesi utama pada ujian yang sama (mis. <code>R-05</code> tidak boleh muncul di <code>S-01</code> dan <code>S-02</code>). Jika ganda, <code>KonflikJadwal</code> &amp; penyebaran menolaknya karena ambigu.</li>
+        <li><strong>Gabungan ruang lengkap:</strong> penyatuan (<em>union</em>) ruang seluruh sesi utama ujian tersebut mencakup 100% ruang event yang terisi peserta ujian itu.</li>
+        <li><strong>Pemetaan per gelombang:</strong> saat menyebar benih, siswa yang di peta event duduk di <code>R-01..R-11</code> dipetakan ke <code>S-01</code>, siswa di <code>R-12..R-22</code> ke <code>S-02</code>, dan <code>R-23..R-33</code> ke <code>S-03</code>. Baris <code>exam_participants</code> siswa tetap 1 per ujian, hanya <code>exam_session_id</code> dan <code>exam_session_room_id</code>-nya menunjuk ke gelombang masing-masing.</li>
+      </ul>
+    </div>
+
+    <figure class="diagram">
+      <svg viewBox="0 0 920 310" role="img" aria-label="Arsitektur satu ujian dipecah menjadi tiga sesi utama disjoint: S-01 (R-01..R-11 jam 07:00), S-02 (R-12..R-22 jam 07:10), S-03 (R-23..R-33 jam 07:20), dipetakan dari satu peta kursi event.">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+          <marker id="arAcc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
+          </marker>
+          <marker id="arOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"/>
+          </marker>
+        </defs>
+
+        <!-- Peta event tunggal -->
+        <rect x="20" y="34" width="210" height="96" rx="8" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="1.5"/>
+        <text x="125" y="58" text-anchor="middle" font-family="Archivo,sans-serif" font-size="12.5" font-weight="700" fill="currentColor">Peta Ruang Event</text>
+        <text x="125" y="77" text-anchor="middle" font-family="'IBM Plex Mono',monospace" font-size="10.5" fill="var(--accent)">Benih #K7M9 · 990 siswa</text>
+        <text x="125" y="96" text-anchor="middle" font-family="'IBM Plex Sans',sans-serif" font-size="10.5" fill="currentColor" opacity=".8">R-01..R-33 (33 ruang)</text>
+        <text x="125" y="114" text-anchor="middle" font-family="'IBM Plex Mono',monospace" font-size="9.5" fill="currentColor" opacity=".65">1 siswa = 1 ruang tetap</text>
+
+        <!-- Ujian tunggal -->
+        <rect x="20" y="178" width="210" height="96" rx="8" fill="var(--surface-2)" stroke="currentColor" stroke-width="1.4"/>
+        <text x="125" y="204" text-anchor="middle" font-family="Archivo,sans-serif" font-size="12.5" font-weight="700" fill="currentColor">Ujian #3 (Tunggal)</text>
+        <text x="125" y="223" text-anchor="middle" font-family="'IBM Plex Sans',sans-serif" font-size="11" fill="currentColor" opacity=".85">Bahasa Indonesia · Semua</text>
+        <text x="125" y="242" text-anchor="middle" font-family="'IBM Plex Mono',monospace" font-size="10" fill="currentColor" opacity=".65">Durasi 90 mnt · 1 rekap nilai</text>
+        <text x="125" y="259" text-anchor="middle" font-family="'IBM Plex Mono',monospace" font-size="9.5" fill="var(--ok)">3 sesi utama saling lepas</text>
+
+        <!-- Panah dari Ujian ke 3 gelombang -->
+        <path d="M230,206 L332,68" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar)" opacity=".7"/>
+        <path d="M230,226 L332,158" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar)" opacity=".7"/>
+        <path d="M230,246 L332,248" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar)" opacity=".7"/>
+
+        <!-- Panah dari Peta ke 3 gelombang (filter ruang) -->
+        <path d="M230,68 L332,56" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arAcc)"/>
+        <path d="M230,86 L332,146" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arAcc)"/>
+        <path d="M230,104 L332,236" fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arAcc)"/>
+
+        <!-- Gelombang 1 -->
+        <rect x="340" y="24" width="280" height="72" rx="8" fill="var(--ok-bg)" stroke="var(--ok)" stroke-width="1.4"/>
+        <text x="354" y="45" font-family="Archivo,sans-serif" font-size="12" font-weight="700" fill="currentColor">S-01 · Gelombang 1</text>
+        <text x="606" y="45" text-anchor="end" font-family="'IBM Plex Mono',monospace" font-size="10.5" font-weight="600" fill="var(--ok)">07:00 – 08:30</text>
+        <text x="354" y="64" font-family="'IBM Plex Mono',monospace" font-size="10.5" fill="currentColor">Ruang: R-01 s.d. R-11 (11 ruang)</text>
+        <text x="354" y="81" font-family="'IBM Plex Sans',sans-serif" font-size="10.5" fill="currentColor" opacity=".8">330 peserta · Token &amp; pengawas gelombang 1</text>
+
+        <!-- Gelombang 2 -->
+        <rect x="340" y="114" width="280" height="72" rx="8" fill="var(--info-bg)" stroke="var(--info)" stroke-width="1.4"/>
+        <text x="354" y="135" font-family="Archivo,sans-serif" font-size="12" font-weight="700" fill="currentColor">S-02 · Gelombang 2</text>
+        <text x="606" y="135" text-anchor="end" font-family="'IBM Plex Mono',monospace" font-size="10.5" font-weight="600" fill="var(--info)">07:10 – 08:40</text>
+        <text x="354" y="154" font-family="'IBM Plex Mono',monospace" font-size="10.5" fill="currentColor">Ruang: R-12 s.d. R-22 (11 ruang)</text>
+        <text x="354" y="171" font-family="'IBM Plex Sans',sans-serif" font-size="10.5" fill="currentColor" opacity=".8">330 peserta · Buka login +10 menit</text>
+
+        <!-- Gelombang 3 -->
+        <rect x="340" y="204" width="280" height="72" rx="8" fill="var(--warn-bg)" stroke="var(--warn)" stroke-width="1.4"/>
+        <text x="354" y="225" font-family="Archivo,sans-serif" font-size="12" font-weight="700" fill="currentColor">S-03 · Gelombang 3</text>
+        <text x="606" y="225" text-anchor="end" font-family="'IBM Plex Mono',monospace" font-size="10.5" font-weight="600" fill="var(--warn)">07:20 – 08:50</text>
+        <text x="354" y="244" font-family="'IBM Plex Mono',monospace" font-size="10.5" fill="currentColor">Ruang: R-23 s.d. R-33 (11 ruang)</text>
+        <text x="354" y="261" font-family="'IBM Plex Sans',sans-serif" font-size="10.5" fill="currentColor" opacity=".8">330 peserta · Buka login +20 menit</text>
+
+        <!-- Hasil ke server / pengawas -->
+        <path d="M620,60 L692,110" fill="none" stroke="var(--ok)" stroke-width="1.3" marker-end="url(#arOk)"/>
+        <path d="M620,150 L692,150" fill="none" stroke="var(--ok)" stroke-width="1.3" marker-end="url(#arOk)"/>
+        <path d="M620,240 L692,190" fill="none" stroke="var(--ok)" stroke-width="1.3" marker-end="url(#arOk)"/>
+
+        <rect x="700" y="76" width="200" height="148" rx="8" fill="var(--surface-2)" stroke="var(--ok)" stroke-width="1.4"/>
+        <text x="800" y="102" text-anchor="middle" font-family="Archivo,sans-serif" font-size="12" font-weight="700" fill="currentColor">Dampak Operasional</text>
+        <text x="716" y="128" font-family="'IBM Plex Sans',sans-serif" font-size="10.5" fill="currentColor">• Puncak login terbagi 1/3</text>
+        <text x="716" y="148" font-family="'IBM Plex Sans',sans-serif" font-size="10.5" fill="currentColor">• Total pengawas tetap 33</text>
+        <text x="716" y="168" font-family="'IBM Plex Sans',sans-serif" font-size="10.5" fill="currentColor">• Kartu/denah tak berubah</text>
+        <text x="716" y="188" font-family="'IBM Plex Sans',sans-serif" font-size="10.5" fill="currentColor">• Siswa R-12+ terkunci s/d</text>
+        <text x="724" y="203" font-family="'IBM Plex Mono',monospace" font-size="10" fill="var(--ok)">07:10 secara sistem</text>
+      </svg>
+      <figcaption>Satu ujian tetap menghasilkan satu daftar nilai dan memakai satu peta tempat duduk event (<code>R-01..R-33</code>). Yang berubah hanya <code>petaSesi()</code> dan <code>sebarEvent()</code>: ketika sebuah ujian punya lebih dari satu sesi utama, masing-masing sesi hanya menerima peserta yang ruang event-nya terdaftar di sesi itu, dan kelengkapan diukur pada <em>gabungan</em> seluruh sesi utama ujian tersebut.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============================ B. WIREFRAME ============================ -->
+  <section class="sec">
+    <header>
+      <h2><em>B</em> Wireframe perubahan layar Admin (4 plate)</h2>
+      <p>Desain ini mempertahankan layout <code>Admin/Event/Sesi.tsx</code>, <code>Admin/Event/Penempatan.tsx</code>, <code>Admin/Event/Peluncuran.tsx</code>, dan <code>Admin/Event/Pengawas.tsx</code> yang sudah ada, dengan penambahan kontrol seminimal mungkin agar operator tidak perlu mencentang 33 ruang berkali-kali secara manual.</p>
+    </header>
+
+    <div class="shots">
+
+      <!-- PLATE 01 -->
+      <figure class="shot wide">
+        <figcaption class="cap">
+          <span class="n">PLATE 01</span>
+          <h3>Jadwal &amp; sesi — strip cakupan ruang + generator gelombang cepat</h3>
+          <span class="path">/admin/events/1/jadwal/3/sesi</span>
+        </figcaption>
+
+        <div class="wf">
+          <div class="chrome">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="url">http://cbtsatria.test/admin/events/1/jadwal/3/sesi</span>
+            <span class="who">Admin · UJ-03 Bahasa Indonesia</span>
+          </div>
+          <div class="grid2">
+            <aside class="rail">
+              <div class="mark">C</div>
+              <div class="ni"><i></i><span>Event</span></div>
+              <div class="ni on"><i></i><span>Jadwal &amp; sesi</span></div>
+              <div class="ni"><i></i><span>Penempatan</span></div>
+              <div class="ni"><i></i><span>Pengawas</span></div>
+              <div class="ni"><i></i><span>Peluncuran</span></div>
+            </aside>
+            <div class="main">
+              <div class="tbar">
+                <span class="sel ev">Event: PAT Genap 2026</span>
+                <span class="sp"></span>
+                <span class="btn">Kembali ke ujian</span>
+                <span class="btn">Deteksi konflik</span>
+                <span class="btn">Bagi gelombang otomatis</span>
+                <span class="btn pri">Tambah sesi</span>
+              </div>
+              <div class="body">
+                <div class="cols c4">
+                  <div class="kpi"><span class="lb">Sesi ujian ini</span><b>3</b></div>
+                  <div class="kpi"><span class="lb">Durasi (menit)</span><b>90</b></div>
+                  <div class="kpi"><span class="lb">Konflik jadwal</span><b style="color:var(--ok)">0</b></div>
+                  <div class="kpi"><span class="lb">Cakupan ruang</span><b style="color:var(--ok)">33 / 33</b></div>
+                </div>
+
+                <!-- Strip cakupan multi-sesi -->
+                <div class="inbox ok">
+                  <b>Cakupan gelombang ruang lengkap (33 dari 33 ruang event terpasang)</b> — Tidak ada ruang ganda di sesi utama. Peserta pada laman Penempatan otomatis mengikuti ruang gelombangnya masing-masing.
+                </div>
+
+                <!-- Panel Form Bagi Gelombang / FormSesi yang ditingkatkan -->
+                <div class="cols c2">
+                  <div class="box solid">
+                    <div class="ph">
+                      <b>Baru: Bagi gelombang otomatis (opsional)</b>
+                      <span class="sub">Sekali klik pecah 33 ruang menjadi N sesi bergeser</span>
+                    </div>
+                    <div class="cols c3">
+                      <div class="field"><span class="lb">Mulai gelombang 1</span><div class="input">07:00</div></div>
+                      <div class="field"><span class="lb">Jeda antar gelombang</span><div class="input">+10 menit</div></div>
+                      <div class="field"><span class="lb">Ruang / gelombang</span><div class="input">11 ruang</div></div>
+                    </div>
+                    <div class="cols c2">
+                      <div class="field"><span class="lb">Jendela batas mulai</span><div class="input">+30 mnt dr buka</div></div>
+                      <div class="field"><span class="lb">Batas akhir mutlak</span><div class="input">+90 mnt dr buka</div></div>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                      <span class="chip info">Pratinjau: 3 sesi (R-01..11, R-12..22, R-23..33)</span>
+                      <span class="sp"></span>
+                      <span class="btn pri">Buat 3 gelombang</span>
+                    </div>
+                  </div>
+
+                  <div class="box solid">
+                    <div class="ph">
+                      <b>FormSesi manual (mode tambah / ubah)</b>
+                      <span class="sub">Pemilih cepat mencegah salah centang ruang</span>
+                    </div>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+                      <span class="lb">Pilih cepat:</span>
+                      <span class="btn">Semua belum terpakai (22)</span>
+                      <span class="btn">11 ruang pertama bebas</span>
+                      <span class="btn">Kosongkan</span>
+                    </div>
+                    <div class="check-grid">
+                      <span class="rpill used">R-01 (S-01)</span>
+                      <span class="rpill used">R-11 (S-01)</span>
+                      <span class="rpill on">✓ R-12</span>
+                      <span class="rpill on">✓ R-13</span>
+                      <span class="rpill on">✓ … R-22</span>
+                      <span class="rpill">R-23</span>
+                      <span class="rpill">R-33</span>
+                    </div>
+                    <div style="font-size:9px;color:var(--wf-dim)">Ruang yang sudah dipakai sesi utama lain (mis. R-01..R-11 di S-01) ditandai abu-abu/terpakai agar tidak dobel centang.</div>
+                  </div>
+                </div>
+
+                <!-- Tabel sesi hasil pemecahan -->
+                <div class="tbl">
+                  <div class="tr th" style="grid-template-columns:1.6fr 1.1fr 1.3fr .8fr .7fr .9fr">
+                    <div class="c">Sesi &amp; Gelombang</div>
+                    <div class="c">Jendela Waktu</div>
+                    <div class="c">Ruang Terpasang</div>
+                    <div class="c">Peserta</div>
+                    <div class="c">Status</div>
+                    <div class="c" style="text-align:right">Aksi</div>
+                  </div>
+                  <div class="tr" style="grid-template-columns:1.6fr 1.1fr 1.3fr .8fr .7fr .9fr">
+                    <div class="c"><b>S-01</b> · Bahasa Indonesia <span class="chip ok">gel. 1</span></div>
+                    <div class="c mono">07:00 – 08:30</div>
+                    <div class="c mono">R-01..R-11 (11 ruang)</div>
+                    <div class="c mono">330</div>
+                    <div class="c"><span class="chip info">Siap</span></div>
+                    <div class="c" style="text-align:right"><span class="btn pri">Buka</span> <span class="btn">Ubah</span></div>
+                  </div>
+                  <div class="tr" style="grid-template-columns:1.6fr 1.1fr 1.3fr .8fr .7fr .9fr">
+                    <div class="c"><b>S-02</b> · Bahasa Indonesia <span class="chip info">gel. 2</span></div>
+                    <div class="c mono">07:10 – 08:40</div>
+                    <div class="c mono">R-12..R-22 (11 ruang)</div>
+                    <div class="c mono">330</div>
+                    <div class="c"><span class="chip mute">Draft</span></div>
+                    <div class="c" style="text-align:right"><span class="btn">Siapkan</span> <span class="btn">Ubah</span></div>
+                  </div>
+                  <div class="tr" style="grid-template-columns:1.6fr 1.1fr 1.3fr .8fr .7fr .9fr">
+                    <div class="c"><b>S-03</b> · Bahasa Indonesia <span class="chip warn">gel. 3</span></div>
+                    <div class="c mono">07:20 – 08:50</div>
+                    <div class="c mono">R-23..R-33 (11 ruang)</div>
+                    <div class="c mono">330</div>
+                    <div class="c"><span class="chip mute">Draft</span></div>
+                    <div class="c" style="text-align:right"><span class="btn">Siapkan</span> <span class="btn">Ubah</span></div>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          <b>Mengapa ada strip Cakupan Ruang &amp; tombol "11 ruang pertama bebas"?</b>
+          Mengelola 33 checkbox secara manual rawan terlewat 1 ruang (mis. R-22 lupa dicentang di S-02 dan S-03) atau tercentang ganda. Tombol <b>Bagi gelombang otomatis</b> dan indikator <b>Cakupan ruang 33/33</b> membuat Admin langsung tahu sebelum melangkah ke halaman Penempatan.
+        </div>
+      </figure>
+
+      <!-- PLATE 02 -->
+      <figure class="shot wide">
+        <figcaption class="cap">
+          <span class="n">PLATE 02</span>
+          <h3>Penempatan — tab Kelayakan sesi mendukung sesi bergelombang</h3>
+          <span class="path">/admin/events/1/penempatan · tab Kelayakan sesi</span>
+        </figcaption>
+
+        <div class="wf">
+          <div class="chrome">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="url">http://cbtsatria.test/admin/events/1/penempatan</span>
+            <span class="who">Benih #K7M9 · 990 peserta</span>
+          </div>
+          <div class="body">
+            <div class="tabs">
+              <span class="tab">Susunan &amp; sebar</span>
+              <span class="tab on">Kelayakan sesi (5)</span>
+              <span class="tab">Rincian ruang (33)</span>
+              <span class="tab">Riwayat benih</span>
+              <span class="sp"></span>
+              <span class="btn pri">Sebar ke semua sesi</span>
+            </div>
+
+            <div class="cols c2">
+              <!-- Sebelum -->
+              <div class="box">
+                <div class="lb" style="color:var(--bad)">SEBELUM (kondisi kode saat ini — DITOLAK)</div>
+                <div class="tbl">
+                  <div class="tr" style="grid-template-columns:1fr .6fr 1.6fr">
+                    <div class="c"><b>S-01</b> · B. Indo <span class="mono">07:00</span></div>
+                    <div class="c mono">11 rg</div>
+                    <div class="c" style="color:var(--bad)">belum memakai R-12..R-33; 660 tanpa kursi</div>
+                  </div>
+                  <div class="tr" style="grid-template-columns:1fr .6fr 1.6fr">
+                    <div class="c"><b>S-02</b> · B. Indo <span class="mono">07:10</span></div>
+                    <div class="c mono">11 rg</div>
+                    <div class="c" style="color:var(--bad)">belum memakai R-01..11, 23..33; 660 tanpa kursi</div>
+                  </div>
+                </div>
+                <div class="inbox bad"><code>sebarEvent()</code> melempar DomainException: "ujian 3 punya 3 sesi utama".</div>
+              </div>
+
+              <!-- Sesudah -->
+              <div class="box solid">
+                <div class="lb" style="color:var(--ok)">SESUDAH (dukungan multi-sesi ruang terpisah — LOLOS)</div>
+                <div class="tbl">
+                  <div class="tr" style="grid-template-columns:1fr .55fr .55fr 1.4fr .8fr">
+                    <div class="c"><b>S-01</b> · B. Indo <span class="mono">07:00</span></div>
+                    <div class="c mono">11 rg</div>
+                    <div class="c mono">330 ps</div>
+                    <div class="c" style="color:var(--ok)">siap · gelombang 1/3 (330/990)</div>
+                    <div class="c"><span class="btn pri">Pakai</span></div>
+                  </div>
+                  <div class="tr" style="grid-template-columns:1fr .55fr .55fr 1.4fr .8fr">
+                    <div class="c"><b>S-02</b> · B. Indo <span class="mono">07:10</span></div>
+                    <div class="c mono">11 rg</div>
+                    <div class="c mono">330 ps</div>
+                    <div class="c" style="color:var(--ok)">siap · gelombang 2/3 (330/990)</div>
+                    <div class="c"><span class="btn pri">Pakai</span></div>
+                  </div>
+                  <div class="tr" style="grid-template-columns:1fr .55fr .55fr 1.4fr .8fr">
+                    <div class="c"><b>S-03</b> · B. Indo <span class="mono">07:20</span></div>
+                    <div class="c mono">11 rg</div>
+                    <div class="c mono">330 ps</div>
+                    <div class="c" style="color:var(--ok)">siap · gelombang 3/3 (330/990)</div>
+                    <div class="c"><span class="btn pri">Pakai</span></div>
+                  </div>
+                </div>
+                <div class="inbox ok">Gabungan 3 sesi utama UJ-03 mencakup 33 ruang &amp; 990/990 peserta tanpa irisan ruang.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          <b>Perubahan inti di backend <code>PenempatanKocok</code>:</b>
+          <code>petaSesi()</code> menerima konteks apakah sesi ini bagian dari grup gelombang multi-sesi. Jika ya, <code>ruang_hilang</code> tidak menyalahkan R-12..R-33 pada S-01 (karena ruang tersebut dimiliki S-02 &amp; S-03), melainkan memvalidasi <b>di level ujian</b> bahwa <i>union</i> ruang S-01 + S-02 + S-03 lengkap dan bebas duplikasi.
+        </div>
+      </figure>
+
+      <!-- PLATE 03 -->
+      <figure class="shot">
+        <figcaption class="cap">
+          <span class="n">PLATE 03</span>
+          <h3>Peluncuran &amp; Token Hari-H</h3>
+          <span class="path">/admin/events/1/peluncuran</span>
+        </figcaption>
+
+        <div class="wf">
+          <div class="chrome">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="url">.../peluncuran</span>
+            <span class="who">07:08 WIB</span>
+          </div>
+          <div class="body">
+            <div class="ph">
+              <b>Bahasa Indonesia (UJ-03)</b>
+              <span class="sub">3 gelombang ruang · 990 peserta</span>
+            </div>
+            <div class="tbl">
+              <div class="tr th" style="grid-template-columns:.9fr 1fr .8fr 1fr">
+                <div class="c">Sesi &amp; Ruang</div>
+                <div class="c">Status / Waktu</div>
+                <div class="c">Login</div>
+                <div class="c">Token / Aksi</div>
+              </div>
+              <div class="tr" style="grid-template-columns:.9fr 1fr .8fr 1fr">
+                <div class="c"><b>S-01</b> · R-01..11</div>
+                <div class="c"><span class="chip ok">Berjalan</span> <span class="mono">07:00</span></div>
+                <div class="c mono">326 / 330</div>
+                <div class="c"><span class="chip vio">TKN: A94K</span></div>
+              </div>
+              <div class="tr" style="grid-template-columns:.9fr 1fr .8fr 1fr">
+                <div class="c"><b>S-02</b> · R-12..22</div>
+                <div class="c"><span class="chip info">Siap</span> <span class="mono">07:10</span></div>
+                <div class="c mono">0 / 330</div>
+                <div class="c"><span class="btn pri">Buka (-2m)</span></div>
+              </div>
+              <div class="tr" style="grid-template-columns:.9fr 1fr .8fr 1fr">
+                <div class="c"><b>S-03</b> · R-23..33</div>
+                <div class="c"><span class="chip mute">Siap</span> <span class="mono">07:20</span></div>
+                <div class="c mono">0 / 330</div>
+                <div class="c"><span class="btn">Buka (-12m)</span></div>
+              </div>
+            </div>
+            <div class="inbox">
+              Siswa di R-12..R-22 yang mencoba masuk pukul 07:05 otomatis tertahan di ruang tunggu: <i>"Sesi gelombang Anda (S-02) baru dibuka pukul 07:10"</i>.
+            </div>
+          </div>
+        </div>
+
+        <div class="note">
+          Setiap sesi gelombang memegang jendela akses &amp; statusnya sendiri (atau dibuka bertahap oleh operator). Beban puncak server langsung terpecah: maksimal 330 siswa login &amp; menarik soal pada satu waktu, bukan 990 sekaligus.
+        </div>
+      </figure>
+
+      <!-- PLATE 04 -->
+      <figure class="shot">
+        <figcaption class="cap">
+          <span class="n">PLATE 04</span>
+          <h3>Pengawas &amp; Pengecualian</h3>
+          <span class="path">/admin/events/1/pengawas</span>
+        </figcaption>
+
+        <div class="wf">
+          <div class="chrome">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="url">.../pengawas</span>
+            <span class="who">Total slot UJ-03: 33 (bukan 99)</span>
+          </div>
+          <div class="body">
+            <div class="cols c3">
+              <div class="kpi"><span class="lb">S-01 (07:00)</span><b>11 slot</b></div>
+              <div class="kpi"><span class="lb">S-02 (07:10)</span><b>11 slot</b></div>
+              <div class="kpi"><span class="lb">S-03 (07:20)</span><b>11 slot</b></div>
+            </div>
+            <div class="box solid">
+              <div class="ph"><b>Pengecualian pengawas berhalangan</b></div>
+              <div class="field">
+                <span class="lb">Guru: Budi Santoso, S.Pd · Alasan: Mengajar kelas lain</span>
+              </div>
+              <div style="display:grid;gap:4px">
+                <div class="check-grid">
+                  <span class="rpill on">✓ S-01 (07:00)</span>
+                  <span class="rpill on">✓ S-02 (07:10)</span>
+                  <span class="rpill on">✓ S-03 (07:20)</span>
+                </div>
+                <div style="font-size:9px;color:var(--wf-dim)">Centang cepat: <b>Terapkan ke semua sesi ujian ini yang jamnya beririsan</b> (mengisi <code>SupervisorSessionExclusion</code> untuk S-01, S-02, S-03 sekaligus).</div>
+              </div>
+            </div>
+            <div class="inbox warn">
+              Aturan bentrok waktu tetap aktif: pengawas di R-01 (07:00–08:30) tidak bisa merangkap R-12 (07:10–08:40) karena jamnya beririsan.
+            </div>
+          </div>
+        </div>
+
+        <div class="note gap">
+          <b>UX kecil namun krusial:</b> Karena pengecualian disimpan per <code>exam_session_id</code>, tanpa tombol <i>"terapkan ke semua gelombang jam beririsan"</i>, Admin harus mengklik izin guru yang sama sebanyak 3 kali untuk 1 mata pelajaran pagi itu.
+        </div>
+      </figure>
+
+    </div>
+  </section>
+
+  <!-- ============================ C. RINGKASAN & JEBAKAN TEKNIS ============================ -->
+  <section class="sec">
+    <header>
+      <h2><em>C</em> Ringkasan perubahan modul &amp; jebakan yang harus dijaga</h2>
+      <p>Daftar titik kode yang terdampak saat mengimplementasikan dukungan multi-sesi ruang terpisah, serta kasus batas yang harus dikunci dengan test.</p>
+    </header>
+
+    <table class="cmp">
+      <thead>
+        <tr>
+          <th>Komponen / Berkas</th>
+          <th>Perilaku Saat Ini</th>
+          <th>Perubahan untuk Gelombang Ruang</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>PenempatanKocok::sebarEvent()</code></td>
+          <td class="no">Menolak jika <code>$utama->count() > 1</code></td>
+          <td class="yes">Izinkan &gt;1 sesi utama jika ruang antar-sesi disjoint dan gabungannya mencakup seluruh ruang terisi peserta ujian.</td>
+        </tr>
+        <tr>
+          <td><code>PenempatanKocok::petaSesi()</code></td>
+          <td class="no">Memeriksa 1 sesi vs 100% ruang event &amp; peserta ujian</td>
+          <td class="yes">Saat dipanggil dalam konteks multi-sesi, hanya memetakan peserta yang ruang event-nya ada di sesi target; cek kelengkapan dilakukan di level gabungan ujian.</td>
+        </tr>
+        <tr>
+          <td><code>KonflikJadwal</code></td>
+          <td class="mid">Hanya cek bentrok ruang antar sesi berbeda</td>
+          <td class="yes">Tambah pemeriksaan: 2 sesi utama di <b>ujian yang sama</b> dilarang memakai <code>event_room_id</code> yang sama (duplikat antar gelombang).</td>
+        </tr>
+        <tr>
+          <td><code>SesiService</code> + <code>ExamJadwalController</code></td>
+          <td class="mid">Tambah sesi satu per satu, default mencentang semua ruang</td>
+          <td class="yes">Endpoint/helper opsional buat gelombang batch + tanda ruang yang sudah terpakai sesi utama lain di <code>FormSesi</code>.</td>
+        </tr>
+        <tr>
+          <td><code>PenempatanService::sebarKeRuang()</code></td>
+          <td class="yes">Sudah aman (mengubah <code>exam_session_id</code> &amp; hanya menyentuh ruang sesi target)</td>
+          <td class="yes">Tetap aman; bungkus loop penyebaran seluruh gelombang dalam satu transaksi agar tidak setengah jadi saat gagal.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="traps">
+      <div class="trap">
+        <div class="t-l">
+          <span class="no">JEBAKAN 01</span>
+          <b>Pindah ruang lintas gelombang di Hari-H</b>
+        </div>
+        <div class="t-r">
+          <p>Saat ujian berlangsung, bila pengawas/operator memindahkan siswa dari <code>R-05</code> (S-01 jam 07:00) ke <code>R-15</code> (S-02 jam 07:10) lewat <code>PemantauanEventController::pindahRuang()</code>, <code>exam_session_id</code> siswa juga harus ikut berpindah ke <code>S-02</code> (atau batasi pindah ruang hanya ke sesama ruang di sesi yang sama).</p>
+          <div class="fix"><span class="k">SOLUSI</span><span>Sinkronkan <code>exam_session_id = $ruangBaru->exam_session_id</code> saat pindah ruang jika ruang tujuan beda sesi.</span></div>
+        </div>
+      </div>
+
+      <div class="trap">
+        <div class="t-l">
+          <span class="no">JEBAKAN 02</span>
+          <b>Pakai ulang penempatan per 1 sesi (<code>pakaiSesi</code>)</b>
+        </div>
+        <div class="t-r">
+          <p>Jika Admin klik <i>Pakai penempatan</i> hanya untuk <code>S-01</code> (misal setelah ubah ruang <code>S-01</code>), <code>pakaiSesi()</code> harus memvalidasi bahwa <code>S-02</code> dan <code>S-03</code> bersama <code>S-01</code> masih membentuk gabungan ruang yang lengkap dan disjoint.</p>
+          <div class="fix"><span class="k">SOLUSI</span><span>Validasi irisan ruang dengan sesi utama saudara di ujian yang sama sebelum menulis ke database.</span></div>
+        </div>
+      </div>
+
+      <div class="trap">
+        <div class="t-l">
+          <span class="no">JEBAKAN 03</span>
+          <b>Sesi susulan tidak boleh ikut hitungan gelombang</b>
+        </div>
+        <div class="t-r">
+          <p>Satu ujian bisa memiliki 3 sesi utama gelombang (<code>S-01..S-03</code>) <b>plus</b> 1 sesi susulan di tanggal berbeda yang memakai ruang <code>R-01</code>. Pengecekan disjoint hanya berlaku di antara sesi <code>jenis = utama</code>; sesi <code>jenis = susulan</code> tetap dilewati sebagaimana aturan saat ini.</p>
+          <div class="fix"><span class="k">SOLUSI</span><span>Filter <code>->reject(fn ($s) => $s->susulan())</code> di semua validasi gelombang.</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>docs/design/wireframe-sesi-bergelombang.html</span>
+    <span>dibuat sebagai pratinjau rancangan sebelum implementasi kode</span>
+  </footer>
+
+</div>
+</body>
+</html>

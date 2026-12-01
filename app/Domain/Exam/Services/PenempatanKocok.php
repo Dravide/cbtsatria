@@ -13,6 +13,7 @@ use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Exam\Models\ExamSessionRoom;
 use DomainException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Kocokan penempatan peserta berbenih di tingkat ruang event (`event_room_id`).
@@ -668,14 +669,45 @@ class PenempatanKocok
      *     tidak_ditempatkan: array<int, string>
      * }
      */
-    public function petaSesi(SchoolEvent $event, ExamSession $sesi, array $perRuang): array
-    {
-        $ruangSesi = ExamSessionRoom::query()
-            ->where('exam_session_id', $sesi->id)
+    public function petaSesi(
+        SchoolEvent $event,
+        ExamSession $sesi,
+        array $perRuang,
+        ?Collection $sesiUtamaUjian = null,
+    ): array {
+        $sesiUtama = ($sesi->susulan())
+            ? collect([$sesi])
+            : ($sesiUtamaUjian ?? ExamSession::query()
+                ->where('exam_id', $sesi->exam_id)
+                ->where('jenis', '!=', 'susulan')
+                ->orderBy('access_opens_at')
+                ->orderBy('id')
+                ->get());
+
+        $multiGelombang = ! $sesi->susulan() && $sesiUtama->count() > 1;
+
+        $ruangSemua = ExamSessionRoom::query()
+            ->whereIn('exam_session_id', $multiGelombang ? $sesiUtama->pluck('id') : [$sesi->id])
             // Kolom capacity wajib dimuat agar kapasitasEfektif() tidak jatuh ke 0.
             ->with('eventRoom.room:id,code,capacity')
-            ->get()
+            ->get();
+
+        $ruangSesi = $ruangSemua
+            ->where('exam_session_id', $sesi->id)
             ->keyBy('event_room_id');
+
+        $ruangGanda = [];
+        $pemilikGelombang = [];
+
+        foreach ($ruangSemua->groupBy('event_room_id') as $idRuangEvent => $barisRuang) {
+            if ($multiGelombang && $barisRuang->count() > 1) {
+                $kode = $barisRuang->first()?->eventRoom?->room?->code
+                    ?? $this->kodeRuangEvent($event, (int) $idRuangEvent);
+                $ruangGanda[] = $kode;
+            }
+
+            $pemilikGelombang[(int) $idRuangEvent] = true;
+        }
 
         $pesertaUjian = ExamParticipant::query()
             ->where('exam_id', $sesi->exam_id)
@@ -685,13 +717,27 @@ class PenempatanKocok
         $peta = [];
         $ruangHilang = [];
         $muatan = [];
+        $terpetakanSemua = [];
 
         foreach ($perRuang as $idRuangEvent => $anggota) {
+            $idRuangInt = (int) $idRuangEvent;
             $ruang = $ruangSesi->get($idRuangEvent);
 
             if ($ruang === null) {
+                if ($multiGelombang && isset($pemilikGelombang[$idRuangInt])) {
+                    foreach ($anggota as $p) {
+                        $idPesertaUjian = $pesertaUjian->get($p->student_id);
+
+                        if ($idPesertaUjian !== null) {
+                            $terpetakanSemua[$idPesertaUjian] = true;
+                        }
+                    }
+
+                    continue;
+                }
+
                 if ($anggota !== []) {
-                    $ruangHilang[] = $this->kodeRuangEvent($event, $idRuangEvent);
+                    $ruangHilang[] = $this->kodeRuangEvent($event, $idRuangInt);
                 }
 
                 continue;
@@ -705,7 +751,8 @@ class PenempatanKocok
                 }
 
                 $peta[$idPesertaUjian] = $ruang->id;
-                $muatan[$idRuangEvent] = ($muatan[$idRuangEvent] ?? 0) + 1;
+                $terpetakanSemua[$idPesertaUjian] = true;
+                $muatan[$idRuangInt] = ($muatan[$idRuangInt] ?? 0) + 1;
             }
         }
 
@@ -713,7 +760,7 @@ class PenempatanKocok
         $tidakDitempatkan = [];
 
         foreach ($ruangSesi as $idRuangEvent => $ruang) {
-            $jumlah = $muatan[$idRuangEvent] ?? 0;
+            $jumlah = $muatan[(int) $idRuangEvent] ?? 0;
 
             if ($jumlah > $ruang->kapasitasEfektif()) {
                 $kode = $ruang->eventRoom?->room?->code ?? "ruang #{$idRuangEvent}";
@@ -721,22 +768,42 @@ class PenempatanKocok
             }
         }
 
+        $ruangKosong = $multiGelombang && $ruangSesi->isEmpty();
+
+        $sudahTerpetakan = $multiGelombang ? $terpetakanSemua : $peta;
         $tanpaKursi = ExamParticipant::query()
             ->where('exam_id', $sesi->exam_id)
             ->where('status', ExamParticipant::STATUS_TERDAFTAR)
-            ->whereNotIn('id', $peta === [] ? [0] : array_keys($peta))
+            ->whereNotIn('id', $sudahTerpetakan === [] ? [0] : array_keys($sudahTerpetakan))
             ->count();
 
         if ($tanpaKursi > 0) {
             $tidakDitempatkan[] = $tanpaKursi.' peserta tanpa kursi';
         }
 
+        $gelombang = null;
+
+        if ($multiGelombang) {
+            $urutan = $sesiUtama->values()->search(fn (ExamSession $s) => (int) $s->id === (int) $sesi->id);
+            $gelombang = [
+                'nomor' => $urutan === false ? 1 : $urutan + 1,
+                'total' => $sesiUtama->count(),
+            ];
+        }
+
         return [
             'peta' => $peta,
-            'lengkap' => $ruangHilang === [] && $terlaluPenuh === [] && $tidakDitempatkan === [],
+            'lengkap' => $ruangGanda === []
+                && ! $ruangKosong
+                && $ruangHilang === []
+                && $terlaluPenuh === []
+                && $tidakDitempatkan === [],
+            'ruang_ganda' => $ruangGanda,
+            'ruang_kosong' => $ruangKosong,
             'ruang_hilang' => $ruangHilang,
             'terlalu_penuh' => $terlaluPenuh,
             'tidak_ditempatkan' => $tidakDitempatkan,
+            'gelombang' => $gelombang,
         ];
     }
 
@@ -786,43 +853,42 @@ class PenempatanKocok
 
         foreach ($perUjian as $idUjian => $sesiUjian) {
             // Lewati sesi susulan karena pesertanya dipindahkan manual oleh admin.
-            $utama = $sesiUjian->reject(fn (ExamSession $s) => $s->susulan());
+            $utama = $sesiUjian->reject(fn (ExamSession $s) => $s->susulan())->values();
 
             if ($utama->isEmpty()) {
                 continue;
             }
 
-            // Satu baris exam_participants hanya menunjuk satu sesi; lebih dari satu sesi utama bersifat ambigu.
-            if ($utama->count() > 1) {
-                $bermasalah[] = "ujian {$idUjian} punya {$utama->count()} sesi utama - ".
-                    'peta ruang event tidak bisa menentukan siswa mana di sesi mana';
+            foreach ($utama as $sesi) {
+                $peta = $this->petaSesi($event, $sesi, $susunan['per_ruang'], $utama);
 
-                continue;
+                if (! $peta['lengkap']) {
+                    $sebab = array_merge(
+                        $peta['ruang_ganda'] === []
+                            ? []
+                            : ['ruang dipakai lebih dari satu sesi utama: '.implode(', ', $peta['ruang_ganda'])],
+                        $peta['ruang_kosong'] ? ['sesi belum memiliki ruang'] : [],
+                        $peta['ruang_hilang'] === []
+                            ? []
+                            : ['ruang tidak dipakai: '.implode(', ', $peta['ruang_hilang'])],
+                        $peta['terlalu_penuh'],
+                        $peta['tidak_ditempatkan'],
+                    );
+
+                    $bermasalah[] = "{$sesi->label()} - ".implode('; ', $sebab);
+
+                    continue;
+                }
+
+                $rencana[] = ['sesi' => $sesi, 'peta' => $peta['peta']];
             }
-
-            $sesi = $utama->first();
-            $peta = $this->petaSesi($event, $sesi, $susunan['per_ruang']);
-
-            if (! $peta['lengkap']) {
-                $sebab = array_merge(
-                    $peta['ruang_hilang'] === [] ? [] : ['ruang tidak dipakai: '.implode(', ', $peta['ruang_hilang'])],
-                    $peta['terlalu_penuh'],
-                    $peta['tidak_ditempatkan'],
-                );
-
-                $bermasalah[] = "{$sesi->label()} - ".implode('; ', $sebab);
-
-                continue;
-            }
-
-            $rencana[] = ['sesi' => $sesi, 'peta' => $peta['peta']];
         }
 
         if ($bermasalah !== []) {
             throw new DomainException(
                 'Penempatan dibatalkan, tidak satu kursi pun diubah. Sesi yang belum bisa memakai '.
-                'peta ruang event: '.implode(' | ', $bermasalah).'. Samakan ruang setiap sesi dengan '.
-                'ruang event di laman Jadwal & sesi, lalu sebar lagi.',
+                'peta ruang event: '.implode(' | ', $bermasalah).'. Pastikan ruang setiap sesi utama '.
+                'saling lepas (tidak ganda) dan gabungannya mencakup seluruh ruang peserta.',
             );
         }
 
@@ -830,24 +896,26 @@ class PenempatanKocok
             throw new DomainException("Event {$event->name} belum punya sesi ujian.");
         }
 
-        foreach ($rencana as $r) {
-            $ujian = $r['sesi']->exam;
+        DB::transaction(function () use ($rencana, $event, $susunan, $olehUserId, $mode): void {
+            foreach ($rencana as $r) {
+                $ujian = $r['sesi']->exam;
 
-            if ($ujian === null) {
-                continue;
+                if ($ujian === null) {
+                    continue;
+                }
+
+                $this->penempatan->sebarKeRuang($ujian, $r['sesi'], $r['peta']);
             }
 
-            $this->penempatan->sebarKeRuang($ujian, $r['sesi'], $r['peta']);
-        }
-
-        $this->simpan(
-            $event,
-            $susunan['benih'],
-            $susunan['peserta'],
-            $olehUserId,
-            $mode,
-            $this->ekstrakPeta($susunan['per_ruang']),
-        );
+            $this->simpan(
+                $event,
+                $susunan['benih'],
+                $susunan['peserta'],
+                $olehUserId,
+                $mode,
+                $this->ekstrakPeta($susunan['per_ruang']),
+            );
+        });
 
         return [
             'benih' => $susunan['benih'],

@@ -208,6 +208,33 @@ class ExamJadwalController
                     ->values()
                     ->all(),
 
+                'gelombang' => $s->rooms
+                    ->filter(fn (ExamSessionRoom $r) => $r->wave_number !== null)
+                    ->groupBy('wave_number')
+                    ->sortKeys()
+                    ->map(function (Collection $kelompok, int $nomor) use ($s): array {
+                        $urut = $kelompok->sortBy(
+                            fn (ExamSessionRoom $r) => $r->eventRoom?->room?->code ?? "R-{$r->event_room_id}",
+                            SORT_NATURAL | SORT_FLAG_CASE,
+                        )->values();
+                        $pertama = $urut->first();
+                        $terakhir = $urut->last();
+
+                        return [
+                            'nomor' => (int) $nomor,
+                            'mulai' => $pertama?->bukaEfektif($s)?->format('H:i'),
+                            'selesai' => $pertama?->akhirEfektif($s)?->format('H:i'),
+                            'buka_iso' => $pertama?->bukaEfektif($s)?->format('Y-m-d\TH:i'),
+                            'tutup_iso' => $pertama?->tutupEfektif($s)?->format('Y-m-d\TH:i'),
+                            'akhir_iso' => $pertama?->akhirEfektif($s)?->format('Y-m-d\TH:i'),
+                            'ruang_awal' => $pertama?->eventRoom?->room?->code,
+                            'ruang_akhir' => $terakhir?->eventRoom?->room?->code,
+                            'jumlah_ruang' => $urut->count(),
+                        ];
+                    })
+                    ->values()
+                    ->all(),
+
                 'bentrok' => $perSesi[$s->id] ?? [],
             ])->all(),
 
@@ -256,6 +283,11 @@ class ExamJadwalController
 
             // Hanya tawarkan ruang milik event ini karena composite FK menolak ruang event lain.
             'ruang' => $event->rooms()->with('room:id,code,name,capacity')->get()
+                ->sortBy(
+                    fn (EventRoom $r) => $r->room?->code ?? "R-{$r->id}",
+                    SORT_NATURAL | SORT_FLAG_CASE,
+                )
+                ->values()
                 ->map(fn (EventRoom $r) => [
                     'id' => $r->id,
                     'kode' => $r->room?->code,
@@ -500,6 +532,70 @@ class ExamJadwalController
         ]);
 
         return back()->with('sukses', "Sesi susulan {$sesi->label()} pada {$ujian->code} dibuat.");
+    }
+
+    public function bagiGelombangSesi(
+        Request $request,
+        SchoolEvent $event,
+        Exam $ujian,
+        SesiService $service,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('create', Exam::class);
+        $this->pastikanMilikEvent($ujian->event_id, $event);
+
+        $data = $request->validate([
+            'access_opens_at' => ['required', 'date'],
+            'access_closes_at' => ['required', 'date'],
+            'hard_end_at' => ['required', 'date'],
+            'jeda_menit' => ['required', 'integer', 'min:1', 'max:240'],
+            'ruang_per_gelombang' => ['required', 'integer', 'min:1', 'max:200'],
+            'duration_minutes' => ['nullable', 'integer', 'min:1', 'max:600'],
+        ]);
+
+        try {
+            $hasil = $service->bagiGelombang($ujian, $data);
+        } catch (DomainException $e) {
+            return back()->with('galat', $e->getMessage());
+        }
+
+        $logger->log('Mengatur gelombang ruang di dalam sesi utama', $event, [
+            'ujian' => $ujian->code,
+            'sesi' => $hasil['sesi']->label(),
+            'gelombang' => $hasil['jumlah_gelombang'],
+            'jeda_menit' => (int) $data['jeda_menit'],
+            'ruang_per_gelombang' => (int) $data['ruang_per_gelombang'],
+        ]);
+
+        return back()->with(
+            'sukses',
+            "{$hasil['sesi']->label()} pada {$ujian->code} dibagi menjadi {$hasil['jumlah_gelombang']} gelombang ruang (tetap 1 sesi utama, tanpa mengubah plot pengawas maupun kursi peserta).",
+        );
+    }
+
+    public function resetGelombangSesi(
+        SchoolEvent $event,
+        Exam $ujian,
+        ExamSession $sesi,
+        SesiService $service,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('update', $sesi);
+        $this->pastikanMilikEvent($ujian->event_id, $event);
+        $this->pastikanSesiMilikUjian($sesi->exam_id, $ujian);
+
+        try {
+            $service->resetGelombang($sesi);
+        } catch (DomainException $e) {
+            return back()->with('galat', $e->getMessage());
+        }
+
+        $logger->log('Mereset gelombang ruang pada sesi utama', $event, [
+            'ujian' => $ujian->code,
+            'sesi' => $sesi->label(),
+        ]);
+
+        return back()->with('sukses', "Gelombang pada {$sesi->label()} direset; seluruh ruang kembali mengikuti jam sesi induk.");
     }
 
     /** Pindahkan peserta terpilih ke sesi susulan; alasan wajib karena tindakan ini mereset presensi terverifikasi. */

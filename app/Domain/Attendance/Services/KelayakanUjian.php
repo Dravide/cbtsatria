@@ -8,6 +8,7 @@ use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Support\Kelayakan;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamSession;
+use App\Domain\Exam\Models\ExamSessionRoom;
 
 /**
  * Sebelas syarat PRD §10.8, dalam satu tempat, dalam urutan yang benar.
@@ -58,20 +59,11 @@ class KelayakanUjian
     {
         $ujian = $peserta->exam;
 
-        // 1 & 2 - akun aktif dan sekolah sesuai.
-        //
-        // Yang memeriksanya bukan kelas ini melainkan global scope dan
-        // middleware tenant: peserta yang tidak sepaham sekolahnya tidak
-        // pernah sampai di sini. Baris ini ada supaya pembaca berikutnya
-        // tidak mencari pemeriksaan yang sengaja tidak ditulis.
-        //
-        // 3 - terdaftar sebagai peserta event. Dijamin composite FK dari
-        // event_participant_id; lihat docblock ExamParticipant.
+        // Isolasi sekolah dan keanggotaan event sudah dijamin middleware tenant dan composite FK.
         if ($ujian === null) {
             return Kelayakan::tolak('Penempatan ini tidak terhubung ke ujian mana pun.');
         }
 
-        // 4 - status penempatan.
         if ($peserta->status !== ExamParticipant::STATUS_TERDAFTAR) {
             return Kelayakan::tolak(
                 'Anda tidak terdaftar sebagai peserta ujian ini.',
@@ -79,7 +71,6 @@ class KelayakanUjian
             );
         }
 
-        // 5 - penempatan sesi dan ruang.
         $sesi = $peserta->session;
 
         if ($sesi === null) {
@@ -89,13 +80,6 @@ class KelayakanUjian
             );
         }
 
-        // 6 & 7 - presensi, dan verifikasinya oleh Pengawas ruang.
-        //
-        // Satu kueri, bukan dua, dan `verified_at` ikut diperiksa: baris
-        // presensi yang dibuat otomatis (PRD §10.6) sudah berstatus `hadir`
-        // tetapi belum diverifikasi siapa pun, dan siswa yang memakainya
-        // untuk masuk berarti melewati satu-satunya pemeriksaan yang
-        // memastikan ada orang yang benar-benar melihatnya di kursi.
         $kehadiran = AttendanceRecord::query()
             ->where('exam_participant_id', $peserta->id)
             ->first();
@@ -107,15 +91,13 @@ class KelayakanUjian
         }
 
         if ($periksaWaktu) {
-            // 8 - sesi masih menerima peserta.
-            $galatWaktu = $this->periksaWaktuSesi($sesi);
+            $galatWaktu = $this->periksaWaktuSesi($sesi, $peserta->room);
 
             if ($galatWaktu !== null) {
                 return $galatWaktu;
             }
         }
 
-        // 10 & 11 - batas attempt dan attempt aktif lain.
         $galatAttempt = $this->periksaAttempt($peserta, $ujian->max_attempts);
 
         if ($galatAttempt !== null) {
@@ -125,22 +107,12 @@ class KelayakanUjian
         return Kelayakan::boleh();
     }
 
-    /**
-     * Syarat 6 dan 7.
-     *
-     * Dipisah supaya laman gerbang bisa membedakan "belum dipresensi" dari
-     * "dipresensi tetapi belum diverifikasi" - dua kalimat yang berbeda bagi
-     * siswa, dan plate 20 hanya menggambar yang pertama.
-     */
     public function periksaPresensi(?AttendanceRecord $kehadiran, bool $izinkanTerlambat): ?Kelayakan
     {
         if ($kehadiran === null) {
             return Kelayakan::tolak(Kelayakan::PESAN_BELUM_DIPRESENSI);
         }
 
-        // `membukaGerbang()` milik enum, bukan aturan yang diketik ulang di
-        // sini - lihat docblock StatusPresensi. `terlambat` hanya membuka
-        // gerbang bila ujiannya mengizinkan, dan itu keputusan ujian.
         if (! $kehadiran->attendance_status->membukaGerbang($izinkanTerlambat)) {
             return match ($kehadiran->attendance_status) {
                 StatusPresensi::Terlambat => Kelayakan::tolak(
@@ -159,9 +131,7 @@ class KelayakanUjian
             };
         }
 
-        // Syarat 7. Status `hadir` yang belum diverifikasi adalah baris yang
-        // dibuat otomatis, dan masuknya lewat pintu itu berarti melewati
-        // satu-satunya bukti bahwa ada orang yang melihatnya di kursi.
+        // Baris presensi otomatis bisa berstatus hadir tanpa verified_at; verifikasi pengawas tetap wajib.
         if ($kehadiran->verified_at === null) {
             return Kelayakan::tolak(Kelayakan::PESAN_BELUM_DIPRESENSI);
         }
@@ -169,21 +139,26 @@ class KelayakanUjian
         return null;
     }
 
-    /** Syarat 8 - jendela sesi. */
-    public function periksaWaktuSesi(ExamSession $sesi): ?Kelayakan
+    public function periksaWaktuSesi(ExamSession $sesi, ?ExamSessionRoom $ruang = null): ?Kelayakan
     {
         $sekarang = now();
+        $buka = $ruang?->bukaEfektif($sesi) ?? $sesi->access_opens_at;
+        $akhir = $ruang?->akhirEfektif($sesi) ?? $sesi->hard_end_at;
 
-        if ($sekarang->lt($sesi->access_opens_at)) {
+        if ($buka !== null && $sekarang->lt($buka)) {
+            $awalPesan = $ruang?->wave_number !== null
+                ? 'Gelombang '.$ruang->wave_number.' ('.($ruang->eventRoom?->room?->code ?? 'ruang Anda').') belum dibuka.'
+                : 'Sesi ini belum dibuka.';
+
             return Kelayakan::tolak(
-                'Sesi ini belum dibuka. Akses mulai pukul '.$sesi->access_opens_at->format('H:i').'.',
+                $awalPesan.' Akses mulai pukul '.$buka->format('H:i').'.',
                 'Laman ini akan menyegar sendiri.',
             );
         }
 
-        if ($sekarang->gt($sesi->hard_end_at)) {
+        if ($akhir !== null && $sekarang->gt($akhir)) {
             return Kelayakan::tolak(
-                'Sesi ini sudah berakhir pukul '.$sesi->hard_end_at->format('H:i').'.',
+                'Sesi ini sudah berakhir pukul '.$akhir->format('H:i').'.',
                 'Hubungi Pengawas ruang bila menurut Anda ini keliru.',
             );
         }
@@ -192,12 +167,7 @@ class KelayakanUjian
     }
 
     /**
-     * Syarat 10 dan 11 - jumlah attempt dan attempt yang masih berjalan.
-     *
-     * Attempt yang TERKUNCI tidak dihitung sebagai "aktif": ia menunggu
-     * Pengawas membukanya, dan menghitungnya akan membuat siswa yang sudah
-     * dikunci lalu dibuka tidak bisa melanjutkan sama sekali. Ia juga tidak
-     * menambah nomor attempt baru - membuka kunci melanjutkan yang sama.
+     * Attempt terkunci tidak dihitung sebagai aktif maupun menambah kuota baru; membuka kunci melanjutkan attempt sama.
      */
     private function periksaAttempt(ExamParticipant $peserta, int $batas): ?Kelayakan
     {
@@ -210,11 +180,6 @@ class KelayakanUjian
             return null;
         }
 
-        // 11 - attempt lain yang masih berjalan.
-        //
-        // MVP membatasi satu attempt aktif (PRD §11.6), sehingga attempt
-        // berjalan yang ditemukan bukan "salah satu dari beberapa" - ia
-        // satu-satunya, dan siswa tinggal melanjutkannya.
         if ($attempt->status === ExamAttempt::STATUS_BERJALAN) {
             return null;
         }
@@ -226,8 +191,6 @@ class KelayakanUjian
             );
         }
 
-        // 10 - batas jumlah attempt. Attempt yang sudah dikirim atau
-        // kedaluwarsa dihitung, karena keduanya memang sudah dipakai.
         $terpakai = ExamAttempt::query()
             ->where('exam_participant_id', $peserta->id)
             ->whereIn('status', [ExamAttempt::STATUS_DIKIRIM, ExamAttempt::STATUS_KEDALUWARSA])
@@ -243,15 +206,6 @@ class KelayakanUjian
         return null;
     }
 
-    /**
-     * Attempt yang boleh dilanjutkan, bila ada.
-     *
-     * Dipakai laman gerbang untuk memutuskan apakah tombolnya berbunyi
-     * "Mulai ujian" atau "Lanjutkan". Bedanya bukan kosmetik: siswa yang
-     * meninggalkan ujian karena sinyal putus lalu kembali harus tahu bahwa
-     * jawabannya masih ada, dan tombol "Mulai" membuatnya menduga ujiannya
-     * hilang.
-     */
     public function attemptBerjalan(ExamParticipant $peserta): ?ExamAttempt
     {
         return ExamAttempt::query()

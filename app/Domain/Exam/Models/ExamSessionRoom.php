@@ -5,6 +5,7 @@ namespace App\Domain\Exam\Models;
 use App\Domain\Event\Models\EventRoom;
 use App\Domain\Tenancy\Concerns\BelongsToSchool;
 use App\Domain\Tenancy\Scopes\SchoolScope;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -42,6 +43,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'exam_session_id',
     'event_room_id',
     'capacity_override',
+    'wave_number',
+    'access_opens_at',
+    'access_closes_at',
+    'hard_end_at',
 ])]
 class ExamSessionRoom extends Model
 {
@@ -53,6 +58,10 @@ class ExamSessionRoom extends Model
     {
         return [
             'capacity_override' => 'integer',
+            'wave_number' => 'integer',
+            'access_opens_at' => 'datetime',
+            'access_closes_at' => 'datetime',
+            'hard_end_at' => 'datetime',
         ];
     }
 
@@ -93,5 +102,23 @@ class ExamSessionRoom extends Model
         return $this->capacity_override
             ?? (int) $this->eventRoom?->kapasitasEfektif()
             ?? 0;
+    }
+
+    /** Jam akses dibuka efektif: jadwal gelombang ruang jika ada, jika null ikut sesi induknya. */
+    public function bukaEfektif(?ExamSession $sesi = null): ?CarbonInterface
+    {
+        return $this->access_opens_at ?? ($sesi ?? $this->session)?->access_opens_at;
+    }
+
+    /** Batas akhir mulai efektif: jadwal gelombang ruang jika ada, jika null ikut sesi induknya. */
+    public function tutupEfektif(?ExamSession $sesi = null): ?CarbonInterface
+    {
+        return $this->access_closes_at ?? ($sesi ?? $this->session)?->access_closes_at;
+    }
+
+    /** Batas akhir mutlak efektif: jadwal gelombang ruang jika ada, jika null ikut sesi induknya. */
+    public function akhirEfektif(?ExamSession $sesi = null): ?CarbonInterface
+    {
+        return $this->hard_end_at ?? ($sesi ?? $this->session)?->hard_end_at;
     }
 }
