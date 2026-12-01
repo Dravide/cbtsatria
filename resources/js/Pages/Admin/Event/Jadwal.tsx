@@ -322,7 +322,18 @@ function FormUjian({
     })();
 
     useEffect(() => {
-        if (varianTingkat.length <= 1) {
+        if ((mengubah && ujianAwal.ada_paket) || varianTingkat.length <= 1) {
+            return;
+        }
+
+        const masihCocok = varianTingkat.some(
+            (v) =>
+                v.id === isi.subject_id &&
+                (tingkatSasaran.length === 0 ||
+                    (v.tingkat !== null && tingkatSasaran.includes(v.tingkat))),
+        );
+
+        if (masihCocok) {
             return;
         }
 
@@ -335,7 +346,7 @@ function FormUjian({
         if (target !== undefined && target.id !== isi.subject_id) {
             setIsi((lama) => ({ ...lama, subject_id: target.id }));
         }
-    }, [tingkatSasaran.join(','), mapelAktif?.nama]);
+    }, [tingkatSasaran.join(','), mapelAktif?.nama, mengubah, ujianAwal?.ada_paket]);
 
     const pilihMapel = (nama: string) => {
         const m = mapelUnik.find((x) => x.nama === nama);
@@ -430,7 +441,15 @@ function FormUjian({
         };
 
         if (mengubah) {
-            router.put(`${jalur}/ujian/${ujianAwal.id}`, { ...isi, class_id: pilihKelas }, opsi);
+            router.put(
+                `${jalur}/ujian/${ujianAwal.id}`,
+                {
+                    ...isi,
+                    subject_id: ujianAwal.ada_paket ? ujianAwal.mapel_id : isi.subject_id,
+                    class_id: pilihKelas,
+                },
+                opsi,
+            );
 
             return;
         }
