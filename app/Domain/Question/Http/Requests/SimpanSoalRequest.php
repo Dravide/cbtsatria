@@ -172,6 +172,8 @@ class SimpanSoalRequest extends FormRequest
             'prompt_json.teks.required' => 'Teks soal wajib diisi.',
             'prompt_json.teks.max' => 'Teks soal melebihi 20.000 karakter.',
             'opsi.max' => 'Satu soal tidak boleh punya lebih dari 26 pilihan.',
+            'opsi.*.content_json.teks.required' => 'Teks setiap pilihan jawaban wajib diisi.',
+            'butir.*.content_json.teks.required' => 'Teks setiap item wajib diisi.',
             'rubrik.*.max_score.gt' => 'Setiap kriteria rubrik harus berskor lebih dari nol.',
         ];
     }

@@ -267,6 +267,24 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
         media_opsi_draf: number[];
     };
 
+    const adalahOpsiBenarSalah = (daftar: BarisOpsi[]): boolean =>
+        daftar.length === 2 &&
+        daftar[0]?.option_key.toLowerCase() === 'b' &&
+        daftar[1]?.option_key.toLowerCase() === 's';
+
+    const opsiEfektif: BarisOpsi[] =
+        tab === 'benar_salah'
+            ? (adalahOpsiBenarSalah(opsi) ? opsi : BENAR_SALAH)
+            : opsi;
+
+    const pilihTab = (jenisBaru: string) => {
+        setTab(jenisBaru);
+
+        if (jenisBaru === 'benar_salah') {
+            setKunciOpsi((k) => k.filter((x) => x === 'b' || x === 's'));
+        }
+    };
+
     const form = useForm<Kiriman>({
         subject_id: '',
         code: null,
@@ -354,7 +372,7 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
                 ...(tab === 'media' ? { mekanisme } : {}),
             },
             opsi: pakaiOpsi
-                ? opsi.map((o, i) => ({
+                ? opsiEfektif.map((o, i) => ({
                       option_key: o.option_key,
                       content_json: { teks: o.teks },
                       position: i,
@@ -380,7 +398,9 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
             // itu sudah bertuan - server hanya menautkan yang masih NULL,
             // jadi mengirimnya ulang tidak berbahaya.
             media_draf: mediaSoal.map((m) => m.id),
-            media_opsi_draf: opsi.flatMap((o) => (o.media ?? []).map((m) => m.id)),
+            media_opsi_draf: (pakaiOpsi ? opsiEfektif : []).flatMap((o) =>
+                (o.media ?? []).map((m) => m.id),
+            ),
         }));
 
         // Tidak ada penanda AI yang perlu dibersihkan setelah simpan: hasil
@@ -479,8 +499,12 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
             {adaGalat && (
                 <div className="mb-3">
                     <Peringatan>
-                        Soal belum tersimpan. Periksa isian yang bertanda merah di bawah.
-                        Biasanya ada pilihan jawaban yang masih kosong.
+                        <p>Soal belum tersimpan. Periksa isian yang bertanda merah di bawah:</p>
+                        <ul className="mt-1 list-disc pl-4 text-xs">
+                            {Object.values(form.errors as Record<string, string>).map((pesan, idx) => (
+                                <li key={idx}>{pesan}</li>
+                            ))}
+                        </ul>
                     </Peringatan>
                 </div>
             )}
@@ -505,7 +529,7 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
                         key={j.nilai}
                         type="button"
                         disabled={!bolehUbah}
-                        onClick={() => setTab(j.nilai)}
+                        onClick={() => pilihTab(j.nilai)}
                         className={
                             'rounded-wf px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed ' +
                             (tab === j.nilai
@@ -565,7 +589,7 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
                         padaUbah={setOpsi}
                         padaKunci={setKunciOpsi}
                         tunggal
-                        galat={galat('answer_key_json')}
+                        galat={galatAwalan('kunci', 'answer_key_json')}
                         galatOpsi={galatOpsi}
                         soalId={soal?.id ?? null}
                         bolehUbah={bolehUbah}
@@ -580,7 +604,7 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
                             padaUbah={setOpsi}
                             padaKunci={setKunciOpsi}
                             tunggal={false}
-                            galat={galat('answer_key_json')}
+                            galat={galatAwalan('kunci', 'answer_key_json')}
                             galatOpsi={galatOpsi}
                             soalId={soal?.id ?? null}
                             bolehUbah={bolehUbah}
@@ -599,12 +623,13 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
 
                 {tab === 'benar_salah' && (
                     <OpsiBuilder
-                        opsi={opsi.length === 2 ? opsi : BENAR_SALAH}
+                        opsi={opsiEfektif}
                         kunci={kunciOpsi}
                         padaUbah={(o) => setOpsi(o)}
                         padaKunci={setKunciOpsi}
                         tunggal
-                        galat={galat('answer_key_json')}
+                        tetap
+                        galat={galatAwalan('kunci', 'answer_key_json')}
                         galatOpsi={galatOpsi}
                         soalId={soal?.id ?? null}
                         bolehUbah={bolehUbah}
@@ -786,7 +811,7 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
                                 padaUbah={setOpsi}
                                 padaKunci={setKunciOpsi}
                                 tunggal
-                                galat={galat('answer_key_json')}
+                                galat={galatAwalan('kunci', 'answer_key_json')}
                                 galatOpsi={galatOpsi}
                                 soalId={soal?.id ?? null}
                                 bolehUbah={bolehUbah}

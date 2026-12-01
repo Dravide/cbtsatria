@@ -225,6 +225,7 @@ export function OpsiBuilder({
     padaUbah,
     padaKunci,
     tunggal,
+    tetap = false,
     galat,
     galatOpsi,
     soalId = null,
@@ -236,6 +237,8 @@ export function OpsiBuilder({
     padaKunci: (kunci: string[]) => void;
     /** Satu benar (pilihan ganda) atau boleh banyak (jawaban ganda). */
     tunggal: boolean;
+    /** Pilihan tetap (benar/salah): tidak menambah atau membuang baris. */
+    tetap?: boolean;
     galat?: string;
     /** Dipanggil dengan indeks larik karena validasi server memakai kunci `opsi.{i}.content_json.teks`. */
     galatOpsi?: (indeks: number) => string | undefined;
@@ -273,16 +276,18 @@ export function OpsiBuilder({
         <Kotak
             judul={tunggal ? 'Pilihan jawaban · satu benar' : 'Pilihan jawaban · boleh lebih dari satu'}
             aksi={
-                <Tombol onClick={tambah} disabled={opsi.length >= 26}>
-                    Tambah pilihan
-                </Tombol>
+                !tetap ? (
+                    <Tombol onClick={tambah} disabled={opsi.length >= 26}>
+                        Tambah pilihan
+                    </Tombol>
+                ) : undefined
             }
         >
             {galat && <p className="mb-2 text-[11px] text-bad">{galat}</p>}
 
             <div className="space-y-3">
                 {opsi.map((o, i) => (
-                    <div key={i} className="space-y-1">
+                    <div key={`${o.option_key}-${i}`} className="space-y-1">
                         <div className="flex items-start gap-2">
                             <button
                                 type="button"
@@ -309,14 +314,16 @@ export function OpsiBuilder({
                                 placeholder={`Pilihan ${o.option_key.toUpperCase()}`}
                             />
 
-                            <Tombol
-                                nada="bahaya"
-                                onClick={() => buang(i)}
-                                disabled={opsi.length <= 2}
-                                title={opsi.length <= 2 ? 'Soal pilihan butuh sekurang-kurangnya dua pilihan' : 'Buang pilihan ini'}
-                            >
-                                Buang
-                            </Tombol>
+                            {!tetap && (
+                                <Tombol
+                                    nada="bahaya"
+                                    onClick={() => buang(i)}
+                                    disabled={opsi.length <= 2}
+                                    title={opsi.length <= 2 ? 'Soal pilihan butuh sekurang-kurangnya dua pilihan' : 'Buang pilihan ini'}
+                                >
+                                    Buang
+                                </Tombol>
+                            )}
                         </div>
 
                         <div className="flex items-start gap-2 pl-7">
