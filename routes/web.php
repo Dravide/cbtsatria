@@ -13,6 +13,7 @@ use App\Domain\Attendance\Http\Controllers\WaliFotoController;
 use App\Domain\Attendance\Http\Controllers\WaliPublikController;
 use App\Domain\Identity\Http\Controllers\Auth\LoginController;
 use App\Domain\Identity\Http\Controllers\Auth\PasswordResetLinkController;
+use App\Domain\Question\Http\Controllers\PratinjauSiswaSementaraController;
 use App\Http\Controllers\IdentitasController;
 use App\Support\PembatasLaju;
 use Illuminate\Support\Facades\Route;
@@ -113,6 +114,18 @@ Route::get('/tv/{slug}/denyut', [TvPublikController::class, 'denyut'])
 
 Route::get('/info/{slug}', [PortalPublikController::class, 'tampilkan'])
     ->name('portal.publik');
+
+// Pratinjau real laman siswa berbasis tautan acak sementara (tanpa login, otomatis mati saat kedaluwarsa/dimatikan).
+Route::get('/pratinjau-siswa/{token}', [PratinjauSiswaSementaraController::class, 'tampilkan'])
+    ->where('token', '[A-Za-z0-9]+')
+    ->name('pratinjau-siswa.tampilkan');
+Route::get('/pratinjau-siswa/{token}/media/{media}', [PratinjauSiswaSementaraController::class, 'media'])
+    ->where('token', '[A-Za-z0-9]+')
+    ->whereNumber('media')
+    ->name('pratinjau-siswa.media');
+Route::get('/pratinjau-siswa/{token}/status', [PratinjauSiswaSementaraController::class, 'status'])
+    ->where('token', '[A-Za-z0-9]+')
+    ->name('pratinjau-siswa.status');
 
 // Path pendek untuk QR presensi; memakai auth (bukan siswa) agar tamu kembali lewat intended.
 Route::middleware('auth')->group(function () {

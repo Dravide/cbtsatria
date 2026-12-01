@@ -63,6 +63,15 @@ type Progres = {
     ringkas: string;
 };
 
+type ModePratinjau = {
+    token: string;
+    paket_nama: string;
+    kode: string | null;
+    tingkat: string | null;
+    expires_at: string;
+    status_url: string;
+};
+
 type Props = {
     peserta: {
         peserta_id: number;
@@ -92,6 +101,7 @@ type Props = {
     deteksi_jendela_mengambang: boolean;
     tanda_air_aktif: boolean;
     terjemahan?: InfoTerjemahan | null;
+    mode_pratinjau?: ModePratinjau | null;
 };
 
 type InfoTerjemahan = {
@@ -128,8 +138,11 @@ export default function Kerjakan({
     tanda_air_aktif,
     qr_secret,
     terjemahan = null,
+    mode_pratinjau = null,
 }: Props) {
+    const pratinjau = mode_pratinjau !== null;
     const [indeks, setIndeks] = useState(0);
+    const [selesaiSimulasi, setSelesaiSimulasi] = useState(false);
     const [terjemahanButir, setTerjemahanButir] = useState<Record<number, HasilTerjemahan>>({});
     const [tampilTerjemahan, setTampilTerjemahan] = useState<Record<number, boolean>>({});
     const [sedangTerjemah, setSedangTerjemah] = useState<number | null>(null);
@@ -146,7 +159,7 @@ export default function Kerjakan({
     );
 
     const tertundaRef = useRef<Record<number, Record<string, unknown>>>(
-        bacaTertunda(attempt.id),
+        pratinjau ? {} : bacaTertunda(attempt.id),
     );
     const [jumlahTertunda, setJumlahTertunda] = useState(
         () => Object.keys(tertundaRef.current).length,
@@ -281,6 +294,10 @@ export default function Kerjakan({
     /** Kirim laporan pelanggaran secara fire-and-forget agar tidak menghambat autosave. */
     const lapor = useCallback(
         (jenis: string, durasiMs?: number) => {
+            if (pratinjau) {
+                return;
+            }
+
             kirimJson(`/siswa/ujian/${peserta.peserta_id}/lapor`, {
                 jenis,
                 durasi_ms: durasiMs ?? null,
@@ -316,16 +333,20 @@ export default function Kerjakan({
                     // Sengaja diam agar kegagalan log pelanggaran tidak menahan autosave.
                 });
         },
-        [kirimJson, peserta.peserta_id],
+        [kirimJson, peserta.peserta_id, pratinjau],
     );
 
     const catatTertunda = useCallback(
         (butirId: number, isi: Record<string, unknown>) => {
+            if (pratinjau) {
+                return;
+            }
+
             tertundaRef.current = { ...tertundaRef.current, [butirId]: isi };
             tulisTertunda(attempt.id, tertundaRef.current);
             setJumlahTertunda(Object.keys(tertundaRef.current).length);
         },
-        [attempt.id],
+        [attempt.id, pratinjau],
     );
 
     const hapusTertunda = useCallback(
@@ -346,6 +367,12 @@ export default function Kerjakan({
     /** Simpan satu butir; `senyap` menandakan autosave latar belakang. */
     const simpan = useCallback(
         async (butirId: number, isi: Record<string, unknown>, senyap: boolean): Promise<boolean> => {
+            if (pratinjau) {
+                setTersimpan('ok');
+
+                return true;
+            }
+
             if (!senyap) {
                 setTersimpan('proses');
             }
@@ -378,12 +405,12 @@ export default function Kerjakan({
                 return false;
             }
         },
-        [hapusTertunda, kirimJson, peserta.peserta_id],
+        [hapusTertunda, kirimJson, peserta.peserta_id, pratinjau],
     );
 
     /** Sinkronkan jawaban tertunda dari localStorage saat koneksi pulih. */
     const kirimTertunda = useCallback(async () => {
-        if (sedangSyncRef.current) {
+        if (pratinjau || sedangSyncRef.current) {
             return;
         }
 
@@ -487,12 +514,47 @@ export default function Kerjakan({
                 .catch(() => {});
         };
 
-        kirimDenyut();
+        const jam = window.setInterval(() => {
+            if (pratinjau && mode_pratinjau) {
+                fetch(mode_pratinjau.status_url, {
+                    headers: { Accept: 'application/json' },
+                })
+                    .then(async (res) => {
+                        if (res.status === 410) {
+                            router.visit(`/pratinjau-siswa/${mode_pratinjau.token}`);
 
-        const jam = window.setInterval(kirimDenyut, SELANG_DENYUT);
+                            return;
+                        }
+
+                        const data = (await res.json().catch(() => null)) as {
+                            aktif?: boolean;
+                            sisa_detik?: number;
+                        } | null;
+
+                        if (data && data.aktif === false) {
+                            router.visit(`/pratinjau-siswa/${mode_pratinjau.token}`);
+
+                            return;
+                        }
+
+                        if (typeof data?.sisa_detik === 'number') {
+                            setSisa(data.sisa_detik);
+                        }
+                    })
+                    .catch(() => {});
+
+                return;
+            }
+
+            kirimDenyut();
+        }, pratinjau ? 15_000 : SELANG_DENYUT);
+
+        if (!pratinjau) {
+            kirimDenyut();
+        }
 
         return () => window.clearInterval(jam);
-    }, [kirimJson, peserta.peserta_id]);
+    }, [kirimJson, mode_pratinjau, peserta.peserta_id, pratinjau]);
 
     // State diperlukan agar React merender ulang spanduk saat event fullscreenchange terjadi.
     const [layarPenuh, setLayarPenuh] = useState(() => layar.sedang());
@@ -596,13 +658,21 @@ export default function Kerjakan({
 
     // Penutupan attempt tetap diputuskan server; klien hanya mengarahkan ke halaman selesai saat hitungan habis.
     useEffect(() => {
-        if (habis) {
-            router.visit(`/siswa/ujian/${peserta.peserta_id}/selesai`);
+        if (!habis) {
+            return;
         }
-    }, [habis, peserta.peserta_id]);
+
+        if (pratinjau && mode_pratinjau) {
+            router.visit(`/pratinjau-siswa/${mode_pratinjau.token}`);
+
+            return;
+        }
+
+        router.visit(`/siswa/ujian/${peserta.peserta_id}/selesai`);
+    }, [habis, mode_pratinjau, peserta.peserta_id, pratinjau]);
 
     useEffect(() => {
-        if (!aktif || aktif.rusak) {
+        if (pratinjau || !aktif || aktif.rusak) {
             return;
         }
 
@@ -617,9 +687,13 @@ export default function Kerjakan({
         }, simpan_tiap_detik * 1000);
 
         return () => window.clearInterval(jam);
-    }, [aktif, simpan, simpan_tiap_detik]);
+    }, [aktif, pratinjau, simpan, simpan_tiap_detik]);
 
     useEffect(() => {
+        if (pratinjau) {
+            return;
+        }
+
         const saatSembunyi = () => {
             if (document.visibilityState === 'hidden') {
                 mulaiPindahTab.current = Date.now();
@@ -687,7 +761,7 @@ export default function Kerjakan({
             document.removeEventListener('keydown', saatPintasan);
             window.removeEventListener('beforeprint', saatCetak);
         };
-    }, [lapor]);
+    }, [lapor, pratinjau]);
 
     const pindah = useCallback(
         (tujuan: number) => {
@@ -717,8 +791,15 @@ export default function Kerjakan({
         }
 
         const baru = !ditandai[aktif.id];
+        const petaTandaBaru = { ...ditandai, [aktif.id]: baru };
 
-        setDitandai((lama) => ({ ...lama, [aktif.id]: baru }));
+        setDitandai(petaTandaBaru);
+
+        if (pratinjau) {
+            setRingkas(hitungProgresLokal(butir, jawabanRef.current, petaTandaBaru));
+
+            return;
+        }
 
         kirimJson(`/siswa/ujian/${peserta.peserta_id}/butir/${aktif.id}/tandai`, {
             ditandai: baru,
@@ -742,9 +823,15 @@ export default function Kerjakan({
 
         setJawaban((lama) => {
             const baru = { ...(lama[id] ?? {}), ...potongan };
-            catatTertunda(id, baru);
+            const petaJawabanBaru = { ...lama, [id]: baru };
 
-            return { ...lama, [id]: baru };
+            if (pratinjau) {
+                setRingkas(hitungProgresLokal(butir, petaJawabanBaru, ditandai));
+            } else {
+                catatTertunda(id, baru);
+            }
+
+            return petaJawabanBaru;
         });
     };
 
@@ -765,7 +852,13 @@ export default function Kerjakan({
             aksiBawah={
                 <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
-                        <PenandaSimpan keadaan={tersimpan} tertunda={jumlahTertunda} />
+                        {pratinjau ? (
+                            <span className="text-[11px] text-ink-3">
+                                Mode pratinjau · simulasi lokal
+                            </span>
+                        ) : (
+                            <PenandaSimpan keadaan={tersimpan} tertunda={jumlahTertunda} />
+                        )}
 
                         <button
                             type="button"
@@ -797,6 +890,12 @@ export default function Kerjakan({
                             <button
                                 type="button"
                                 onClick={async () => {
+                                    if (pratinjau) {
+                                        setSelesaiSimulasi(true);
+
+                                        return;
+                                    }
+
                                     if (aktif && jawabanRef.current[aktif.id]) {
                                         await simpan(aktif.id, jawabanRef.current[aktif.id], false);
                                     }
@@ -805,7 +904,7 @@ export default function Kerjakan({
                                 }}
                                 className={tombolUtama}
                             >
-                                Selesai
+                                {pratinjau ? 'Selesai (simulasi)' : 'Selesai'}
                             </button>
                         ) : (
                             <button
@@ -820,7 +919,25 @@ export default function Kerjakan({
                 </div>
             }
         >
-            {(!online || tersimpan === 'galat') && (
+            {mode_pratinjau && (
+                <div className="rounded-wf border border-warn/45 bg-warn-bg px-3 py-2 text-[11px] text-warn">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <b className="font-mono uppercase tracking-wide">Pratinjau Sementara</b>
+                        {mode_pratinjau.tingkat && (
+                            <span className="rounded border border-warn/40 px-1.5 py-0.5 font-mono text-[10px]">
+                                {mode_pratinjau.tingkat}
+                            </span>
+                        )}
+                    </div>
+                    <p className="mt-0.5 leading-snug">
+                        {mode_pratinjau.paket_nama}
+                        {mode_pratinjau.kode ? ` (${mode_pratinjau.kode})` : ''} · Simulasi tampilan
+                        asli siswa, jawaban tidak disimpan ke nilai ujian.
+                    </p>
+                </div>
+            )}
+
+            {(!online || tersimpan === 'galat') && !pratinjau && (
                 <div className="rounded-wf border border-bad/50 bg-bad-bg p-3">
                     <b className="block font-display text-sm text-bad">
                         Koneksi internet terputus
@@ -1004,6 +1121,39 @@ export default function Kerjakan({
             )}
 
             <ZoomGambar gambar={gambarZoom} padaTutup={() => setGambarZoom(null)} />
+
+            {pratinjau && (
+                <Modal
+                    judul="Simulasi Pratinjau Selesai"
+                    terbuka={selesaiSimulasi}
+                    padaTutup={() => setSelesaiSimulasi(false)}
+                    gelap
+                >
+                    <div className="space-y-3 text-xs text-ink-2">
+                        <p className="text-ink">
+                            Anda mencapai akhir paket soal <b>{mode_pratinjau?.paket_nama}</b>.
+                        </p>
+                        <p>
+                            Simulasi progress: <b className="text-ink">{ringkas.ringkas}</b> soal
+                            terisi
+                            {ringkas.ditandai > 0 ? `, ${ringkas.ditandai} ditandai ragu` : ''}.
+                        </p>
+                        <p className="text-[11px] text-ink-3">
+                            Tidak ada jawaban atau nilai yang ditulis ke database dalam mode
+                            pratinjau ini.
+                        </p>
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setSelesaiSimulasi(false)}
+                                className="rounded-wf border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent"
+                            >
+                                Lanjut periksa soal
+                            </button>
+                        </div>
+                    </div>
+                </Modal>
+            )}
 
             {tanda_air_aktif && (
                 <TandaAir
@@ -1687,6 +1837,54 @@ function PasanganButir({
 /** Hapus tag HTML untuk label `<option>`. */
 function teksPolos(html: string): string {
     return html.replace(/<[^>]*>/g, '').trim();
+}
+
+function butirTerisi(isi: Record<string, unknown> | undefined): boolean {
+    if (!isi) {
+        return false;
+    }
+
+    if (Array.isArray(isi.opsi) && isi.opsi.length > 0) {
+        return true;
+    }
+
+    if (typeof isi.teks === 'string' && isi.teks.trim() !== '') {
+        return true;
+    }
+
+    if (Array.isArray(isi.rumpang) && isi.rumpang.some((v) => typeof v === 'string' && v.trim() !== '')) {
+        return true;
+    }
+
+    if (Array.isArray(isi.urutan) && isi.urutan.length > 0) {
+        return true;
+    }
+
+    if (isi.pasangan && typeof isi.pasangan === 'object') {
+        return Object.values(isi.pasangan as Record<string, unknown>).some(
+            (v) => typeof v === 'string' && v.trim() !== '',
+        );
+    }
+
+    return false;
+}
+
+function hitungProgresLokal(
+    butir: Butir[],
+    jawaban: Record<number, Record<string, unknown>>,
+    ditandai: Record<number, boolean>,
+): Progres {
+    const total = butir.length;
+    const terjawab = butir.filter((b) => butirTerisi(jawaban[b.id])).length;
+    const jumlahRagu = butir.filter((b) => Boolean(ditandai[b.id])).length;
+
+    return {
+        total,
+        terjawab,
+        kosong: Math.max(0, total - terjawab),
+        ditandai: jumlahRagu,
+        ringkas: `${terjawab}/${total}`,
+    };
 }
 
 function Jam({ sisa, panas }: { sisa: number; panas: boolean }) {

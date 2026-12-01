@@ -38,6 +38,7 @@ use App\Domain\Grading\Http\Controllers\Admin\HasilController;
 use App\Domain\Grading\Http\Controllers\Admin\LaporanController;
 use App\Domain\Question\Http\Controllers\BankSoalAdminController;
 use App\Domain\Question\Http\Controllers\PratinjauController;
+use App\Domain\Question\Http\Controllers\PratinjauSiswaSementaraController;
 use App\Domain\Question\Http\Controllers\QuestionPackageController;
 use Illuminate\Support\Facades\Route;
 
@@ -150,6 +151,15 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/bank-soal/paket/{paket}/pratinjau', [PratinjauController::class, 'paketAdmin'])
         ->whereNumber('paket')
         ->name('bank-soal.paket.pratinjau');
+    Route::get('/bank-soal/paket/{paket}/pratinjau-siswa', [PratinjauSiswaSementaraController::class, 'daftar'])
+        ->whereNumber('paket')
+        ->name('bank-soal.paket.pratinjau-siswa.daftar');
+    Route::post('/bank-soal/paket/{paket}/pratinjau-siswa', [PratinjauSiswaSementaraController::class, 'buat'])
+        ->whereNumber('paket')
+        ->name('bank-soal.paket.pratinjau-siswa.buat');
+    Route::post('/bank-soal/pratinjau-siswa/{sesi}/matikan', [PratinjauSiswaSementaraController::class, 'matikan'])
+        ->whereNumber('sesi')
+        ->name('bank-soal.paket.pratinjau-siswa.matikan');
     Route::get('/bank-soal/paket/{paket}/naskah', [QuestionPackageController::class, 'unduhNaskah'])
         ->whereNumber('paket')
         ->name('bank-soal.paket.naskah');

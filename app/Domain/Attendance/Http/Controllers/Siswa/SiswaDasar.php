@@ -7,8 +7,6 @@ use App\Domain\Attendance\Services\JendelaLuang;
 use App\Domain\Event\Enums\EventStatus;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Services\NomorKursi;
-use App\Domain\Question\Models\QuestionPackage;
-use App\Domain\Tenancy\Scopes\SchoolScope;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -190,12 +188,18 @@ abstract class SiswaDasar
 
         $paketInfo = $packageIds->isEmpty()
             ? collect()
-            : QuestionPackage::query()
-                ->withoutGlobalScope(SchoolScope::class)
+            : DB::table('question_packages')
                 ->whereIn('id', $packageIds)
-                ->withCount('butir')
                 ->get(['id', 'name', 'grade_level'])
                 ->keyBy('id');
+
+        $butirPaketJumlah = $packageIds->isEmpty()
+            ? collect()
+            : DB::table('question_package_items')
+                ->whereIn('question_package_id', $packageIds)
+                ->selectRaw('question_package_id, COUNT(*) as jumlah')
+                ->groupBy('question_package_id')
+                ->pluck('jumlah', 'question_package_id');
 
         $hasil = [];
 
@@ -276,7 +280,7 @@ abstract class SiswaDasar
             if ($terpilih->isNotEmpty()) {
                 $jumlahSoal = (int) $terpilih->sum('jumlah');
             } elseif ($paketIdFallback !== null && $paketInfo->has($paketIdFallback)) {
-                $jumlahSoal = (int) $paketInfo->get($paketIdFallback)->butir_count;
+                $jumlahSoal = (int) ($butirPaketJumlah->get($paketIdFallback) ?? 0);
             }
 
             $paketNama = $paketIdsTerpilih->count() === 1 && $paketInfo->has($paketIdsTerpilih->first())

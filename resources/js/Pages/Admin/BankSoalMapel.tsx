@@ -172,6 +172,12 @@ export default function BankSoalMapel({
     const [paketStatus, setPaketStatus] = useState<string>(filter.paket_status ?? '');
     const [dibuka, setDibuka] = useState<number | null>(filter.soal);
     const [paketDibuka, setPaketDibuka] = useState<number | null>(filter.paket);
+    const [paketUjiCoba, setPaketUjiCoba] = useState<{
+        id: number;
+        kode: string;
+        nama: string;
+        butir: number;
+    } | null>(null);
 
     useEffect(() => {
         setTabAktif(tab);
@@ -540,7 +546,7 @@ export default function BankSoalMapel({
                                             Dipakai
                                         </th>
                                         <th className="w-20 px-3 py-2 font-medium">Status</th>
-                                        <th className="w-40 px-3 py-2 text-right font-medium">
+                                        <th className="w-56 px-3 py-2 text-right font-medium">
                                             Aksi
                                         </th>
                                     </tr>
@@ -592,6 +598,20 @@ export default function BankSoalMapel({
                                                     className="inline-flex items-center gap-2.5"
                                                     onClick={(e) => e.stopPropagation()}
                                                 >
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setPaketUjiCoba({
+                                                                id: p.id,
+                                                                kode: p.kode,
+                                                                nama: p.nama,
+                                                                butir: p.butir,
+                                                            })
+                                                        }
+                                                        className="rounded-wf bg-accent px-2 py-0.5 text-[11px] font-medium text-on-accent hover:opacity-90"
+                                                    >
+                                                        Uji coba siswa
+                                                    </button>
                                                     <Link
                                                         href={`/admin/bank-soal/paket/${p.id}/pratinjau`}
                                                         className="text-xs font-medium text-ink-2 hover:text-accent hover:underline"
@@ -681,7 +701,32 @@ export default function BankSoalMapel({
                         padaSebelumnya={() => paketSebelumnya && bukaPaket(paketSebelumnya.id)}
                         padaBerikutnya={() => paketBerikutnya && bukaPaket(paketBerikutnya.id)}
                         padaLihatSoal={(questionId) => buka(questionId)}
+                        padaUjiCoba={() =>
+                            setPaketUjiCoba({
+                                id: paketTerpilih.id,
+                                kode: paketTerpilih.kode,
+                                nama: paketTerpilih.nama,
+                                butir: paketTerpilih.butir.length,
+                            })
+                        }
                         padaTutup={() => bukaPaket(null)}
+                    />
+                )}
+            </Modal>
+
+            <Modal
+                judul={
+                    paketUjiCoba
+                        ? `Uji coba laman siswa · ${paketUjiCoba.kode}`
+                        : 'Uji coba laman siswa'
+                }
+                terbuka={paketUjiCoba !== null}
+                padaTutup={() => setPaketUjiCoba(null)}
+            >
+                {paketUjiCoba !== null && (
+                    <ModalPratinjauSiswa
+                        paket={paketUjiCoba}
+                        padaTutup={() => setPaketUjiCoba(null)}
                     />
                 )}
             </Modal>
@@ -855,6 +900,7 @@ function IsiModalPaket({
     padaSebelumnya,
     padaBerikutnya,
     padaLihatSoal,
+    padaUjiCoba,
     padaTutup,
 }: {
     paket: PaketPratinjau;
@@ -863,6 +909,7 @@ function IsiModalPaket({
     padaSebelumnya: () => void;
     padaBerikutnya: () => void;
     padaLihatSoal: (questionId: number) => void;
+    padaUjiCoba: () => void;
     padaTutup: () => void;
 }) {
     return (
@@ -978,6 +1025,13 @@ function IsiModalPaket({
                     </Tombol>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={padaUjiCoba}
+                        className="rounded-wf border border-accent bg-accent-soft px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent hover:text-on-accent"
+                    >
+                        Uji coba laman siswa
+                    </button>
                     <Link
                         href={`/admin/bank-soal/paket/${p.id}/pratinjau`}
                         className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
@@ -1058,4 +1112,303 @@ function stripTag(html: string): string {
         .replace(/<[^>]+>/g, '')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
+}
+
+type SesiPratinjauBaris = {
+    id: number;
+    token: string;
+    url: string;
+    duration_minutes: number;
+    shuffle_questions: boolean;
+    expires_at: string;
+    expires_at_label: string;
+    sisa_detik: number;
+    created_at_label: string | null;
+    pembuat: string | null;
+};
+
+function bacaXsrfToken(): string {
+    const cocok = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+
+    if (cocok) {
+        return decodeURIComponent(cocok[1]);
+    }
+
+    return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+}
+
+function ModalPratinjauSiswa({
+    paket,
+    padaTutup,
+}: {
+    paket: { id: number; kode: string; nama: string; butir: number };
+    padaTutup: () => void;
+}) {
+    const [durasi, setDurasi] = useState(30);
+    const [acak, setAcak] = useState(false);
+    const [daftar, setDaftar] = useState<SesiPratinjauBaris[]>([]);
+    const [memuat, setMemuat] = useState(true);
+    const [membuat, setMembuat] = useState(false);
+    const [mematikanId, setMematikanId] = useState<number | null>(null);
+    const [galat, setGalat] = useState<string | null>(null);
+    const [tersalinId, setTersalinId] = useState<number | null>(null);
+
+    useEffect(() => {
+        let aktif = true;
+        setMemuat(true);
+        setGalat(null);
+
+        fetch(`/admin/bank-soal/paket/${paket.id}/pratinjau-siswa`, {
+            credentials: 'same-origin',
+            headers: { Accept: 'application/json' },
+        })
+            .then(async (res) => {
+                if (!res.ok) {
+                    throw new Error('Gagal memuat daftar tautan pratinjau.');
+                }
+
+                return (await res.json()) as { daftar?: SesiPratinjauBaris[] };
+            })
+            .then((data) => {
+                if (aktif) {
+                    setDaftar(data.daftar ?? []);
+                }
+            })
+            .catch((e: unknown) => {
+                if (aktif) {
+                    setGalat(e instanceof Error ? e.message : 'Gagal memuat data.');
+                }
+            })
+            .finally(() => {
+                if (aktif) {
+                    setMemuat(false);
+                }
+            });
+
+        return () => {
+            aktif = false;
+        };
+    }, [paket.id]);
+
+    const buatSesi = async () => {
+        setMembuat(true);
+        setGalat(null);
+
+        try {
+            const res = await fetch(`/admin/bank-soal/paket/${paket.id}/pratinjau-siswa`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN': bacaXsrfToken(),
+                },
+                body: JSON.stringify({
+                    duration_minutes: durasi,
+                    shuffle_questions: acak,
+                }),
+            });
+
+            const json = (await res.json().catch(() => null)) as {
+                daftar?: SesiPratinjauBaris[];
+                message?: string;
+            } | null;
+
+            if (!res.ok) {
+                throw new Error(json?.message ?? 'Gagal membuat tautan pratinjau.');
+            }
+
+            setDaftar(json?.daftar ?? []);
+        } catch (e: unknown) {
+            setGalat(e instanceof Error ? e.message : 'Gagal membuat tautan.');
+        } finally {
+            setMembuat(false);
+        }
+    };
+
+    const matikanSesi = async (sesiId: number) => {
+        setMematikanId(sesiId);
+        setGalat(null);
+
+        try {
+            const res = await fetch(`/admin/bank-soal/pratinjau-siswa/${sesiId}/matikan`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-XSRF-TOKEN': bacaXsrfToken(),
+                },
+            });
+
+            const json = (await res.json().catch(() => null)) as {
+                daftar?: SesiPratinjauBaris[];
+            } | null;
+
+            if (!res.ok) {
+                throw new Error('Gagal mematikan sesi pratinjau.');
+            }
+
+            setDaftar(json?.daftar ?? []);
+        } catch (e: unknown) {
+            setGalat(e instanceof Error ? e.message : 'Gagal mematikan sesi.');
+        } finally {
+            setMematikanId(null);
+        }
+    };
+
+    const salin = async (sesi: SesiPratinjauBaris) => {
+        try {
+            await navigator.clipboard.writeText(sesi.url);
+            setTersalinId(sesi.id);
+            window.setTimeout(() => setTersalinId((prev) => (prev === sesi.id ? null : prev)), 2000);
+        } catch {
+            setGalat('Tidak bisa menyalin otomatis; pilih dan salin URL secara manual.');
+        }
+    };
+
+    return (
+        <div className="space-y-4 text-xs">
+            <div>
+                <p className="font-medium text-ink">{paket.nama}</p>
+                <p className="mt-0.5 text-[11px] text-ink-3">
+                    {paket.butir} butir soal · Dibuka memakai layar pengerjaan siswa asli
+                    (KaTeX, gambar + zoom, isian) tanpa menulis jawaban atau nilai ke database.
+                </p>
+            </div>
+
+            {galat && (
+                <div className="rounded-wf border border-bad/40 bg-bad-bg px-3 py-2 text-[11px] text-bad">
+                    {galat}
+                </div>
+            )}
+
+            <section className="space-y-2.5 rounded-wf border border-line bg-surface-2/40 p-3">
+                <h3 className="text-[11px] font-semibold text-ink">Buat tautan acak sementara</h3>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-ink-2">Masa aktif:</span>
+                    {[15, 30, 60].map((m) => (
+                        <button
+                            key={m}
+                            type="button"
+                            onClick={() => setDurasi(m)}
+                            className={
+                                'rounded-wf border px-2.5 py-1 text-[11px] font-medium ' +
+                                (durasi === m
+                                    ? 'border-accent bg-accent text-on-accent'
+                                    : 'border-line bg-surface text-ink-2 hover:bg-surface-2')
+                            }
+                        >
+                            {m} menit
+                        </button>
+                    ))}
+                    <label className="ml-1 inline-flex items-center gap-1 text-[11px] text-ink-2">
+                        <span>Kustom:</span>
+                        <input
+                            type="number"
+                            min={5}
+                            max={240}
+                            value={durasi}
+                            onChange={(e) =>
+                                setDurasi(Math.min(240, Math.max(5, Number(e.target.value) || 5)))
+                            }
+                            className={kelasInput + ' w-16 py-1 text-center font-mono'}
+                        />
+                        <span>mnt</span>
+                    </label>
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-2">
+                    <input
+                        type="checkbox"
+                        checked={acak}
+                        onChange={(e) => setAcak(e.target.checked)}
+                        className="rounded border-line"
+                    />
+                    <span>Acak urutan soal pada sesi pratinjau</span>
+                </label>
+
+                <div>
+                    <Tombol nada="pri" disabled={membuat || paket.butir === 0} onClick={buatSesi}>
+                        {membuat ? 'Membuat URL…' : 'Buat URL acak sekarang'}
+                    </Tombol>
+                    {paket.butir === 0 && (
+                        <span className="ml-2 text-[11px] text-warn">
+                            Paket belum punya butir soal.
+                        </span>
+                    )}
+                </div>
+            </section>
+
+            <section className="space-y-2">
+                <h3 className="text-[11px] font-semibold text-ink">
+                    Tautan aktif ({daftar.length})
+                </h3>
+
+                {memuat ? (
+                    <p className="text-[11px] text-ink-3">Memuat tautan aktif…</p>
+                ) : daftar.length === 0 ? (
+                    <p className="rounded-wf border border-dashed border-line px-3 py-3 text-center text-[11px] text-ink-3">
+                        Belum ada tautan pratinjau yang aktif untuk paket ini.
+                    </p>
+                ) : (
+                    <ul className="space-y-2">
+                        {daftar.map((s) => (
+                            <li
+                                key={s.id}
+                                className="space-y-2 rounded-wf border border-line bg-surface p-2.5"
+                            >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <Chip nada="ok">
+                                        Aktif · sampai {s.expires_at_label} (
+                                        {Math.max(1, Math.ceil(s.sisa_detik / 60))} mnt lagi)
+                                    </Chip>
+                                    {s.shuffle_questions && <Chip nada="mute">soal diacak</Chip>}
+                                </div>
+
+                                <input
+                                    readOnly
+                                    value={s.url}
+                                    onClick={(e) => (e.target as HTMLInputElement).select()}
+                                    className={kelasInput + ' font-mono text-[11px]'}
+                                />
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => void salin(s)}
+                                        className="rounded-wf border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-2"
+                                    >
+                                        {tersalinId === s.id ? 'Tersalin ✓' : 'Salin tautan'}
+                                    </button>
+                                    <a
+                                        href={s.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="rounded-wf border border-accent bg-accent px-2.5 py-1 text-[11px] font-medium text-on-accent hover:opacity-90"
+                                    >
+                                        Buka laman siswa ↗
+                                    </a>
+                                    <button
+                                        type="button"
+                                        disabled={mematikanId === s.id}
+                                        onClick={() => void matikanSesi(s.id)}
+                                        className="ml-auto rounded-wf border border-bad/40 bg-bad-bg px-2.5 py-1 text-[11px] font-medium text-bad hover:opacity-85 disabled:opacity-50"
+                                    >
+                                        {mematikanId === s.id ? 'Mematikan…' : 'Matikan sesi'}
+                                    </button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </section>
+
+            <div className="flex justify-end border-t border-line pt-2.5">
+                <Tombol onClick={padaTutup}>Tutup</Tombol>
+            </div>
+        </div>
+    );
 }

@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pratinjau Real Laman Siswa Berbasis Tautan Acak Sementara</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{
+  --paper:#eceff4;
+  --surface:#ffffff;
+  --surface-2:#e4e9f0;
+  --line:#d3d9e2;
+  --ink:#161b24;
+  --ink-2:#4a5565;
+  --ink-3:#77808f;
+  --accent:#1e4fa3;
+  --accent-soft:#e3ebf9;
+  --ok:#186b47; --warn:#8a5a06; --bad:#9b2530; --info:#1f5f7a;
+  --ok-bg:#e2f2e9; --warn-bg:#fbf0d9; --bad-bg:#fae4e6; --info-bg:#e1eff4;
+
+  --wf-bg:#ffffff;
+  --wf-soft:#f2f4f8;
+  --wf-line:#c6cedb;
+  --wf-dash:#a9b5c5;
+  --wf-hair:#e6eaf0;
+  --wf-head:#edf1f7;
+  --wf-ink:#2b3442;
+  --wf-dim:#8892a3;
+  --on-accent:#ffffff;
+
+  --font-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+
+  --r:8px;
+  --shadow:0 1px 2px rgba(16,22,32,.05), 0 10px 26px -18px rgba(16,22,32,.35);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0b0e14; --surface:#151a23; --surface-2:#1c222c; --line:#2a323e;
+    --ink:#e7ecf4; --ink-2:#a4aebd; --ink-3:#7b8596; --accent:#7aa8f0; --accent-soft:#1a2740;
+    --ok:#6ecfa0; --warn:#e0b062; --bad:#f08b93; --info:#79c0da;
+    --ok-bg:#122c22; --warn-bg:#2e2413; --bad-bg:#331a1d; --info-bg:#12252d;
+    --wf-bg:#181d27; --wf-soft:#1f2531; --wf-line:#3a4453; --wf-dash:#4b5666; --wf-hair:#28303c;
+    --wf-head:#1e2430; --wf-ink:#dee4ee; --wf-dim:#8894a5; --on-accent:#0b0e14;
+    --shadow:0 1px 2px rgba(0,0,0,.5), 0 12px 30px -20px rgba(0,0,0,.9);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0b0e14; --surface:#151a23; --surface-2:#1c222c; --line:#2a323e;
+  --ink:#e7ecf4; --ink-2:#a4aebd; --ink-3:#7b8596; --accent:#7aa8f0; --accent-soft:#1a2740;
+  --ok:#6ecfa0; --warn:#e0b062; --bad:#f08b93; --info:#79c0da;
+  --ok-bg:#122c22; --warn-bg:#2e2413; --bad-bg:#331a1d; --info-bg:#12252d;
+  --wf-bg:#181d27; --wf-soft:#1f2531; --wf-line:#3a4453; --wf-dash:#4b5666; --wf-hair:#28303c;
+  --wf-head:#1e2430; --wf-ink:#dee4ee; --wf-dim:#8894a5; --on-accent:#0b0e14;
+  --shadow:0 1px 2px rgba(0,0,0,.5), 0 12px 30px -20px rgba(0,0,0,.9);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font:14px/1.6 var(--font-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:0 56px;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.15;letter-spacing:-.02em}
+p{margin:0}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--surface-2);border:1px solid var(--line);padding:1px 5px;border-radius:4px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto}
+
+.top{border-bottom:1px solid var(--line);background:var(--surface);margin-left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1 * max(16px,env(safe-area-inset-right,0px)));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top-in{max-width:1180px;margin:0 auto;padding:12px 0;display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
+.brand{font-family:var(--font-display);font-weight:700}
+.brand span{color:var(--ink-3);font-weight:500}
+.top-in .r{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--ink-3);display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.theme-btn{font:500 11px/1 var(--font-mono);padding:4px 8px;border-radius:4px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);cursor:pointer}
+
+.head{padding:30px 0 18px;display:grid;gap:14px}
+.eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);font-weight:500}
+.head h1{font-size:2.0rem}
+.head .lede{color:var(--ink-2);max-width:80ch}
+.scope{display:flex;gap:8px;flex-wrap:wrap}
+.tag{font-family:var(--font-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+
+.sec{margin-top:34px;display:grid;gap:16px}
+.sec > header{display:grid;gap:6px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.sec > header h2{font-size:1.32rem;display:flex;gap:10px;align-items:baseline}
+.sec > header em{font-style:normal;font-family:var(--font-mono);font-size:12px;color:var(--accent);letter-spacing:.08em}
+.sec > header p{color:var(--ink-2);font-size:13.5px;max-width:82ch}
+
+.cmp{width:100%;border-collapse:collapse;font-size:13px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.cmp th,.cmp td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+.cmp thead th{background:var(--surface-2);font-family:var(--font-mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3);font-weight:500}
+.cmp tbody tr:last-child td{border-bottom:0}
+.cmp td:first-child{color:var(--ink);font-weight:500}
+.cmp .yes{color:var(--ok);font-weight:600}
+.cmp .no{color:var(--bad);font-weight:600}
+
+/* ---------- wireframe primitives ---------- */
+.wf{position:relative;background:var(--wf-bg);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);color:var(--wf-ink);font-size:10.5px;line-height:1.35;overflow:hidden;min-width:0}
+.chrome{display:flex;gap:8px;align-items:center;padding:6px 9px;border-bottom:1px solid var(--wf-hair);background:var(--wf-head)}
+.chrome .dot{width:6px;height:6px;border-radius:99px;background:var(--wf-dash);flex:none}
+.chrome .url{font-family:var(--font-mono);font-size:9.5px;color:var(--wf-dim);margin-left:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.chrome .who{margin-left:auto;font-size:9.5px;color:var(--wf-dim);white-space:nowrap}
+.grid2{display:grid;grid-template-columns:132px minmax(0,1fr);min-height:0}
+@media (max-width:640px){.grid2{grid-template-columns:42px minmax(0,1fr)} .ni span{display:none!important}}
+.rail{border-right:1px solid var(--wf-hair);background:var(--wf-soft);padding:8px 6px;display:grid;gap:3px;align-content:start;min-width:0}
+.rail .mark{width:18px;height:18px;border-radius:4px;background:var(--accent);color:var(--on-accent);font:700 9.5px/18px var(--font-display);text-align:center;margin:0 auto 6px}
+.ni{display:flex;gap:6px;align-items:center;padding:5px 7px;border-radius:4px;font-size:10px;color:var(--wf-dim);min-width:0}
+.ni i{width:8px;height:8px;border-radius:2px;background:var(--wf-line);flex:none}
+.ni span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ni.on{background:var(--wf-bg);color:var(--wf-ink);box-shadow:inset 2px 0 0 var(--accent);font-weight:500}
+.ni.on i{background:var(--accent)}
+.main{display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0}
+.tbar{display:flex;gap:7px;align-items:center;padding:7px 9px;border-bottom:1px solid var(--wf-hair);background:var(--wf-bg);flex-wrap:wrap;min-width:0}
+.sel{font-size:9.5px;padding:2px 6px;border:1px solid var(--wf-dash);border-radius:4px;background:var(--wf-soft);color:var(--wf-ink);white-space:nowrap}
+.sp{margin-left:auto}
+.body{padding:10px;display:grid;gap:8px;align-content:start;min-width:0}
+.ph{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ph b{font-family:var(--font-display);font-size:12.5px}
+.ph .sub{font-size:9.5px;color:var(--wf-dim)}
+.box{border:1px dashed var(--wf-dash);border-radius:5px;background:var(--wf-soft);padding:8px;display:grid;gap:6px;min-width:0}
+.box.solid{border-style:solid;border-color:var(--wf-hair);background:var(--wf-bg)}
+.tbl{display:grid;gap:0;border:1px solid var(--wf-hair);border-radius:5px;overflow:hidden;min-width:0}
+.tr{display:grid;gap:6px;align-items:center;padding:5px 8px;border-bottom:1px solid var(--wf-hair);min-width:0}
+.tr:last-child{border-bottom:0}
+.tr.th{background:var(--wf-head);font:500 8.5px/1.2 var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--wf-dim)}
+.tr .c{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:9.5px}
+.tr .mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.chip{display:inline-block;font:500 8.5px/1 var(--font-mono);padding:2.5px 6px;border-radius:99px;border:1px solid;white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}
+.chip.bad{background:var(--bad-bg);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+.chip.info{background:var(--info-bg);color:var(--info);border-color:color-mix(in srgb,var(--info) 30%,transparent)}
+.chip.vio{background:color-mix(in srgb,var(--accent) 12%,var(--wf-bg));color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+.btn{display:inline-block;font-size:9.5px;padding:3.5px 8px;border-radius:4px;border:1px solid var(--wf-dash);background:var(--wf-bg);color:var(--wf-ink);white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
+.btn.bad{border-color:color-mix(in srgb,var(--bad) 40%,transparent);color:var(--bad);background:var(--bad-bg)}
+.btn.off{opacity:.45}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--wf-hair);flex-wrap:wrap}
+.tab{font-size:9.5px;padding:4px 8px;color:var(--wf-dim);border-bottom:2px solid transparent}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:500}
+.inbox{border-left:3px solid var(--info);background:var(--info-bg);color:var(--info);padding:6px 8px;border-radius:0 5px 5px 0;font-size:9.5px}
+.inbox.warn{border-left-color:var(--warn);background:var(--warn-bg);color:var(--warn)}
+.inbox.bad{border-left-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+.input{min-height:22px;border:1px solid var(--wf-dash);border-radius:4px;background:var(--wf-bg);padding:3px 7px;font-family:var(--font-mono);font-size:9.5px;color:var(--wf-ink);display:flex;align-items:center}
+
+/* ---------- mockup ponsel siswa ---------- */
+.phone-wrap{display:flex;justify-content:center}
+.phone{width:100%;max-width:390px;border:1px solid var(--line);border-radius:14px;background:var(--wf-bg);box-shadow:var(--shadow);overflow:hidden}
+.phone-bar{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--wf-hair);background:var(--wf-bg);font-size:10px}
+.phone-banner{background:var(--warn-bg);color:var(--warn);border-bottom:1px solid color-mix(in srgb,var(--warn) 30%,transparent);padding:6px 10px;font-size:9.5px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.phone-body{padding:10px;display:grid;gap:9px;background:var(--wf-soft)}
+.card{border:1px solid var(--wf-hair);border-radius:6px;background:var(--wf-bg);padding:9px;display:grid;gap:8px}
+.math-box{border:1px solid var(--wf-hair);border-radius:5px;padding:7px 9px;background:var(--wf-soft);font-size:11px;line-height:1.5}
+.img-mock{position:relative;border:1px solid var(--wf-hair);border-radius:5px;background:var(--wf-soft);height:88px;display:grid;place-items:center;color:var(--wf-dim);font-size:10px}
+.img-zoom-pill{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.72);color:#fff;font-size:8.5px;padding:2px 6px;border-radius:4px;font-family:var(--font-mono)}
+.opt{border:1px solid var(--wf-hair);border-radius:5px;padding:6px 8px;display:flex;align-items:center;gap:7px;font-size:10px;background:var(--wf-bg)}
+.opt.on{border-color:var(--accent);background:var(--accent-soft)}
+.opt i{width:14px;height:14px;border-radius:99px;border:1px solid var(--wf-dash);display:grid;place-items:center;font-style:normal;font-size:8.5px;flex:none}
+.opt.on i{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
+.phone-foot{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;padding:8px 10px;border-top:1px solid var(--wf-hair);background:var(--wf-bg)}
+
+.shots{display:grid;gap:22px;grid-template-columns:1fr}
+@media (min-width:960px){.shots{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.shot{display:grid;gap:9px;min-width:0;align-content:start;margin:0}
+.shot.wide{grid-column:1/-1}
+.cap{display:flex;gap:9px;align-items:baseline;flex-wrap:wrap}
+.cap .n{font-family:var(--font-mono);font-size:11px;color:var(--accent);font-weight:500;letter-spacing:.08em}
+.cap h3{font-size:1rem}
+.cap .path{font-family:var(--font-mono);font-size:11px;color:var(--ink-3);margin-left:auto}
+.note{border-left:3px solid var(--accent);background:var(--surface);border-radius:0 var(--r) var(--r) 0;padding:11px 13px;font-size:13px;color:var(--ink-2);line-height:1.6}
+.note > * + *{margin-top:5px}
+.note b{font-family:var(--font-display);color:var(--ink);font-size:13px}
+footer{border-top:1px solid var(--line);margin-top:34px;padding-top:16px;display:flex;gap:14px;flex-wrap:wrap;font-family:var(--font-mono);font-size:12px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-in">
+    <div class="brand">School CBT <span>/ pratinjau real laman siswa via URL sementara</span></div>
+    <div class="r">
+      <span>wireframe · 4 plate</span>
+      <span>reuses Siswa/Kerjakan + KaTeX + ZoomGambar</span>
+      <button class="theme-btn" type="button" onclick="const r=document.documentElement; r.dataset.theme = r.dataset.theme==='dark'?'light':'dark'">Tema</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="head">
+    <div class="eyebrow">Rancangan + Wireframe UI</div>
+    <h1>Pratinjau Real Laman Siswa via Tautan Acak Berbatas Waktu</h1>
+    <p class="lede">Memungkinkan Admin (atau Guru mapel yang dikirimi tautan) dari halaman <code>/admin/bank-soal/mapel/{id}?tab=paket</code> membangkitkan <b>tautan acak sementara</b> (mis. aktif 15 / 30 / 60 menit) untuk menguji paket soal langsung di <b>komponen nyata pengerjaan siswa (<code>Kerjakan.tsx</code>)</b> — memastikan rumus matematika KaTeX, gambar soal/opsi + zoom, isian rumpang, audio, dan pengacakan bekerja persis seperti hari-H tanpa membuat event ujian sungguhan.</p>
+    <div class="scope">
+      <span class="tag">tautan acak kriptografis (32 char)</span>
+      <span class="tag">TTL 15 / 30 / 60 menit</span>
+      <span class="tag">render asli Siswa/Kerjakan.tsx</span>
+      <span class="tag">tanpa DB attempt / nilai</span>
+      <span class="tag">HTTP 410 saat kedaluwarsa</span>
+    </div>
+  </div>
+
+  <!-- ============================ A. PERBANDINGAN ============================ -->
+  <section class="sec">
+    <header>
+      <h2><em>A</em> Perbedaan dengan pratinjau statis yang ada sekarang</h2>
+      <p>Rute <code>/admin/bank-soal/paket/{id}/pratinjau</code> hari ini hanya menampilkan daftar statis admin. Yang dibutuhkan sekarang adalah simulator persis layar siswa + tautan acak sementara yang bisa dibuka di HP/browser lain dan otomatis mati setelah batas waktunya habis.</p>
+    </header>
+
+    <table class="cmp">
+      <thead>
+        <tr>
+          <th>Aspek</th>
+          <th>Pratinjau Statis Saat Ini</th>
+          <th>Pratinjau Real Siswa Sementara (Usulan)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Mesin tampilan soal</td>
+          <td class="no">Layar Admin daftar panjang (<code>Pratinjau.tsx</code>)</td>
+          <td class="yes">Komponen nyata <code>Siswa/Kerjakan.tsx</code> (1 butir per layar, KaTeX, ZoomGambar, DaftarSoal, input rumpang/jodoh/urut)</td>
+        </tr>
+        <tr>
+          <td>Akses lintas perangkat (cek tampilan HP)</td>
+          <td class="no">Harus login akun Admin di perangkat tersebut</td>
+          <td class="yes">Tautan acak <code>/pratinjau-siswa/{token}</code> langsung bisa dibuka di HP penguji/guru selama sesi aktif</td>
+        </tr>
+        <tr>
+          <td>Masa berlaku &amp; keamanan</td>
+          <td>Selama sesi login Admin</td>
+          <td class="yes">Punya masa berlaku (mis. 15 / 30 / 60 menit) + tombol <b>Matikan sekarang</b>; lewat batas waktu → <code>410 Gone</code> (soal &amp; media mati)</td>
+        </tr>
+        <tr>
+          <td>Dampak ke data ujian nyata</td>
+          <td class="yes">Tidak ada</td>
+          <td class="yes">Nol tulisan ke <code>exam_attempts</code> / <code>student_answers</code>; seluruh jawaban uji coba hidup lokal di state peramban</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ============================ B. WIREFRAME 4 PLATE ============================ -->
+  <section class="sec">
+    <header>
+      <h2><em>B</em> Alur Wireframe (4 Plate)</h2>
+      <p>Mulai dari tabel paket di halaman mapel, modal pembuatan tautan acak, tampilan nyata laman siswa di URL sementara, hingga keadaan mati setelah sesi berakhir.</p>
+    </header>
+
+    <div class="shots">
+
+      <!-- PLATE 1 -->
+      <figure class="shot wide">
+        <figcaption class="cap">
+          <span class="n">PLATE 01</span>
+          <h3>Titik masuk di tab Paket Soal</h3>
+          <span class="path">/admin/bank-soal/mapel/10?tab=paket</span>
+        </figcaption>
+
+        <div class="wf">
+          <div class="chrome">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="url">cbt.sekolah.sch.id/admin/bank-soal/mapel/10?tab=paket</span>
+            <span class="who">Admin Kurikulum</span>
+          </div>
+          <div class="grid2">
+            <aside class="rail">
+              <div class="mark">CB</div>
+              <div class="ni"><i></i><span>Dasbor</span></div>
+              <div class="ni"><i></i><span>Event Ujian</span></div>
+              <div class="ni on"><i></i><span>Bank Soal</span></div>
+              <div class="ni"><i></i><span>Pengguna</span></div>
+            </aside>
+            <div class="main">
+              <div class="tbar">
+                <span class="sel">Tahun 2026/2027</span>
+                <span class="sel">Ganjil</span>
+                <span class="sp"></span>
+                <span class="chip info">Matematika · Tingkat X</span>
+              </div>
+              <div class="body">
+                <div class="ph">
+                  <b>Matematika (MTK-10)</b>
+                  <span class="sub">Bank soal &amp; paket soal</span>
+                </div>
+
+                <div class="tabs">
+                  <span class="tab">Butir soal (48)</span>
+                  <span class="tab on">Paket soal (3)</span>
+                </div>
+
+                <div class="tbl">
+                  <div class="tr th" style="grid-template-columns:86px 1fr 70px 55px 72px 245px">
+                    <div class="c">Kode</div>
+                    <div class="c">Paket soal</div>
+                    <div class="c">Tingkat</div>
+                    <div class="c">Butir</div>
+                    <div class="c">Status</div>
+                    <div class="c" style="text-align:right">Aksi</div>
+                  </div>
+                  <div class="tr" style="grid-template-columns:86px 1fr 70px 55px 72px 245px">
+                    <div class="c mono">PKT-MTK-01</div>
+                    <div class="c"><b>PAS Matematika Wajib X — Paket A</b></div>
+                    <div class="c">Tingkat X</div>
+                    <div class="c mono">40</div>
+                    <div class="c"><span class="chip ok">Siap</span></div>
+                    <div class="c" style="display:flex;gap:5px;justify-content:flex-end;overflow:visible">
+                      <span class="btn pri">Uji coba siswa</span>
+                      <span class="btn">Pratinjau</span>
+                      <span class="btn">PDF</span>
+                      <span class="btn">Lihat</span>
+                    </div>
+                  </div>
+                  <div class="tr" style="grid-template-columns:86px 1fr 70px 55px 72px 245px">
+                    <div class="c mono">PKT-MTK-02</div>
+                    <div class="c">Remidi Persamaan Kuadrat</div>
+                    <div class="c">Tingkat X</div>
+                    <div class="c mono">20</div>
+                    <div class="c"><span class="chip warn">Draf</span></div>
+                    <div class="c" style="display:flex;gap:5px;justify-content:flex-end;overflow:visible">
+                      <span class="btn pri">Uji coba siswa</span>
+                      <span class="btn">Pratinjau</span>
+                      <span class="btn">PDF</span>
+                      <span class="btn">Lihat</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <figcaption class="note">
+          <b>Mengapa tombolnya tetap tersedia bahkan pada paket Draf:</b> Justru saat paket masih draf sebelum disetujui/dipakai di event, Admin &amp; Guru ingin mengecek apakah rumus KaTeX dan gambar sudah benar-benar tampil rapi di layar siswa.
+        </figcaption>
+      </figure>
+
+      <!-- PLATE 2 -->
+      <figure class="shot">
+        <figcaption class="cap">
+          <span class="n">PLATE 02</span>
+          <h3>Modal pembuatan &amp; manajemen sesi tautan acak</h3>
+          <span class="path">POST /admin/bank-soal/paket/{paket}/pratinjau-siswa</span>
+        </figcaption>
+
+        <div class="wf">
+          <div class="chrome">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="url">Modal · Buat Tautan Pratinjau Laman Siswa</span>
+          </div>
+          <div class="body">
+            <div class="ph">
+              <b>Uji coba laman siswa — PKT-MTK-01</b>
+              <span class="sub">PAS Matematika Wajib X — Paket A (40 soal)</span>
+            </div>
+
+            <div class="box solid">
+              <div style="font-weight:600">1. Buat tautan sementara baru</div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <span class="sub" style="font-size:9.5px;color:var(--wf-dim)">Masa aktif:</span>
+                <span class="btn">15 menit</span>
+                <span class="btn pri">30 menit</span>
+                <span class="btn">60 menit</span>
+                <span class="input" style="width:74px">45 menit</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:9.5px;color:var(--wf-dim)">
+                <span>☑ Acak urutan soal (simulasi)</span>
+                <span>☑ Izinkan zoom gambar</span>
+              </div>
+              <div>
+                <span class="btn pri">Buat URL acak sekarang</span>
+              </div>
+            </div>
+
+            <div class="box solid">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span style="font-weight:600">2. Tautan yang sedang aktif (1)</span>
+                <span class="chip ok">Aktif · sisa 28m 42d</span>
+              </div>
+              <div class="input" style="justify-content:space-between;gap:6px">
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">https://cbt.sekolah.sch.id/pratinjau-siswa/r8m4k9x2w7q5z1p6n3v8b4c7</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <span class="btn">Salin tautan</span>
+                <span class="btn pri">Buka laman siswa ↗</span>
+                <span class="btn bad" style="margin-left:auto">Matikan sesi ini</span>
+              </div>
+              <div style="font-size:9px;color:var(--wf-dim)">
+                Dibuat 19:45 oleh Admin Kurikulum · Berakhir otomatis pukul 20:15 WIB.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <figcaption class="note">
+          <b>Token kriptografis:</b> Panjang 24–32 karakter (mis. <code>Str::random(32)</code>), disimpan di tabel ringan (<code>paket_pratinjau_sesi</code>) lengkap dengan <code>expires_at</code> &amp; <code>revoked_at</code> agar sesi bisa dimatikan seketika oleh Admin kapan saja.
+        </figcaption>
+      </figure>
+
+      <!-- PLATE 3 -->
+      <figure class="shot">
+        <figcaption class="cap">
+          <span class="n">PLATE 03</span>
+          <h3>Tampilan nyata laman siswa pada URL acak</h3>
+          <span class="path">/pratinjau-siswa/r8m4k9x2w7...</span>
+        </figcaption>
+
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="phone-bar">
+              <span style="font-weight:600">Soal 3/40</span>
+              <span class="chip vio">MTK</span>
+              <span class="sp"></span>
+              <span class="btn" style="padding:2px 6px;font-size:9px">Daftar</span>
+              <span class="chip ok" style="font-family:var(--font-mono)">28:15</span>
+            </div>
+            <div class="phone-banner">
+              <span><b>PRATINJAU SEMENTARA</b> · Tautan mati dlm <b style="font-family:var(--font-mono)">28:15</b></span>
+              <span style="font-size:8.5px;opacity:.85">Tanpa simpan nilai</span>
+            </div>
+            <div class="phone-body">
+              <div class="card">
+                <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--wf-dim)">
+                  <span>Pilihan ganda · 2 poin</span>
+                  <span>Kode: MTK-X-014</span>
+                </div>
+                <div class="math-box">
+                  Diketahui fungsi kuadrat <i>f</i>(<i>x</i>) = <b>2<i>x</i><sup>2</sup> − 8<i>x</i> + 6</b>. Nilai minimum dan koordinat titik puncak kurva seperti tampak pada grafik adalah…
+                  <div style="margin-top:4px;font-family:var(--font-mono);font-size:9.5px;color:var(--accent)">
+                    [Render KaTeX aktif: √(b² − 4ac) / 2a]
+                  </div>
+                </div>
+                <div class="img-mock">
+                  <span>[Grafik parabola terstream via rute media pratinjau]</span>
+                  <span class="img-zoom-pill">+ Perbesar</span>
+                </div>
+                <div class="opt on">
+                  <i>✓</i>
+                  <span>Titik puncak (2, −2) dengan nilai min −2</span>
+                </div>
+                <div class="opt">
+                  <i>B</i>
+                  <span>Titik puncak (−2, 2) dengan nilai min 2</span>
+                </div>
+                <div class="opt">
+                  <i>C</i>
+                  <span>Titik puncak (4, −2)</span>
+                </div>
+              </div>
+            </div>
+            <div class="phone-foot">
+              <span class="btn" style="text-align:center">← Seb</span>
+              <span class="btn" style="text-align:center">⚑ Ragu</span>
+              <span class="btn pri" style="text-align:center">Berikut →</span>
+            </div>
+          </div>
+        </div>
+
+        <figcaption class="note">
+          <b>Benar-benar komponen <code>Siswa/Kerjakan.tsx</code>:</b> Memakai komponen pengerjaan siswa asli (<code>modePratinjau = true</code>), sehingga:
+          <ul style="margin:4px 0 0;padding-left:18px">
+            <li>Rumus KaTeX (<code>renderRumusDalamHtml</code>) teruji persis seperti yang siswa lihat.</li>
+            <li>Gambar soal &amp; opsi mengalir lewat URL media berotorisasi token pratinjau dan <b>ZoomGambar</b> bekerja.</li>
+            <li>Tidak memicu pelanggaran pindah-tab/fullscreen atau mengubah baris attempt mana pun; autosave dimatikan (simulasi lokal).</li>
+          </ul>
+        </figcaption>
+      </figure>
+
+      <!-- PLATE 4 -->
+      <figure class="shot wide">
+        <figcaption class="cap">
+          <span class="n">PLATE 04</span>
+          <h3>Saat sesi berakhir atau dimatikan paksa</h3>
+          <span class="path">GET /pratinjau-siswa/{token} &amp; media → HTTP 410 Gone</span>
+        </figcaption>
+
+        <div class="wf">
+          <div class="chrome">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="url">cbt.sekolah.sch.id/pratinjau-siswa/r8m4k9x2w7q5z1p6n3v8b4c7</span>
+            <span class="who">HTTP 410 Gone</span>
+          </div>
+          <div class="body" style="padding:26px 16px;justify-items:center;text-align:center">
+            <div class="box solid" style="max-width:440px;padding:18px;gap:10px">
+              <div><span class="chip bad">Sesi Pratinjau Berakhir</span></div>
+              <b style="font-family:var(--font-display);font-size:15px">Tautan pratinjau soal ini sudah tidak berlaku</b>
+              <p style="font-size:11.5px;color:var(--wf-dim);line-height:1.5">
+                Waktu uji coba telah habis (berakhir pukul 20:15 WIB) atau telah dimatikan oleh Admin. Soal dan berkas gambar tidak lagi dapat diakses melalui tautan ini.
+              </p>
+              <div class="inbox bad" style="text-align:left;font-size:10px">
+                Endpoint halaman, API terjemahan simulasi, dan rute streaming gambar untuk token ini otomatis mengembalikan <code>410 Gone</code>.
+              </div>
+              <div style="font-size:10px;color:var(--wf-dim)">
+                Minta Admin membuat tautan pratinjau sementara yang baru dari menu Bank Soal jika masih diperlukan.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <figcaption class="note">
+          <b>Keamanan kebocoran soal:</b> Saat timer pratinjau di layar siswa mencapai <code>00:00</code> (atau setiap beberapa detik mengecek / saat navigasi), layar otomatis mengganti tampilan ke halaman mati <b>Sesi Pratinjau Berakhir</b> sekaligus state soal di memori dikosongkan. Jika ada tab lain yang mencoba membuka URL acak atau URL gambarnya lagi, server menolak dengan <code>410 Gone</code>.
+        </figcaption>
+      </figure>
+
+    </div>
+  </section>
+
+  <footer>
+    <span>docs/design/wireframe-pratinjau-siswa-sementara.html</span>
+    <span>Belum diimplementasikan (draft wireframe untuk review)</span>
+  </footer>
+
+</div>
+</body>
+</html>
