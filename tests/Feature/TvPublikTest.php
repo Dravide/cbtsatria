@@ -6,6 +6,7 @@ use App\Domain\Attendance\Models\RoomSignal;
 use App\Domain\Event\Enums\EventStatus;
 use App\Domain\Event\Models\EventAnnouncement;
 use App\Domain\Exam\Services\SesiService;
+use App\Domain\Exam\Services\TokenSesi;
 use App\Domain\Identity\Models\User;
 use App\Domain\Tenancy\Models\School;
 use App\Domain\Tenancy\Services\SchoolResolver;
@@ -134,5 +135,38 @@ it('mengembalikan seluruh angka TV IFP ke nol saat sesi sudah selesai', function
         ->and($props['potret']['angka']['peserta'])->toBe(0)
         ->and($props['potret']['angka']['mengerjakan'])->toBe(0)
         ->and($props['potret']['angka']['selesai'])->toBe(0)
-        ->and($props['selesai_iso'])->toBeNull();
+        ->and($props['selesai_iso'])->toBeNull()
+        ->and($props['token'])->toBeNull();
+});
+
+it('menampilkan token sesi aktif pada /tv dan /tv/denyut saat sesi berjalan', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $data['event']->forceFill(['status' => EventStatus::Ongoing])->save();
+
+    $terbit = app(TokenSesi::class)->terbitkan($data['sesi'], $this->admin->id, 'ABC123');
+    app(SesiService::class)->mulai($data['sesi'], $this->admin->id);
+
+    Auth::logout();
+    app(SchoolResolver::class)->forget();
+
+    $props = $this->get('/tv/'.$this->sekolah->papan_slug)
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($props['token'])->not->toBeNull()
+        ->and($props['token']['kode'])->toBe('ABC123');
+
+    $denyut = $this->getJson('/tv/'.$this->sekolah->papan_slug.'/denyut')
+        ->assertOk()
+        ->json();
+
+    expect($denyut['token']['kode'])->toBe('ABC123');
+
+    app(TokenSesi::class)->cabut($terbit['token']);
+
+    $sesudahCabut = $this->getJson('/tv/'.$this->sekolah->papan_slug.'/denyut')
+        ->assertOk()
+        ->json();
+
+    expect($sesudahCabut['token'])->toBeNull();
 });

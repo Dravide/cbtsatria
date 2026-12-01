@@ -373,6 +373,7 @@ class KehadiranService
             'exam_participant_id',
             ExamParticipant::query()
                 ->where('exam_session_room_id', $ruang->id)
+                ->where('status', ExamParticipant::STATUS_TERDAFTAR)
                 ->pluck('id'),
         );
     }

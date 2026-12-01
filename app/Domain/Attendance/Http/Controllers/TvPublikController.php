@@ -8,10 +8,13 @@ use App\Domain\Event\Enums\EventStatus;
 use App\Domain\Event\Models\EventAnnouncement;
 use App\Domain\Exam\Enums\StatusSesi;
 use App\Domain\Exam\Models\ExamSession;
+use App\Domain\Exam\Models\ExamToken;
 use App\Domain\Tenancy\Models\School;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Crypt;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 /**
  * Layar publik mode IFP / TV - `/tv/{slug}`, TANPA login.
@@ -23,11 +26,11 @@ use Inertia\Response;
  * Laman ini dirancang khusus untuk layar besar 16:9 (IFP 65"-86" / TV
  * lorong) yang berjalan penuh satu layar tanpa scrollbar, berhuruf besar,
  * berganti halaman ruang otomatis, dan memadukan angka live dengan jam
- * hitung mundur, pengumuman panitia, serta jadwal sesi berikutnya.
+ * hitung mundur, token sesi berjalan, pengumuman panitia, serta jadwal
+ * sesi berikutnya.
  *
- * Batas privasi identik dengan `/pantau/{slug}` dan `/jadwal/{slug}`:
- * HANYA angka per ruang, kode ruang, pengawas, pengumuman, dan jadwal.
- * Tidak pernah memuat nama siswa, NIS, nomor kursi, token, atau nilai.
+ * Batas privasi siswa identik dengan `/pantau/{slug}` dan `/jadwal/{slug}`:
+ * tidak pernah memuat nama siswa, NIS, nomor kursi, atau nilai.
  */
 class TvPublikController
 {
@@ -88,6 +91,7 @@ class TvPublikController
         $sesiAktifId = isset($potret['sesi']['id']) ? (int) $potret['sesi']['id'] : null;
 
         $selesaiIso = null;
+        $token = null;
 
         if ($sesiAktifId !== null) {
             $sesiModel = ExamSession::query()
@@ -97,6 +101,10 @@ class TvPublikController
                 ->first(['id', 'hard_end_at']);
 
             $selesaiIso = $sesiModel?->hard_end_at?->toIso8601String();
+
+            if (($potret['keadaan'] ?? null) === 'berjalan') {
+                $token = $this->tokenAktif($sekolah->id, $sesiAktifId);
+            }
         }
 
         $pengumuman = EventAnnouncement::query()
@@ -196,9 +204,43 @@ class TvPublikController
             'potret' => $potret,
             'selesai_iso' => $selesaiIso,
             'server_iso' => now()->toIso8601String(),
+            'token' => $token,
             'pengumuman' => $pengumuman,
             'sesi_berikutnya' => $sesiBerikutnya,
             'sinyal' => $sinyal,
+        ];
+    }
+
+    /**
+     * Ambil token sesi aktif secara read-only (tanpa mencatat `exam_token_views` setiap polling 5 detik).
+     *
+     * @return array{kode: string, berlaku_hingga: ?string}|null
+     */
+    private function tokenAktif(int $schoolId, int $sesiId): ?array
+    {
+        $baris = ExamToken::query()
+            ->withoutGlobalScopes()
+            ->where('school_id', $schoolId)
+            ->where('exam_session_id', $sesiId)
+            ->whereNull('revoked_at')
+            ->where(fn ($q) => $q->whereNull('valid_until')->orWhere('valid_until', '>', now()))
+            ->whereNotNull('token_encrypted')
+            ->latest('id')
+            ->first(['id', 'token_encrypted', 'valid_until']);
+
+        if ($baris === null || $baris->token_encrypted === null) {
+            return null;
+        }
+
+        try {
+            $kode = Crypt::decryptString($baris->token_encrypted);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return [
+            'kode' => $kode,
+            'berlaku_hingga' => $baris->valid_until?->format('H:i'),
         ];
     }
 

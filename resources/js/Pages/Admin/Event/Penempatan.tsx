@@ -90,15 +90,47 @@ type Pratinjau = {
     ruang: RuangPratinjau[];
 };
 
+type RiwayatBenih = {
+    benih: string;
+    mode: string;
+    mode_label: string;
+    aksi: string;
+    peserta: number | null;
+    oleh: string | null;
+    waktu: string | null;
+    aktif: boolean;
+};
+
+type PerbandinganBenih = {
+    punya_tersimpan: boolean;
+    total_pratinjau: number;
+    total_tersimpan: number;
+    sama: number;
+    berbeda: number;
+    belum_tersimpan: number;
+    hanya_di_tersimpan: number;
+    contoh_berbeda: {
+        nis: string | null;
+        nama: string;
+        kelas: string;
+        ruang_lama: string;
+        ruang_baru: string;
+    }[];
+};
+
 type Props = {
     event: { id: number; kode: string; nama: string; status: string; status_label: string };
     laman: {
         benih: string;
+        benih_tersimpan: string | null;
         mode: string;
+        mode_tersimpan: string | null;
         mode_label: string;
         mode_pilihan: Record<string, string>;
         /** Keterangan tiap mode, dikirim server - lihat ModePenempatan. */
         mode_keterangan: Record<string, string>;
+        /** Sedang mempratinjau benih/mode tertentu tanpa menyimpannya ke DB. */
+        sedang_pratinjau: boolean;
         /** Kocokan sudah disebar: mode tidak bisa diganti di layar. */
         terkunci: boolean;
         /** Penempatan DIKUNCI: tidak ada jalur tulis kursi yang diizinkan. */
@@ -134,6 +166,8 @@ type Props = {
     };
     baris: Baris[];
     pratinjau: Pratinjau | null;
+    riwayat_benih: RiwayatBenih[];
+    perbandingan: PerbandinganBenih | null;
     denah_url: string;
     tablo_url: string;
     kartu_peserta_url: string;
@@ -158,6 +192,8 @@ export default function EventPenempatan({
     laman,
     baris,
     pratinjau,
+    riwayat_benih,
+    perbandingan,
     denah_url,
     tablo_url,
     kartu_peserta_url,
@@ -173,9 +209,13 @@ export default function EventPenempatan({
     // mengocok". Pada event 33 ruang itu ribuan piksel gulir, dan yang dicari
     // Admin - "sesi mana yang belum bisa disebar" - tenggelam di tengahnya.
     //
-    // Tab memisahkan tiga pertanyaan yang memang berbeda: "susunannya
-    // bagaimana", "sesi mana yang siap", dan "siapa di ruang mana".
-    const [tab, setTab] = useState<'peta' | 'sesi' | 'rincian'>('peta');
+    // Tab memisahkan pertanyaan yang berbeda: "susunannya bagaimana",
+    // "sesi mana yang siap", "siapa di ruang mana", dan "riwayat benih".
+    const [tab, setTab] = useState<'peta' | 'sesi' | 'rincian' | 'riwayat'>('peta');
+    const [benihCari, setBenihCari] = useState(laman.sedang_pratinjau ? laman.benih : '');
+    const [modeCari, setModeCari] = useState(
+        laman.sedang_pratinjau ? laman.mode : (laman.mode_tersimpan ?? laman.mode),
+    );
 
     // Konfirmasi, bukan aksi langsung: kocok ulang membatalkan daftar ruang
     // yang sudah dicetak untuk SETIAP mapel, dan yang membatalkannya harus
@@ -249,8 +289,42 @@ export default function EventPenempatan({
     // susunan yang tidak akan pernah tersimpan.
     const [mode, setMode] = useState(laman.mode);
 
+    useEffect(() => {
+        setMode(laman.mode);
+    }, [laman.mode]);
+
+    const bukaPratinjau = (benihTarget: string, modeTarget: string, keTab?: typeof tab) => {
+        const bersih = benihTarget.trim().replace(/^#/, '');
+        if (!bersih) return;
+
+        setBenihCari(bersih);
+        setModeCari(modeTarget);
+
+        router.get(
+            jalur + '/penempatan',
+            { pratinjau_benih: bersih, pratinjau_mode: modeTarget },
+            {
+                preserveScroll: true,
+                replace: true,
+                onSuccess: () => {
+                    if (keTab) setTab(keTab);
+                },
+            },
+        );
+    };
+
+    const batalPratinjau = () => {
+        router.get(jalur + '/penempatan', {}, { preserveScroll: true, replace: true });
+    };
+
     const gantiMode = (nilai: string) => {
         setMode(nilai);
+
+        if (laman.sedang_pratinjau) {
+            bukaPratinjau(laman.benih, nilai);
+
+            return;
+        }
 
         // Sudah pernah disebar: mode TIDAK bisa berlaku tanpa menulis ulang
         // kursi, dan satu-satunya tombol yang boleh melakukannya adalah
@@ -273,7 +347,12 @@ export default function EventPenempatan({
         router.get(
             jalur + '/penempatan',
             { mode: nilai },
-            { preserveScroll: true, preserveState: false, replace: true, only: ['laman', 'pratinjau', 'baris', 'angka'] },
+            {
+                preserveScroll: true,
+                preserveState: false,
+                replace: true,
+                only: ['laman', 'pratinjau', 'baris', 'angka', 'riwayat_benih', 'perbandingan'],
+            },
         );
     };
 
@@ -432,8 +511,123 @@ export default function EventPenempatan({
                 </div>
             )}
 
-            {/* Tab memisahkan tiga pertanyaan yang memang berbeda. Sebelumnya
-                ketiganya bertumpuk di satu halaman, dan pada event 33 ruang
+            {laman.sedang_pratinjau && (
+                <div className="mb-3 space-y-2 rounded-wf border border-accent/50 bg-surface p-3">
+                    <Peringatan>
+                        Mode Pratinjau benih <strong className="font-mono">#{laman.benih}</strong>{' '}
+                        (mode <strong>{laman.mode_label}</strong>). Susunan yang tampil di layar
+                        belum disimpan ke penempatan siswa.
+                    </Peringatan>
+
+                    {perbandingan && (
+                        <div className="rounded-wf border border-line bg-surface-2/40 p-2.5 text-xs text-ink-2">
+                            {!perbandingan.punya_tersimpan ? (
+                                <p>Belum ada penempatan tersimpan di event ini untuk dibandingkan.</p>
+                            ) : (
+                                <>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Chip nada="ok">{perbandingan.sama} sama</Chip>
+                                        <Chip nada={perbandingan.berbeda > 0 ? 'warn' : 'ok'}>
+                                            {perbandingan.berbeda} berbeda ruang
+                                        </Chip>
+                                        {perbandingan.belum_tersimpan > 0 && (
+                                            <Chip nada="info">
+                                                {perbandingan.belum_tersimpan} peserta baru
+                                            </Chip>
+                                        )}
+                                        {perbandingan.hanya_di_tersimpan > 0 && (
+                                            <Chip nada="mute">
+                                                {perbandingan.hanya_di_tersimpan} tidak di daftar aktif
+                                            </Chip>
+                                        )}
+                                        <span className="text-[11px] text-ink-3">
+                                            ({perbandingan.total_pratinjau} peserta pratinjau ·{' '}
+                                            {perbandingan.total_tersimpan} peserta tersimpan
+                                            {laman.benih_tersimpan
+                                                ? ` · aktif #${laman.benih_tersimpan}`
+                                                : ''}
+                                            )
+                                        </span>
+                                    </div>
+
+                                    {perbandingan.berbeda === 0 &&
+                                    perbandingan.belum_tersimpan === 0 &&
+                                    perbandingan.hanya_di_tersimpan === 0 ? (
+                                        <p className="mt-2 font-medium text-ok">
+                                            Cocok 100% — seluruh {perbandingan.sama} peserta berada di
+                                            ruang yang sama persis dengan penempatan tersimpan.
+                                        </p>
+                                    ) : (
+                                        perbandingan.contoh_berbeda.length > 0 && (
+                                            <div className="mt-2 overflow-x-auto">
+                                                <p className="mb-1 text-[11px] font-medium text-ink">
+                                                    Contoh peserta yang berbeda ruang (maks. 15):
+                                                </p>
+                                                <table className="w-full text-left text-[11px]">
+                                                    <thead>
+                                                        <tr className="border-b border-line text-ink-3">
+                                                            <th className="py-1 pr-2 font-medium">Nama</th>
+                                                            <th className="py-1 pr-2 font-medium">NIS</th>
+                                                            <th className="py-1 pr-2 font-medium">Kelas</th>
+                                                            <th className="py-1 pr-2 font-medium">Tersimpan</th>
+                                                            <th className="py-1 font-medium">Pratinjau</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-line/60">
+                                                        {perbandingan.contoh_berbeda.map((c, idx) => (
+                                                            <tr key={`${c.nis ?? c.nama}-${idx}`}>
+                                                                <td className="py-1 pr-2 text-ink">{c.nama}</td>
+                                                                <td className="py-1 pr-2 font-mono text-ink-3">
+                                                                    {c.nis ?? '—'}
+                                                                </td>
+                                                                <td className="py-1 pr-2 text-ink-2">{c.kelas}</td>
+                                                                <td className="py-1 pr-2 font-mono text-ink-2">
+                                                                    {c.ruang_lama}
+                                                                </td>
+                                                                <td className="py-1 font-mono font-medium text-ink">
+                                                                    {c.ruang_baru}
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Tombol nada="sek" onClick={batalPratinjau}>
+                            Kembali ke tersimpan
+                        </Tombol>
+                        {tab !== 'rincian' && (
+                            <Tombol nada="sek" onClick={() => setTab('rincian')}>
+                                Lihat rincian ruang
+                            </Tombol>
+                        )}
+                        <Tombol
+                            nada="pri"
+                            disabled={!laman.bisa_sebar || laman.dikunci}
+                            title={
+                                laman.dikunci
+                                    ? 'Penempatan dikunci - buka kuncinya lebih dulu untuk mengganti penempatan'
+                                    : laman.bisa_sebar
+                                      ? 'Simpan dan terapkan benih pratinjau ini ke seluruh sesi'
+                                      : 'Belum bisa disebar - lihat daftar sesi'
+                            }
+                            onClick={() => sebar(jalur, laman.benih, laman.mode)}
+                        >
+                            Terapkan benih ini
+                        </Tombol>
+                    </div>
+                </div>
+            )}
+
+            {/* Tab memisahkan pertanyaan yang memang berbeda. Sebelumnya
+                semuanya bertumpuk di satu halaman, dan pada event 33 ruang
                 yang dicari Admin tenggelam di antara ribuan piksel. */}
             <div className="mb-3 flex flex-wrap gap-1 border-b border-line">
                 {[
@@ -443,6 +637,7 @@ export default function EventPenempatan({
                         label: `Kelayakan sesi (${baris.length})`,
                     },
                     { kunci: 'rincian', label: `Rincian ruang (${pratinjau?.ruang.length ?? 0})` },
+                    { kunci: 'riwayat', label: `Riwayat benih (${riwayat_benih.length})` },
                 ].map((t) => (
                     <button
                         key={t.kunci}
@@ -522,6 +717,9 @@ export default function EventPenempatan({
                                         )
                                     )}
                                     <Chip nada="info">benih #{laman.benih}</Chip>
+                                    {laman.sedang_pratinjau && (
+                                        <Chip nada="info">pratinjau · belum disimpan</Chip>
+                                    )}
                                     <Tombol
                                         nada="sek"
                                         disabled={!laman.terkunci || laman.dikunci}
@@ -801,6 +999,135 @@ export default function EventPenempatan({
                 </Kotak>
             </div>
                 </>
+            )}
+
+            {/* ------------------------------------------------- tab RIWAYAT BENIH */}
+            {tab === 'riwayat' && (
+                <div className="space-y-3">
+                    <Kotak judul="Pratinjau benih tertentu tanpa menyimpan">
+                        <div className="flex flex-wrap items-end gap-2">
+                            <label className="flex flex-col gap-1 text-xs text-ink-2">
+                                <span>Kode benih</span>
+                                <input
+                                    type="text"
+                                    value={benihCari}
+                                    onChange={(e) => setBenihCari(e.target.value)}
+                                    placeholder="contoh: a1b2c3d4"
+                                    className="w-44 rounded-wf border border-line bg-surface px-2.5 py-1.5 font-mono text-xs text-ink focus:border-accent focus:outline-none"
+                                />
+                            </label>
+                            <label className="flex flex-col gap-1 text-xs text-ink-2">
+                                <span>Mode susunan</span>
+                                <select
+                                    value={modeCari}
+                                    onChange={(e) => setModeCari(e.target.value)}
+                                    className="rounded-wf border border-line bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-accent focus:outline-none"
+                                >
+                                    {Object.entries(laman.mode_pilihan).map(([nilai, label]) => (
+                                        <option key={nilai} value={nilai}>
+                                            {label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <Tombol
+                                nada="pri"
+                                disabled={benihCari.trim() === ''}
+                                onClick={() => bukaPratinjau(benihCari, modeCari, 'peta')}
+                            >
+                                Pratinjau &amp; bandingkan
+                            </Tombol>
+                            {laman.sedang_pratinjau && (
+                                <Tombol nada="sek" onClick={batalPratinjau}>
+                                    Kembali ke tersimpan
+                                </Tombol>
+                            )}
+                        </div>
+                        <p className="mt-2 text-[11px] text-ink-3">
+                            Mempratinjau benih hanya menghitung simulasi di layar dan membandingkannya
+                            dengan penempatan tersimpan saat ini, tanpa mengubah data peserta atau
+                            status kunci penempatan.
+                        </p>
+                    </Kotak>
+
+                    <Kotak judul={`Riwayat benih yang pernah dipakai (${riwayat_benih.length})`}>
+                        <Tabel<RiwayatBenih>
+                            hal={{ data: riwayat_benih, total: riwayat_benih.length }}
+                            kunci={(r) => `${r.benih}-${r.mode}`}
+                            kosong="Belum ada riwayat benih tersimpan di event ini."
+                            kolom={[
+                                {
+                                    judul: 'Benih',
+                                    render: (r) => (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="font-mono text-xs font-medium text-ink">
+                                                #{r.benih}
+                                            </span>
+                                            {r.aktif && <Chip nada="ok">Aktif</Chip>}
+                                            {laman.sedang_pratinjau &&
+                                                laman.benih === r.benih &&
+                                                laman.mode === r.mode && (
+                                                    <Chip nada="info">Dipratinjau</Chip>
+                                                )}
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    judul: 'Mode',
+                                    render: (r) => (
+                                        <span className="text-xs text-ink-2">{r.mode_label}</span>
+                                    ),
+                                },
+                                {
+                                    judul: 'Aksi',
+                                    render: (r) => (
+                                        <span className="text-xs text-ink-2">{r.aksi}</span>
+                                    ),
+                                },
+                                {
+                                    judul: 'Peserta',
+                                    render: (r) => (
+                                        <span className="font-mono text-xs text-ink-2">
+                                            {r.peserta ?? '—'}
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    judul: 'Waktu & oleh',
+                                    render: (r) => (
+                                        <div className="text-xs text-ink-2">
+                                            <div>{r.waktu ?? '—'}</div>
+                                            {r.oleh && (
+                                                <div className="text-[11px] text-ink-3">{r.oleh}</div>
+                                            )}
+                                        </div>
+                                    ),
+                                },
+                                {
+                                    judul: 'Cek',
+                                    render: (r) => (
+                                        <div className="flex flex-wrap gap-1.5">
+                                            <Tombol
+                                                nada="sek"
+                                                title="Buka simulasi benih ini dan bandingkan dengan penempatan tersimpan"
+                                                onClick={() => bukaPratinjau(r.benih, r.mode, 'peta')}
+                                            >
+                                                Pratinjau
+                                            </Tombol>
+                                            <Tombol
+                                                nada="sek"
+                                                title="Lihat daftar siswa per ruang dari benih ini tanpa menyimpan"
+                                                onClick={() => bukaPratinjau(r.benih, r.mode, 'rincian')}
+                                            >
+                                                Rincian ruang
+                                            </Tombol>
+                                        </div>
+                                    ),
+                                },
+                            ]}
+                        />
+                    </Kotak>
+                </div>
             )}
 
             {/* Konfirmasi kocok ulang. Bukan kehati-hatian berlebihan: satu

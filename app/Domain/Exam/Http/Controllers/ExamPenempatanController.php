@@ -8,6 +8,7 @@ use App\Domain\Event\Models\EventRoom;
 use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Enums\ModePenempatan;
 use App\Domain\Exam\Jobs\BuatKartuPeserta;
+use App\Domain\Exam\Models\ExamEventShuffle;
 use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Exam\Services\DenahRuang;
 use App\Domain\Exam\Services\KartuPeserta;
@@ -23,7 +24,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -45,15 +48,25 @@ class ExamPenempatanController
         Gate::authorize('view', $event);
 
         $tersimpan = $kocok->benihTersimpan($event);
-        // Gunakan benih tersimpan jika sudah disebar; jika belum, buat benih baru untuk pratinjau.
-        $benih = $tersimpan?->seed ?? $kocok->benihBaru();
+        $pratinjauBenih = ltrim(trim((string) $request->query('pratinjau_benih', '')), '#');
+        $sedangPratinjau = $pratinjauBenih !== '';
 
-        // Mode tersimpan diprioritaskan agar pratinjau event yang sudah disebar tidak berubah oleh query ?mode=.
-        $mode = $tersimpan?->mode
-            ?? ModePenempatan::tryFrom((string) $request->query('mode', ''))
-            ?? ModePenempatan::Campur;
+        if ($sedangPratinjau) {
+            $benih = $pratinjauBenih;
+            $mode = ModePenempatan::tryFrom((string) $request->query('pratinjau_mode', ''))
+                ?? $tersimpan?->mode
+                ?? ModePenempatan::Campur;
+        } else {
+            // Gunakan benih tersimpan jika sudah disebar; jika belum, buat benih baru untuk pratinjau.
+            $benih = $tersimpan?->seed ?? $kocok->benihBaru();
 
-        $susunan = $this->cobaSusun($kocok, $event, $benih, $mode);
+            // Mode tersimpan diprioritaskan agar pratinjau event yang sudah disebar tidak berubah oleh query ?mode=.
+            $mode = $tersimpan?->mode
+                ?? ModePenempatan::tryFrom((string) $request->query('mode', ''))
+                ?? ModePenempatan::Campur;
+        }
+
+        $susunan = $this->cobaSusun($kocok, $event, $benih, $mode, $sedangPratinjau);
         $perRuang = $susunan['per_ruang'] ?? [];
 
         $sesi = $kocok->sesiEvent($event);
@@ -70,10 +83,13 @@ class ExamPenempatanController
             ],
             'laman' => [
                 'benih' => $benih,
+                'benih_tersimpan' => $tersimpan?->seed,
                 'mode' => $mode->value,
+                'mode_tersimpan' => $tersimpan?->mode?->value,
                 'mode_label' => $mode->label(),
                 'mode_pilihan' => ModePenempatan::options(),
                 'mode_keterangan' => ModePenempatan::keteranganSemua(),
+                'sedang_pratinjau' => $sedangPratinjau,
                 'terkunci' => $tersimpan !== null,
                 // terkunci = sudah disebar (mode tetap); dikunci = penulisan ulang kursi diblokir.
                 'dikunci' => $tersimpan?->terkunci() ?? false,
@@ -108,6 +124,10 @@ class ExamPenempatanController
             'kartu_peserta_url' => "/admin/events/{$event->id}/penempatan/kartu-peserta",
             'kartu_peserta_status' => BuatKartuPeserta::bacaStatus((int) $event->school_id, (int) $event->id),
             'pratinjau' => $this->pratinjau($kocok, $event, $perRuang, $benih),
+            'riwayat_benih' => $this->riwayatBenih($event, $tersimpan),
+            'perbandingan' => $sedangPratinjau
+                ? $this->bandingkanDenganTersimpan($kocok, $event, $tersimpan, $perRuang)
+                : null,
             'angka' => [
                 'peserta_event' => $event->participants()
                     ->where('status', EventParticipant::STATUS_TERDAFTAR)->count(),
@@ -152,7 +172,7 @@ class ExamPenempatanController
             'mode' => $hasil['mode']->value,
         ]);
 
-        return back()->with(
+        return redirect("/admin/events/{$event->id}/penempatan")->with(
             'sukses',
             "{$hasil['peserta']} peserta disebar ke ruang seluruh event, berlaku untuk ".
             "{$hasil['sesi']} sesi (kocokan #{$hasil['benih']}, mode {$hasil['mode']->label()}).",
@@ -681,10 +701,15 @@ class ExamPenempatanController
      *
      * @return array<string, mixed>
      */
-    private function cobaSusun(PenempatanKocok $kocok, SchoolEvent $event, string $benih, ModePenempatan $mode): array
-    {
+    private function cobaSusun(
+        PenempatanKocok $kocok,
+        SchoolEvent $event,
+        string $benih,
+        ModePenempatan $mode,
+        bool $abaikanKunci = false,
+    ): array {
         try {
-            return $kocok->susun($event, $benih, $mode);
+            return $kocok->susun($event, $benih, $mode, $abaikanKunci);
         } catch (DomainException $e) {
             return ['pesan' => $e->getMessage()];
         }
@@ -831,6 +856,178 @@ class ExamPenempatanController
             'label' => 'seluruh event',
             'benih' => $benih,
             'ruang' => $ruang,
+        ];
+    }
+
+    /**
+     * Daftar benih yang pernah dipakai menyebar atau mengocok ulang event ini.
+     * Dibaca via query builder agar modul Exam tidak mengimpor model Audit.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function riwayatBenih(SchoolEvent $event, ?ExamEventShuffle $tersimpan): array
+    {
+        $logs = DB::table('activity_logs')
+            ->whereIn('entity_type', [class_basename(SchoolEvent::class), SchoolEvent::class])
+            ->where('entity_id', $event->id)
+            ->whereIn('action', ['Menyebar peserta ke ruang', 'Mengocok ulang penempatan'])
+            ->orderByDesc('id')
+            ->limit(40)
+            ->get(['id', 'user_id', 'action', 'metadata_json', 'created_at']);
+
+        $userIds = $logs->pluck('user_id')->filter()->unique()->values()->all();
+        $namaPengguna = $userIds === []
+            ? collect()
+            : DB::table('users')->whereIn('id', $userIds)->pluck('name', 'id');
+
+        $modePilihan = ModePenempatan::options();
+        $terlihat = [];
+        $hasil = [];
+
+        foreach ($logs as $row) {
+            $meta = is_string($row->metadata_json)
+                ? json_decode($row->metadata_json, true)
+                : (array) $row->metadata_json;
+
+            $benih = trim((string) ($meta['benih'] ?? ''));
+
+            if ($benih === '') {
+                continue;
+            }
+
+            $modeValue = (string) ($meta['mode'] ?? ModePenempatan::Campur->value);
+            $kunci = $benih.'|'.$modeValue;
+
+            if (isset($terlihat[$kunci])) {
+                continue;
+            }
+
+            $terlihat[$kunci] = true;
+
+            $hasil[] = [
+                'benih' => $benih,
+                'mode' => $modeValue,
+                'mode_label' => $modePilihan[$modeValue] ?? $modeValue,
+                'aksi' => $row->action === 'Mengocok ulang penempatan' ? 'Kocok ulang' : 'Sebar',
+                'peserta' => isset($meta['peserta']) ? (int) $meta['peserta'] : null,
+                'oleh' => $row->user_id !== null ? ($namaPengguna->get($row->user_id) ?? null) : null,
+                'waktu' => $row->created_at ? Carbon::parse($row->created_at)->format('d M Y H:i') : null,
+                'aktif' => $tersimpan !== null
+                    && $tersimpan->seed === $benih
+                    && $tersimpan->mode?->value === $modeValue,
+            ];
+
+            if (count($hasil) >= 20) {
+                break;
+            }
+        }
+
+        if ($tersimpan !== null) {
+            $modeAktif = $tersimpan->mode?->value ?? ModePenempatan::Campur->value;
+            $kunciAktif = $tersimpan->seed.'|'.$modeAktif;
+
+            if (! isset($terlihat[$kunciAktif])) {
+                array_unshift($hasil, [
+                    'benih' => $tersimpan->seed,
+                    'mode' => $modeAktif,
+                    'mode_label' => $modePilihan[$modeAktif] ?? $modeAktif,
+                    'aksi' => 'Tersimpan',
+                    'peserta' => null,
+                    'oleh' => $tersimpan->oleh?->name,
+                    'waktu' => $tersimpan->shuffled_at?->format('d M Y H:i'),
+                    'aktif' => true,
+                ]);
+            }
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Bandingkan pratinjau benih terhadap penempatan yang saat ini tersimpan di event.
+     *
+     * @param  array<int, array<int, EventParticipant>>  $perRuang
+     * @return array<string, mixed>
+     */
+    private function bandingkanDenganTersimpan(
+        PenempatanKocok $kocok,
+        SchoolEvent $event,
+        ?ExamEventShuffle $tersimpan,
+        array $perRuang,
+    ): array {
+        $petaTersimpan = [];
+
+        if ($tersimpan !== null && is_array($tersimpan->peta_json) && $tersimpan->peta_json !== []) {
+            foreach ($tersimpan->peta_json as $sid => $rid) {
+                $petaTersimpan[(int) $sid] = (int) $rid;
+            }
+        } else {
+            $petaTersimpan = $kocok->petaDariPesertaTersimpan($event);
+        }
+
+        $ruangEvent = $kocok->ruanganEvent($event)->keyBy('id');
+        $kodeRuang = fn (int $idRuang): string => $ruangEvent->get($idRuang)?->room?->code ?? "R-#{$idRuang}";
+
+        $totalPratinjau = 0;
+        $sama = 0;
+        $berbeda = 0;
+        $belumTersimpan = 0;
+        $contohBerbeda = [];
+        $terlihat = [];
+
+        foreach ($perRuang as $idRuang => $anggota) {
+            $idRuang = (int) $idRuang;
+
+            foreach ($anggota as $p) {
+                $sid = (int) $p->student_id;
+                $terlihat[$sid] = true;
+                $totalPratinjau++;
+
+                if (! array_key_exists($sid, $petaTersimpan)) {
+                    $belumTersimpan++;
+
+                    continue;
+                }
+
+                $idRuangLama = $petaTersimpan[$sid];
+
+                if ($idRuangLama === $idRuang) {
+                    $sama++;
+
+                    continue;
+                }
+
+                $berbeda++;
+
+                if (count($contohBerbeda) < 15) {
+                    $contohBerbeda[] = [
+                        'nis' => $p->student?->username,
+                        'nama' => $p->student?->name ?? "Siswa #{$sid}",
+                        'kelas' => $p->kelas?->name ?? '—',
+                        'ruang_lama' => $kodeRuang($idRuangLama),
+                        'ruang_baru' => $kodeRuang($idRuang),
+                    ];
+                }
+            }
+        }
+
+        $hanyaDiTersimpan = 0;
+
+        foreach ($petaTersimpan as $sid => $_rid) {
+            if (! isset($terlihat[$sid])) {
+                $hanyaDiTersimpan++;
+            }
+        }
+
+        return [
+            'punya_tersimpan' => $petaTersimpan !== [],
+            'total_pratinjau' => $totalPratinjau,
+            'total_tersimpan' => count($petaTersimpan),
+            'sama' => $sama,
+            'berbeda' => $berbeda,
+            'belum_tersimpan' => $belumTersimpan,
+            'hanya_di_tersimpan' => $hanyaDiTersimpan,
+            'contoh_berbeda' => $contohBerbeda,
         ];
     }
 }

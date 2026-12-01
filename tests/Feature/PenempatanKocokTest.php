@@ -683,3 +683,77 @@ it('memulihkan peta terkunci dari peserta tersimpan bila peta_json belum ada', f
         expect($petaSesudah[$studentId])->toBe($ruangAwal);
     }
 });
+
+it('menampilkan riwayat benih di laman penempatan setelah sebar dan kocok ulang', function () {
+    $d = siapkanKocok($this->admin, $this->tahun, kapasitasPerRuang: 5);
+    $url = jalurPenempatan($d['event']);
+
+    masukSebagai($this, $this->admin)
+        ->post($url, ['benih' => 'BENIH01', 'mode' => 'campur'])
+        ->assertRedirect();
+
+    masukSebagai($this, $this->admin)
+        ->post("{$url}/kocok-ulang", ['mode' => 'rata'])
+        ->assertRedirect();
+
+    $aktif = ExamEventShuffle::query()->where('event_id', $d['event']->id)->firstOrFail();
+
+    masukSebagai($this, $this->admin)
+        ->get($url)
+        ->assertInertia(fn ($page) => $page
+            ->where('laman.benih', $aktif->seed)
+            ->has('riwayat_benih', 2)
+            ->where('riwayat_benih.0.benih', $aktif->seed)
+            ->where('riwayat_benih.0.mode', 'rata')
+            ->where('riwayat_benih.0.aktif', true)
+            ->where('riwayat_benih.1.benih', 'BENIH01')
+            ->where('riwayat_benih.1.mode', 'campur')
+            ->where('riwayat_benih.1.aktif', false)
+        );
+});
+
+it('mempratinjau dan membandingkan benih tertentu tanpa mengubah penempatan tersimpan atau kunci', function () {
+    $d = siapkanKocok($this->admin, $this->tahun, kapasitasPerRuang: 5);
+    $url = jalurPenempatan($d['event']);
+
+    masukSebagai($this, $this->admin)
+        ->post($url, ['benih' => 'BENIH-A', 'mode' => 'campur'])
+        ->assertRedirect();
+
+    $petaAwal = petaTersimpan($d['ujian']);
+
+    masukSebagai($this, $this->admin)
+        ->post("{$url}/kunci")
+        ->assertRedirect();
+
+    // Pratinjau benih dan mode yang sama harus cocok 100% dengan tersimpan.
+    masukSebagai($this, $this->admin)
+        ->get("{$url}?pratinjau_benih=BENIH-A&pratinjau_mode=campur")
+        ->assertInertia(fn ($page) => $page
+            ->where('laman.sedang_pratinjau', true)
+            ->where('laman.benih', 'BENIH-A')
+            ->where('laman.benih_tersimpan', 'BENIH-A')
+            ->where('perbandingan.punya_tersimpan', true)
+            ->where('perbandingan.sama', 8)
+            ->where('perbandingan.berbeda', 0)
+            ->where('perbandingan.belum_tersimpan', 0)
+        );
+
+    // Pratinjau benih/mode berbeda meski terkunci tidak boleh menyentuh DB.
+    masukSebagai($this, $this->admin)
+        ->get("{$url}?pratinjau_benih=BENIH-LAIN&pratinjau_mode=kelas")
+        ->assertInertia(fn ($page) => $page
+            ->where('laman.sedang_pratinjau', true)
+            ->where('laman.benih', 'BENIH-LAIN')
+            ->where('laman.mode', 'kelas')
+            ->where('laman.dikunci', true)
+            ->where('perbandingan.punya_tersimpan', true)
+            ->where('perbandingan.total_tersimpan', 8)
+            ->where('perbandingan.total_pratinjau', 8)
+        );
+
+    $tersimpanSesudah = ExamEventShuffle::query()->where('event_id', $d['event']->id)->firstOrFail();
+    expect($tersimpanSesudah->seed)->toBe('BENIH-A');
+    expect($tersimpanSesudah->terkunci())->toBeTrue();
+    expect(petaTersimpan($d['ujian']))->toBe($petaAwal);
+});

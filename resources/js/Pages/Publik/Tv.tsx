@@ -78,10 +78,16 @@ type SinyalTv = {
     jam: string | null;
 };
 
+type TokenTv = {
+    kode: string;
+    berlaku_hingga: string | null;
+};
+
 type MuatanTv = {
     potret: PotretTv;
     selesai_iso: string | null;
     server_iso: string;
+    token?: TokenTv | null;
     pengumuman: PengumumanTv[];
     sesi_berikutnya: SesiBerikutnya[];
     sinyal?: SinyalTv[];
@@ -133,6 +139,7 @@ export default function Tv({
     potret: potretAwal,
     selesai_iso: selesaiAwal,
     server_iso: serverAwal,
+    token: tokenAwal = null,
     pengumuman: pengumumanAwal,
     sesi_berikutnya: berikutAwal,
     sinyal: sinyalAwal = [],
@@ -146,6 +153,7 @@ export default function Tv({
         potret: potretAwal,
         selesai_iso: selesaiAwal,
         server_iso: serverAwal,
+        token: tokenAwal,
         pengumuman: pengumumanAwal,
         sesi_berikutnya: berikutAwal,
         sinyal: sinyalAwal,
@@ -359,6 +367,27 @@ export default function Tv({
                     </div>
 
                     <div className="flex shrink-0 items-center justify-end gap-4">
+                        {muatan.token && potret.keadaan === 'berjalan' && (
+                            <div
+                                className={
+                                    'rounded-xl border px-4 py-1.5 text-right ' +
+                                    (gelap
+                                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
+                                        : 'border-emerald-600/40 bg-emerald-50 text-emerald-800')
+                                }
+                            >
+                                <p className="text-[10px] font-medium uppercase tracking-wider opacity-85">
+                                    Token sesi
+                                    {muatan.token.berlaku_hingga
+                                        ? ` · s.d. ${muatan.token.berlaku_hingga}`
+                                        : ''}
+                                </p>
+                                <p className="font-mono text-2xl font-bold leading-tight tracking-widest lg:text-3xl">
+                                    {muatan.token.kode}
+                                </p>
+                            </div>
+                        )}
+
                         {sisaDetik !== null && (
                             <div
                                 className={

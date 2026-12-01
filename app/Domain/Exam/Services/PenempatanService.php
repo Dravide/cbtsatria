@@ -254,6 +254,18 @@ class PenempatanService
             $muatan[$idRuang] = ($muatan[$idRuang] ?? 0) + 1;
         }
 
+        $penghuniLain = ExamParticipant::query()
+            ->whereIn('exam_session_room_id', $kunciRuangan->keys()->all())
+            ->where('status', ExamParticipant::STATUS_TERDAFTAR)
+            ->when($peta !== [], fn ($q) => $q->whereNotIn('id', array_keys($peta)))
+            ->groupBy('exam_session_room_id')
+            ->selectRaw('exam_session_room_id, count(*) as jumlah')
+            ->pluck('jumlah', 'exam_session_room_id');
+
+        foreach ($penghuniLain as $idRuangLama => $jumlahLama) {
+            $muatan[(int) $idRuangLama] = ($muatan[(int) $idRuangLama] ?? 0) + (int) $jumlahLama;
+        }
+
         foreach ($muatan as $idRuang => $jumlah) {
             $kapasitas = $kunciRuangan->get($idRuang)->kapasitasEfektif();
 
@@ -266,7 +278,17 @@ class PenempatanService
             }
         }
 
-        return DB::transaction(function () use ($sesi, $peta, $peserta) {
+        return DB::transaction(function () use ($sesi, $peta, $peserta, $kunciRuangan) {
+            // Lepas baris peserta yang tidak lagi berstatus terdaftar agar tidak menumpuk di ruang sesi.
+            ExamParticipant::query()
+                ->whereIn('exam_session_room_id', $kunciRuangan->keys()->all())
+                ->where('status', '!=', ExamParticipant::STATUS_TERDAFTAR)
+                ->update([
+                    'exam_session_id' => null,
+                    'exam_session_room_id' => null,
+                    'assigned_at' => null,
+                ]);
+
             $hasil = [];
 
             foreach ($peta as $idPeserta => $idRuang) {

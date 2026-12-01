@@ -409,8 +409,12 @@ class PenempatanKocok
      *
      * @throws DomainException Bila event belum punya ruang.
      */
-    public function susun(SchoolEvent $event, ?string $benih = null, ModePenempatan $mode = ModePenempatan::Campur): array
-    {
+    public function susun(
+        SchoolEvent $event,
+        ?string $benih = null,
+        ModePenempatan $mode = ModePenempatan::Campur,
+        bool $abaikanKunci = false,
+    ): array {
         $tersimpan = $this->benihTersimpan($event);
 
         $ruangan = $this->ruanganEvent($event);
@@ -421,7 +425,7 @@ class PenempatanKocok
 
         $kelompok = $this->kelompokKelas($event);
 
-        if ($tersimpan !== null && $tersimpan->terkunci() && ($benih === null || $benih === $tersimpan->seed)) {
+        if (! $abaikanKunci && $tersimpan !== null && $tersimpan->terkunci() && ($benih === null || $benih === $tersimpan->seed)) {
             if ($tersimpan->peta_json === null) {
                 $petaAktual = $this->petaDariPesertaTersimpan($event);
 
