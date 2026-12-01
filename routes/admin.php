@@ -347,6 +347,8 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
         ->name('events.monitoring.ruang-semua');
     Route::get('/events/{event}/monitoring/terkunci', [PemantauanEventController::class, 'terkunci'])
         ->name('events.monitoring.terkunci');
+    Route::post('/events/{event}/monitoring/terkunci/buka-semua', [PemantauanEventController::class, 'bukaKunciSemua'])
+        ->name('events.monitoring.buka-semua');
 
     // Harus sebelum /monitoring/ruang/{ruang} agar "tidak-hadir" tidak di-bind sebagai {ruang}.
     Route::get('/events/{event}/monitoring/tidak-hadir', [PemantauanEventController::class, 'rekapTidakHadir'])

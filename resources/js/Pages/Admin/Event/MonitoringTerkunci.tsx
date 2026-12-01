@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import { tanyaTeks } from '@/Components/dialog';
 import { Chip, Kotak, Tombol, TombolTautan, kelasInput } from '@/Components/ui';
 
 type Baris = {
@@ -26,6 +27,32 @@ type Props = {
 
 export default function MonitoringTerkunci({ event, baris, angka }: Props) {
     const [cari, setCari] = useState('');
+    const [memproses, setMemproses] = useState(false);
+
+    const bukaSemua = async () => {
+        const alasan = await tanyaTeks({
+            judul: `Buka kunci ${baris.length} siswa?`,
+            pesan: 'Seluruh siswa yang sedang terkunci pada event ini akan dibuka kuncinya. Penghitung pelanggaran tidak direset, dan pembukaannya tetap tercatat.',
+            label: 'Alasan (opsional)',
+            wajib: false,
+            nilaiAwal: 'Dibuka massal dari daftar siswa terkunci Admin',
+            labelYa: 'Buka kunci semua',
+        });
+
+        if (alasan === null) {
+            return;
+        }
+
+        router.post(
+            `/admin/events/${event.id}/monitoring/terkunci/buka-semua`,
+            { alasan },
+            {
+                preserveScroll: true,
+                onStart: () => setMemproses(true),
+                onFinish: () => setMemproses(false),
+            },
+        );
+    };
 
     const tersaring = baris.filter((b) => {
         const q = cari.trim().toLowerCase();
@@ -45,9 +72,18 @@ export default function MonitoringTerkunci({ event, baris, angka }: Props) {
             judul="Siswa terkunci (ke-block)"
             breadcrumb={`/admin/events · ${event.kode} · Monitoring · Siswa terkunci`}
             aksi={
-                <TombolTautan href={`/admin/events/${event.id}/monitoring`}>
-                    Kembali ke monitoring
-                </TombolTautan>
+                <div className="flex flex-wrap items-center gap-2">
+                    {baris.length > 0 && (
+                        <Tombol nada="pri" disabled={memproses} onClick={bukaSemua}>
+                            {memproses
+                                ? 'Membuka kunci...'
+                                : `Buka kunci semua (${baris.length})`}
+                        </Tombol>
+                    )}
+                    <TombolTautan href={`/admin/events/${event.id}/monitoring`}>
+                        Kembali ke monitoring
+                    </TombolTautan>
+                </div>
             }
         >
             <Head title={`Siswa terkunci · ${event.nama}`} />

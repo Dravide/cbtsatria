@@ -1197,6 +1197,55 @@ class PemantauanEventController
     }
 
     /**
+     * Buka kunci seluruh attempt peserta yang sedang terkunci pada event ini.
+     */
+    public function bukaKunciSemua(
+        SchoolEvent $event,
+        Request $request,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('view', $event);
+
+        $valid = $request->validate([
+            'alasan' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $alasan = trim((string) ($valid['alasan'] ?? ''));
+        $catatan = $alasan === '' ? 'Dibuka massal dari daftar siswa terkunci Admin.' : $alasan;
+        $pelaku = 'Admin '.($request->user()?->name ?? '');
+
+        $ruangan = $this->ruangan($event);
+        $attempt = $this->attemptTerakhir($ruangan->flatMap->participants->pluck('id'));
+        $terkunci = $attempt->filter(fn (ExamAttempt $a) => $a->dikunci())->values();
+
+        if ($terkunci->isEmpty()) {
+            return back()->with('galat', 'Tidak ada siswa yang sedang terkunci pada event ini.');
+        }
+
+        $dibuka = 0;
+
+        foreach ($terkunci as $satu) {
+            $this->pencatat->catatPembukaan(
+                $satu,
+                $pelaku,
+                $catatan,
+                $request->user()?->id,
+            );
+            $dibuka++;
+        }
+
+        $logger->log('Membuka kunci seluruh siswa terkunci', $event, [
+            'dibuka' => $dibuka,
+            'alasan' => $catatan,
+        ]);
+
+        return back()->with(
+            'sukses',
+            "{$dibuka} siswa dibuka kuncinya. Penghitung pelanggaran tidak direset, dan setiap pembukaan tercatat.",
+        );
+    }
+
+    /**
      * Batalkan attempt terakhir peserta dan hapus nilainya agar dapat mengulang dari awal tanpa menaikkan `max_attempts`.
      */
     public function resetUjian(
