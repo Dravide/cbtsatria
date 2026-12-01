@@ -92,6 +92,20 @@ class PenempatanService
                 }
             }
 
+            if ($kelasSasaran !== []) {
+                $studentIds = $peserta->pluck('student_id')->all();
+
+                ExamParticipant::query()
+                    ->where('exam_id', $ujian->id)
+                    ->when($studentIds !== [], fn ($q) => $q->whereNotIn('student_id', $studentIds))
+                    ->whereNotExists(function ($q) {
+                        $q->select(DB::raw(1))
+                            ->from('exam_attempts')
+                            ->whereColumn('exam_attempts.exam_participant_id', 'exam_participants.id');
+                    })
+                    ->delete();
+            }
+
             return $dibuat;
         });
     }

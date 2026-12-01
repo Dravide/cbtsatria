@@ -286,6 +286,12 @@ function FormUjian({
             peta.set(nama, ada);
         }
 
+        for (const entri of peta.values()) {
+            entri.varian.sort((a, b) =>
+                (a.tingkat ?? '').localeCompare(b.tingkat ?? '', undefined, { numeric: true }),
+            );
+        }
+
         return [...peta.values()].sort((a, b) => a.nama.localeCompare(b.nama));
     })();
 
@@ -295,6 +301,15 @@ function FormUjian({
         null;
 
     const varianTingkat = mapelAktif?.varian ?? [];
+    const multiVarian = varianTingkat.length > 1;
+
+    const tingkatEvent = [
+        ...new Set(
+            kelas
+                .map((k) => k.tingkat)
+                .filter((x): x is string => Boolean(x && x.trim())),
+        ),
+    ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
     const tingkatSasaran = (() => {
         return [
@@ -329,10 +344,63 @@ function FormUjian({
             return;
         }
 
-        setIsi({ ...isi, subject_id: m.varian[0].id });
+        const cocok = m.varian.find(
+            (v) => v.tingkat !== null && tingkatSasaran.includes(v.tingkat),
+        );
+
+        setIsi({ ...isi, subject_id: (cocok ?? m.varian[0]).id });
     };
 
     const namaMapelTerpilih = mapelAktif?.nama ?? '';
+    const mapelTerpilih =
+        varianTingkat.find((v) => v.id === isi.subject_id) ?? varianTingkat[0] ?? null;
+    const tingkatMapel = mapelTerpilih?.tingkat?.trim() || null;
+
+    const blokirTingkat =
+        multiVarian &&
+        ((pilihKelas.length === 0 && tingkatEvent.length > 1) || tingkatSasaran.length > 1);
+
+    const pesanTingkat = (() => {
+        if (multiVarian && pilihKelas.length === 0 && tingkatEvent.length > 1) {
+            const daftar = varianTingkat
+                .map((v) => v.tingkat)
+                .filter(Boolean)
+                .join(', ');
+
+            return `Mata pelajaran ini memiliki varian per tingkat (${daftar}). Pilih kelas untuk satu tingkat saja agar soal antar tingkat tidak tertukar.`;
+        }
+
+        if (multiVarian && tingkatSasaran.length > 1) {
+            return `Kelas sasaran mencakup beberapa tingkat (${tingkatSasaran.join(', ')}). Buat ujian terpisah per tingkat agar setiap tingkat mendapat paket soalnya sendiri.`;
+        }
+
+        if (
+            !multiVarian &&
+            tingkatMapel !== null &&
+            pilihKelas.length === 0 &&
+            tingkatEvent.some((t) => t !== tingkatMapel)
+        ) {
+            return `Mapel ini khusus Tingkat ${tingkatMapel}, tetapi kelas sasaran masih kosong sehingga semua tingkat (${tingkatEvent.join(', ')}) akan mendapat soal Tingkat ${tingkatMapel}.`;
+        }
+
+        if (
+            !multiVarian &&
+            tingkatMapel !== null &&
+            tingkatSasaran.some((t) => t !== tingkatMapel)
+        ) {
+            const lain = tingkatSasaran.filter((t) => t !== tingkatMapel).join(', ');
+
+            return `Kelas sasaran menyertakan Tingkat ${lain}, padahal mapel ini khusus Tingkat ${tingkatMapel}.`;
+        }
+
+        return null;
+    })();
+
+    const pilihSemuaTingkat = (tingkat: string) => {
+        const ids = kelas.filter((k) => k.tingkat === tingkat).map((k) => k.id);
+
+        setPilihKelas(ids);
+    };
 
     const tingkatTerpilih = (() => {
         if (pilihKelas.length === 0) {
@@ -352,6 +420,12 @@ function FormUjian({
 
     const simpan = () => {
         padaGalat(null);
+
+        if (blokirTingkat && pesanTingkat !== null) {
+            padaGalat(pesanTingkat);
+
+            return;
+        }
 
         const opsi = {
             preserveScroll: true,
@@ -390,7 +464,7 @@ function FormUjian({
                     <Tombol nada="sek" onClick={padaTutup}>
                         Batal
                     </Tombol>
-                    <Tombol nada="pri" onClick={simpan}>
+                    <Tombol nada="pri" onClick={simpan} disabled={blokirTingkat}>
                         {mengubah ? 'Simpan perubahan' : 'Simpan ujian'}
                     </Tombol>
                 </>
@@ -405,11 +479,22 @@ function FormUjian({
                             : undefined
                     }
                     nilai={mapelAktif?.nama ?? ''}
-                    pilihan={mapelUnik.map((m) => ({
-                        id: m.nama,
-                        label: m.nama,
-                        ket: m.kode,
-                    }))}
+                    pilihan={mapelUnik.map((m) => {
+                        const daftarTingkat = m.varian
+                            .map((v) => v.tingkat)
+                            .filter((t): t is string => Boolean(t && t.trim()));
+
+                        return {
+                            id: m.nama,
+                            label: m.nama,
+                            ket:
+                                daftarTingkat.length > 1
+                                    ? `Tingkat ${daftarTingkat.join(', ')}`
+                                    : daftarTingkat.length === 1
+                                      ? `Tingkat ${daftarTingkat[0]}${m.kode ? ` · ${m.kode}` : ''}`
+                                      : m.kode,
+                        };
+                    })}
                     padaPilih={(nama) => {
                         if (nama !== null) {
                             pilihMapel(nama);
@@ -423,10 +508,14 @@ function FormUjian({
                     label="Tingkat"
                     petunjuk={
                         tingkatSasaran.length === 0
-                            ? 'Centang kelas sasaran - tingkatnya mengikuti kelas yang dipilih.'
+                            ? multiVarian
+                                ? 'Pilih kelas satu tingkat terlebih dahulu agar mapel dan paket soal sesuai.'
+                                : tingkatMapel !== null
+                                  ? `Mapel khusus Tingkat ${tingkatMapel}.`
+                                  : 'Centang kelas sasaran - tingkatnya mengikuti kelas yang dipilih.'
                             : tingkatSasaran.length > 1
-                              ? 'Kelas sasaran mencakup beberapa tingkat; mapel menunjuk varian tingkat terendah.'
-                              : 'Mengikuti tingkat kelas sasaran.'
+                              ? 'Kelas sasaran mencakup beberapa tingkat; pisahkan per tingkat agar soal tidak tertukar.'
+                              : `Mengikuti kelas sasaran${mapelTerpilih?.kode ? ` (${mapelTerpilih.kode})` : ''}.`
                     }
                 >
                     <p className="rounded-wf border border-line bg-surface-2/60 px-2.5 py-1.5 text-sm text-ink">
@@ -530,9 +619,61 @@ function FormUjian({
             </div>
 
             <div className="mt-4">
+                {tingkatEvent.length > 1 && (
+                    <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-medium text-ink-2">Pilih cepat per tingkat:</span>
+                        {tingkatEvent.map((t) => {
+                            const jumlah = kelas.filter((k) => k.tingkat === t).length;
+                            const aktif =
+                                tingkatSasaran.length === 1 &&
+                                tingkatSasaran[0] === t &&
+                                pilihKelas.length === jumlah;
+
+                            return (
+                                <Tombol
+                                    key={t}
+                                    nada={aktif ? 'pri' : 'sek'}
+                                    onClick={() => pilihSemuaTingkat(t)}
+                                >
+                                    Tingkat {t} ({jumlah})
+                                </Tombol>
+                            );
+                        })}
+                        {pilihKelas.length > 0 && (
+                            <Tombol nada="sek" onClick={() => setPilihKelas([])}>
+                                Bersihkan
+                            </Tombol>
+                        )}
+                    </div>
+                )}
+
+                {pesanTingkat !== null && (
+                    <div className="mb-2">
+                        <Peringatan>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span>{pesanTingkat}</span>
+                                {!multiVarian &&
+                                    tingkatMapel !== null &&
+                                    tingkatEvent.includes(tingkatMapel) && (
+                                        <Tombol
+                                            nada="sek"
+                                            onClick={() => pilihSemuaTingkat(tingkatMapel)}
+                                        >
+                                            Pilih kelas Tingkat {tingkatMapel}
+                                        </Tombol>
+                                    )}
+                            </div>
+                        </Peringatan>
+                    </div>
+                )}
+
                 <DaftarCentangCari
                     label="Kelas sasaran"
-                    petunjuk="Kosong berarti seluruh peserta event. Itu pilihan yang disengaja: mencentang setiap kelas satu per satu berarti lupa satu kelas membuat kelas itu tidak mendapat ujian tanpa satu pun peringatan."
+                    petunjuk={
+                        multiVarian
+                            ? 'Wajib pilih kelas untuk satu tingkat saja karena mapel ini punya paket soal terpisah per tingkat.'
+                            : 'Kosong berarti seluruh peserta event. Itu pilihan yang disengaja: mencentang setiap kelas satu per satu berarti lupa satu kelas membuat kelas itu tidak mendapat ujian tanpa satu pun peringatan.'
+                    }
                     nilai={pilihKelas}
                     pilihan={kelas.map((k) => ({
                         id: k.id,
