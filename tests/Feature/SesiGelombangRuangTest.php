@@ -346,6 +346,32 @@ it('mengatur gelombang di dalam 1 sesi utama tanpa menumpuk baris sesi, mengubah
     // Pukul 07:15 kedua gelombang terbuka.
     $this->travelTo(Carbon::parse('2026-12-02 07:15:00'));
     expect($kelayakan->periksa($pesertaGel2->fresh())->boleh)->toBeTrue();
+
+    // Tampilan /siswa/jadwal & kartu tempat ujian menampilkan jam sesuai gelombang ruang masing-masing.
+    $siswaGel1 = $pesertaGel1->student;
+    $siswaGel2 = $pesertaGel2->student;
+
+    $this->travelTo(Carbon::parse('2026-12-02 07:05:00'));
+
+    masukSebagai($this, $siswaGel1)
+        ->get('/siswa/jadwal')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('jadwal.0.jam', '07:00–08:30')
+            ->where('jadwal.0.boleh_mulai', true)
+            ->where('utama.tempat.jam', '07:00–08:30')
+        );
+
+    masukSebagai($this, $siswaGel2)
+        ->get('/siswa/jadwal')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('jadwal.0.jam', '07:10–08:40')
+            ->where('jadwal.0.boleh_mulai', false)
+            ->where('jadwal.0.status', 'siap')
+            ->where('utama.tempat.jam', '07:10–08:40')
+        );
+
     $this->travelBack();
 
     // 5) Ringkasan gelombang dikirim ke laman Sesi & KonflikJadwal nol.

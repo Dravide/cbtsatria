@@ -76,13 +76,14 @@ final class TempatUjianSiswa
         $sekarang = now();
 
         $peserta = $semua
-            ->filter(fn (ExamParticipant $p) => $p->session !== null && $p->session->hard_end_at->gte($sekarang))
-            ->sortBy(fn (ExamParticipant $p) => $p->session?->access_opens_at?->timestamp ?? PHP_INT_MAX)
+            ->filter(fn (ExamParticipant $p) => $p->session !== null
+                && ($p->room?->akhirEfektif($p->session) ?? $p->session->hard_end_at)->gte($sekarang))
+            ->sortBy(fn (ExamParticipant $p) => ($p->room?->bukaEfektif($p->session) ?? $p->session?->access_opens_at)?->timestamp ?? PHP_INT_MAX)
             ->first()
             // Tidak ada yang belum berakhir: pakai yang TERAKHIR, supaya
             // blok ini tetap menjawab "tadi saya duduk di mana" alih-alih
             // hilang tanpa jejak.
-            ?? $semua->sortByDesc(fn (ExamParticipant $p) => $p->session?->access_opens_at?->timestamp ?? PHP_INT_MIN)->first();
+            ?? $semua->sortByDesc(fn (ExamParticipant $p) => ($p->room?->bukaEfektif($p->session) ?? $p->session?->access_opens_at)?->timestamp ?? PHP_INT_MIN)->first();
 
         return $peserta === null ? null : $this->untuk($peserta);
     }
@@ -118,6 +119,8 @@ final class TempatUjianSiswa
 
         $kursi = app(NomorKursi::class)->satu($peserta);
         $sesi = $peserta->session;
+        $bukaEfektif = $peserta->room?->bukaEfektif($sesi) ?? $sesi?->access_opens_at;
+        $akhirEfektif = $peserta->room?->akhirEfektif($sesi) ?? $sesi?->hard_end_at;
 
         return [
             'peserta_id' => (int) $peserta->id,
@@ -135,14 +138,14 @@ final class TempatUjianSiswa
             'mapel' => $peserta->exam?->subject?->name,
             'ujian' => $peserta->exam?->title,
             'sesi' => $sesi?->label(),
-            'jam' => $sesi === null
+            'jam' => ($bukaEfektif === null || $akhirEfektif === null)
                 ? null
-                : $sesi->access_opens_at->format('H:i').'–'.$sesi->hard_end_at->format('H:i'),
-            'tanggal' => $sesi?->access_opens_at?->format('d M'),
+                : $bukaEfektif->format('H:i').'–'.$akhirEfektif->format('H:i'),
+            'tanggal' => $bukaEfektif?->format('d M'),
             // Apakah sesinya sudah berakhir. Dipakai laman untuk mengubah
             // kalimatnya - "tempat ujian" pada sesi yang sudah lewat terbaca
             // sebagai ajakan datang ke ruang yang sudah dikosongkan.
-            'selesai' => $sesi !== null && $sesi->hard_end_at->lt(now()),
+            'selesai' => $akhirEfektif !== null && $akhirEfektif->lt(now()),
             'denah' => $this->denah($eventRoom, $kursi),
         ];
     }
