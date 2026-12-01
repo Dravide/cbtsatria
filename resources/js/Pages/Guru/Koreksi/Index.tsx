@@ -1,6 +1,7 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
+import { useMemo } from 'react';
 import GuruLayout from '@/Layouts/GuruLayout';
-import { Chip, Inbox } from '@/Components/ui';
+import { BilahFilter, Chip, Inbox, PilihCari, Tombol, pakaiFilter } from '@/Components/ui';
 import { formatPoin as format } from '@/Components/angka';
 
 /**
@@ -36,21 +37,126 @@ type Baris = {
     maksimal: number;
 };
 
+type Ampuan = {
+    mapel: string;
+    kelas: { id: string; label: string }[];
+};
+
 type Props = {
     ujian: Baris[];
     jumlah: { sisa: number; sudah: number; total: number; poin: number };
+    ampuan?: Ampuan[];
+    filter?: { mapel: string; kelas: string };
 };
 
-export default function KoreksiIndex({ ujian, jumlah }: Props) {
+export default function KoreksiIndex({
+    ujian,
+    jumlah,
+    ampuan = [],
+    filter = { mapel: '', kelas: '' },
+}: Props) {
+    const f = pakaiFilter('/guru/koreksi', {
+        mapel: filter.mapel ?? '',
+        kelas: filter.kelas ?? '',
+    });
+
+    const mapelPilihan = useMemo(
+        () => ampuan.map((a) => ({ id: a.mapel, label: a.mapel })),
+        [ampuan],
+    );
+
+    const semuaKelas = useMemo(() => {
+        const peta = new Map<string, { id: string; label: string }>();
+
+        for (const satu of ampuan) {
+            for (const k of satu.kelas) {
+                peta.set(k.id, k);
+            }
+        }
+
+        return Array.from(peta.values()).sort((a, b) =>
+            a.label.localeCompare(b.label, 'id', { numeric: true, sensitivity: 'base' }),
+        );
+    }, [ampuan]);
+
+    const kelasPilihan = useMemo(() => {
+        if (!f.nilai.mapel) {
+            return semuaKelas;
+        }
+
+        return ampuan.find((a) => a.mapel === f.nilai.mapel)?.kelas ?? [];
+    }, [ampuan, f.nilai.mapel, semuaKelas]);
+
+    const pilihMapel = (mapelBaru: string | null) => {
+        const nilaiMapel = mapelBaru ?? '';
+        f.ubah('mapel', nilaiMapel);
+
+        if (nilaiMapel && f.nilai.kelas) {
+            const daftarBaru = ampuan.find((a) => a.mapel === nilaiMapel)?.kelas ?? [];
+            const masihCocok = daftarBaru.some((k) => k.id === f.nilai.kelas);
+
+            if (!masihCocok) {
+                f.ubah('kelas', '');
+            }
+        }
+    };
+
+    const resetFilter = () => {
+        f.ubah('mapel', '');
+        f.ubah('kelas', '');
+        router.get('/guru/koreksi', {}, { preserveState: true, preserveScroll: true, replace: true });
+    };
+
+    const adaFilterAktif = Boolean(filter.mapel || filter.kelas);
+
     return (
         <GuruLayout judul="Koreksi uraian" breadcrumb="/guru/koreksi">
             <Head title="Koreksi uraian" />
 
+            {ampuan.length > 0 && (
+                <div className="mb-3">
+                    <BilahFilter padaKirim={f.terapkan}>
+                        <div className="w-56">
+                            <PilihCari<string>
+                                label="Mata pelajaran"
+                                nilai={f.nilai.mapel === '' ? null : (f.nilai.mapel ?? null)}
+                                pilihan={mapelPilihan}
+                                padaPilih={pilihMapel}
+                                izinkanKosong
+                                labelKosong="Semua mata pelajaran"
+                                placeholder="Semua mata pelajaran"
+                                kosong="Tidak ada mata pelajaran diampu."
+                            />
+                        </div>
+
+                        <div className="w-56">
+                            <PilihCari<string>
+                                label="Kelas diampu"
+                                nilai={f.nilai.kelas === '' ? null : (f.nilai.kelas ?? null)}
+                                pilihan={kelasPilihan}
+                                padaPilih={(id) => f.ubah('kelas', id ?? '')}
+                                disabled={kelasPilihan.length === 0}
+                                izinkanKosong
+                                labelKosong="Semua kelas diampu"
+                                placeholder="Semua kelas diampu"
+                                kosong="Tidak ada kelas yang cocok."
+                            />
+                        </div>
+
+                        <Tombol type="submit" nada="pri">
+                            Terapkan
+                        </Tombol>
+                        {adaFilterAktif && <Tombol onClick={resetFilter}>Reset</Tombol>}
+                    </BilahFilter>
+                </div>
+            )}
+
             {ujian.length === 0 ? (
                 <div className="mb-3">
                     <Inbox>
-                        Tidak ada uraian yang menunggu koreksi. Antrean muncul setelah siswa
-                        mengumpulkan ujian yang punya butir uraian.
+                        {adaFilterAktif
+                            ? 'Tidak ada antrean koreksi untuk mata pelajaran atau kelas yang dipilih.'
+                            : 'Tidak ada uraian yang menunggu koreksi. Antrean muncul setelah siswa mengumpulkan ujian yang punya butir uraian.'}
                     </Inbox>
                 </div>
             ) : (
@@ -66,7 +172,11 @@ export default function KoreksiIndex({ ujian, jumlah }: Props) {
                 {ujian.map((u) => (
                     <Link
                         key={u.ujian_id}
-                        href={`/guru/koreksi/${u.ujian_id}`}
+                        href={
+                            filter.kelas
+                                ? `/guru/koreksi/${u.ujian_id}?kelas=${encodeURIComponent(filter.kelas)}`
+                                : `/guru/koreksi/${u.ujian_id}`
+                        }
                         className="block rounded-wf border border-line bg-surface px-4 py-3 transition-colors hover:bg-surface-2/40"
                     >
                         <div className="flex flex-wrap items-center gap-3">

@@ -1,7 +1,17 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 import GuruLayout from '@/Layouts/GuruLayout';
-import { Chip, Inbox, Paginator, Peringatan, Tabel, Tombol } from '@/Components/ui';
+import {
+    BilahFilter,
+    Chip,
+    Inbox,
+    Paginator,
+    Peringatan,
+    PilihCari,
+    Tabel,
+    Tombol,
+    pakaiFilter,
+} from '@/Components/ui';
 import { formatPoin } from '@/Components/angka';
 
 /**
@@ -24,6 +34,7 @@ type Baris = {
     id: number;
     nomor: number;
     siswa: string | null;
+    kelas?: string | null;
     judul: string | null;
     cuplikan: string;
     sudah_dinilai: boolean;
@@ -48,6 +59,8 @@ type Props = {
         maksimal: number;
     };
     baris: Paginator<Baris>;
+    filter?: { kelas: string };
+    kelas?: { id: string; label: string }[];
     /** Sekolah sudah mengatur AI - tombol usulan hanya muncul bila true. */
     ai_siap: boolean;
     /** Seluruh id jawaban yang belum dikoreksi pada ujian ini. */
@@ -68,7 +81,26 @@ type UsulanBaris = {
     galat: string | null;
 };
 
-export default function KoreksiUjian({ ujian, ringkas, baris, ai_siap, sisa_id }: Props) {
+export default function KoreksiUjian({
+    ujian,
+    ringkas,
+    baris,
+    filter = { kelas: '' },
+    kelas = [],
+    ai_siap,
+    sisa_id,
+}: Props) {
+    const f = pakaiFilter(`/guru/koreksi/${ujian.id}`, { kelas: filter.kelas ?? '' });
+
+    const resetFilter = () => {
+        f.ubah('kelas', '');
+        router.get(
+            `/guru/koreksi/${ujian.id}`,
+            {},
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
     // Baris pertama yang belum dinilai - tombol "Mulai koreksi" harus membuka
     // SATU jawaban, bukan daftar yang sama dengan yang sedang dilihat.
     const pertama = baris.data.find((b) => !b.sudah_dinilai) ?? baris.data[0];
@@ -222,7 +254,7 @@ export default function KoreksiUjian({ ujian, ringkas, baris, ai_siap, sisa_id }
                 />
             </div>
 
-            {ringkas.total === 0 && (
+            {ringkas.total === 0 && !filter.kelas && (
                 <div className="mb-3">
                     <Inbox>
                         Ujian ini tidak punya butir uraian. Yang dinilai otomatis tidak
@@ -386,10 +418,38 @@ export default function KoreksiUjian({ ujian, ringkas, baris, ai_siap, sisa_id }
                 </section>
             )}
 
+            {kelas.length > 0 && (
+                <div className="mb-3">
+                    <BilahFilter padaKirim={f.terapkan}>
+                        <div className="w-56">
+                            <PilihCari<string>
+                                label="Kelas diampu"
+                                nilai={f.nilai.kelas === '' ? null : (f.nilai.kelas ?? null)}
+                                pilihan={kelas}
+                                padaPilih={(id) => f.ubah('kelas', id ?? '')}
+                                izinkanKosong
+                                labelKosong="Semua kelas diampu"
+                                placeholder="Semua kelas diampu"
+                                kosong="Tidak ada kelas yang cocok."
+                            />
+                        </div>
+
+                        <Tombol type="submit" nada="pri">
+                            Terapkan
+                        </Tombol>
+                        {filter.kelas && <Tombol onClick={resetFilter}>Reset</Tombol>}
+                    </BilahFilter>
+                </div>
+            )}
+
             <Tabel<Baris>
                 hal={baris}
                 kunci={(b) => b.id}
-                kosong="Tidak ada jawaban uraian pada ujian ini."
+                kosong={
+                    filter.kelas
+                        ? 'Tidak ada jawaban uraian untuk kelas yang dipilih.'
+                        : 'Tidak ada jawaban uraian pada ujian ini.'
+                }
                 kolom={[
                     {
                         judul: 'No',
@@ -402,12 +462,19 @@ export default function KoreksiUjian({ ujian, ringkas, baris, ai_siap, sisa_id }
                         judul: 'Siswa & jawaban',
                         render: (b) => (
                             <div className="min-w-0">
-                                <Link
-                                    href={`/guru/koreksi/jawaban/${b.id}`}
-                                    className="block truncate text-sm font-medium text-ink hover:text-accent"
-                                >
-                                    {b.siswa ?? 'Siswa tidak dikenal'}
-                                </Link>
+                                <div className="flex flex-wrap items-baseline gap-x-2">
+                                    <Link
+                                        href={`/guru/koreksi/jawaban/${b.id}`}
+                                        className="truncate text-sm font-medium text-ink hover:text-accent"
+                                    >
+                                        {b.siswa ?? 'Siswa tidak dikenal'}
+                                    </Link>
+                                    {b.kelas && (
+                                        <span className="font-mono text-[11px] text-ink-3">
+                                            {b.kelas}
+                                        </span>
+                                    )}
+                                </div>
                                 <p className="mt-0.5 line-clamp-1 text-[11px] text-ink-3">
                                     {b.judul}
                                 </p>
