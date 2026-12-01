@@ -66,9 +66,10 @@ class JadwalSiswaController extends SiswaDasar
                 array_map(fn (EventStatus $s) => $s->value, EventStatus::tampilKeSiswa()),
             ))
             ->with([
-                'exam.subject:id,name',
+                'exam.subject:id,name,grade_level',
                 'exam.event:id,name,status,results_published_at',
-                'pesertaEvent.kelas:id,name',
+                'exam.classes.kelas:id,grade_level',
+                'pesertaEvent.kelas:id,name,grade_level',
                 'session',
                 'room.eventRoom.room:id,code,name,location',
             ])
@@ -89,6 +90,7 @@ class JadwalSiswaController extends SiswaDasar
             ->keyBy('exam_participant_id');
 
         $sekarang = now();
+        $infoSoalPeta = $this->infoSoalPenempatan($penempatan);
 
         $baris = $penempatan
             ->map(fn (ExamParticipant $p) => $this->bentukBaris(
@@ -96,6 +98,7 @@ class JadwalSiswaController extends SiswaDasar
                 $attempt->get($p->id),
                 $presensi->get($p->id),
                 $sekarang,
+                $infoSoalPeta[$p->id] ?? null,
             ))
             // Urutan jadwal, bukan urutan id: yang dibaca anak adalah
             // "setelah ini apa", dan id tidak menjawabnya.
@@ -257,6 +260,7 @@ class JadwalSiswaController extends SiswaDasar
     /**
      * Satu baris jadwal, dari sudut pandang anak yang akan mengerjakannya.
      *
+     * @param  array{tingkat: string, jumlah_soal: ?int, paket: ?string}|null  $infoSoal
      * @return array<string, mixed>
      */
     private function bentukBaris(
@@ -264,6 +268,7 @@ class JadwalSiswaController extends SiswaDasar
         ?ExamAttempt $attempt,
         ?AttendanceRecord $presensi,
         CarbonInterface $sekarang,
+        ?array $infoSoal = null,
     ): array {
         $sesi = $p->session;
         $ruang = $p->room;
@@ -311,6 +316,9 @@ class JadwalSiswaController extends SiswaDasar
             'mapel' => $ujian?->subject?->name,
             'ujian' => $ujian?->title,
             'event' => $ujian?->event?->name,
+            'tingkat' => $infoSoal['tingkat'] ?? 'Semua tingkat',
+            'jumlah_soal' => $infoSoal['jumlah_soal'] ?? null,
+            'durasi' => $sesi?->durasiMenit(),
             'tanggal' => $mulaiEfektif?->format('d M'),
             'tanggal_iso' => $mulaiEfektif?->toIso8601String(),
             'jam' => ($mulaiEfektif === null || $akhirEfektif === null)

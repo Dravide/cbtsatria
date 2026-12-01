@@ -6,41 +6,16 @@ import { DenahKursi, type TempatUjian } from '@/Components/DenahKursi';
 import { konfirmasi } from '@/Components/dialog';
 import { Modal } from '@/Components/ui';
 
-/**
- * Jadwal ujian saya - wireframe-peran.html plate 19. `/siswa`.
- *
- * =====================================================================
- * Satu pita, lalu satu daftar. Hanya itu di beranda ini
- * =====================================================================
- * Anak yang membuka laman ini sedang mencari satu hal - apa yang harus saya
- * kerjakan sekarang - dan jawabannya tidak boleh memerlukan pembacaan tabel.
- * Karena itu jawabannya satu PITA tinta dengan jam terbesar di halaman, dan
- * sisanya daftar yang bisa dipindai ke bawah.
- *
- * Versi sebelumnya menaruh keempat keterangan (mapel, tanggal, jam, kursi)
- * dalam empat kolom bersumbu tetap di dalam ponsel 26rem. Keempatnya muat
- * dengan mengorbankan nama mapel, yang terpotong paling dulu - padahal nama
- * mapel adalah satu-satunya hal yang membedakan dua baris. Di sini baris
- * bertumpuk dua tingkat: mapel dan status di atas, waktu dan ruang di
- * bawahnya. Lebih sedikit yang muat mendatar, lebih banyak yang terbaca.
- *
- * =====================================================================
- * Kartu yang muncul ditentukan SERVER (`utama`), bukan peramban
- * =====================================================================
- * Membandingkan `mulai` dengan jam ponsel berarti jam perangkat yang meleset
- * satu hari menampilkan ujian yang salah sebagai "hari ini" - dan anak yang
- * menekan Mulai pada ujian besok akan menerima penolakan gerbang.
- *
- * `boleh_mulai`, `selesai`, dan seluruh kosakata status sudah diputuskan
- * `JadwalSiswaController`. Laman ini menampilkannya. Satu-satunya yang
- * dihitung di peramban adalah baris mana yang ditampilkan sebagai pita.
- */
+/** Status, `boleh_mulai`, dan `utama` ditentukan server di `JadwalSiswaController` agar tidak bergantung pada jam perangkat siswa. */
 
 type Baris = {
     peserta_id: number;
     mapel: string | null;
     ujian: string | null;
     event?: string | null;
+    tingkat?: string | null;
+    jumlah_soal?: number | null;
+    durasi?: number | null;
     tanggal: string | null;
     tanggal_iso: string | null;
     jam: string | null;
@@ -66,12 +41,7 @@ type Baris = {
     nilai_terbit?: boolean;
     status: string;
     nada: string;
-    /**
-     * Tempat ujian kartu utama, untuk panel denah - hanya dikirim untuk
-     * kartu utama, dan null bila penempatannya belum punya ruang. Baris
-     * daftar tidak membawanya sama sekali; bentuknya milik
-     * `TempatUjianSiswa`, sama dengan blok di Akun.
-     */
+    /** Hanya dikirim untuk kartu utama jika sudah punya ruang; bentuk mengikuti `TempatUjianSiswa`. */
     tempat?: TempatUjian | null;
 };
 
@@ -96,13 +66,6 @@ type Props = {
     luang: boolean;
 };
 
-/**
- * Warna sel status.
- *
- * Dipetakan di satu tempat karena ia muncul dua kali dengan bentuk berbeda -
- * sel di pita dan sel di daftar. Dua peta yang berbeda akan membuat "siap
- * dimulai" berwarna rust di satu tempat dan kelabu di tempat lain.
- */
 const NADA: Record<string, string> = {
     ok: 'bg-ok-bg text-ok',
     warn: 'bg-warn-bg text-warn',
@@ -111,7 +74,6 @@ const NADA: Record<string, string> = {
     mute: 'bg-surface-2 text-ink-2',
 };
 
-/** Sel status - chip pill selaras Admin. */
 function SelStatus({ nada, children }: { nada: string; children: string }) {
     return (
         <span
@@ -166,8 +128,7 @@ export default function Jadwal({
         };
     }, []);
 
-    // Segarkan otomatis tiap 15 detik bila ujian utama masih menunggu sesi
-    // dibuka, menunggu verifikasi presensi dari pengawas, atau sedang terkunci.
+    // Polling 15 detik selama ujian utama menunggu sesi dibuka, presensi, atau sedang terkunci.
     useEffect(() => {
         const perluSegar =
             utama !== null &&
@@ -189,9 +150,7 @@ export default function Jadwal({
         return () => window.clearInterval(timer);
     }, [utama?.peserta_id, utama?.boleh_mulai, utama?.terkunci, utama?.presensi.status]);
 
-    // Baris yang sudah tampil sebagai pita TIDAK diulang di daftar di
-    // bawahnya. Dua kali menyebut ujian yang sama membuat anak menghitungnya
-    // dua kali saat ia bertanya "berapa ujian saya hari ini".
+    // Kecualikan ujian yang sudah tampil di pita utama agar tidak dihitung ganda.
     const sisa = jadwal.filter((b) => b.peserta_id !== utama?.peserta_id);
     const mendatang = sisa.filter((b) => !b.selesai && b.status !== 'terlewat');
     const riwayat = sisa.filter((b) => b.selesai || b.status === 'terlewat');
@@ -260,13 +219,6 @@ export default function Jadwal({
                 </div>
             }
         >
-            {/*
-             * Pengumuman DULU, sebelum pita. Pita menjawab "kapan saya
-             * mengerjakan"; pengumuman menjawab "apakah rencana itu masih
-             * berlaku" - dan "sesi 2 mundur 15 menit" membuat seluruh isi
-             * pita itu salah. Yang bisa membatalkan jadwal harus dibaca
-             * sebelum jadwalnya.
-             */}
             {!online && (
                 <div className="rounded-wf border border-bad/25 bg-bad-bg px-3 py-2 text-[12px] font-medium text-bad">
                     Koneksi internet terputus. Periksa Wi-Fi ruang ujian sebelum memulai.
@@ -297,19 +249,7 @@ export default function Jadwal({
 
             {utama && <PitaUtama baris={utama} />}
 
-            {/*
-             * Kemajuan: "2 dari 5 ujian selesai". Satu baris, di bawah pita
-             * dan di atas daftar.
-             *
-             * Angkanya datang dari SERVER dan dihitung dari baris yang SAMA
-             * dengan daftar di bawahnya - bukan dari peramban yang menghitung
-             * ulang `jadwal.filter(...)`. Dua cara menghitung dalam satu laman
-             * adalah dua angka yang suatu hari berselisih, dan yang
-             * membacanya berhenti memercayai keduanya.
-             *
-             * Tidak dirender saat hanya ada satu ujian: "0 dari 1 selesai"
-             * tidak menambah apa pun yang belum terbaca di barisnya sendiri.
-             */}
+            {/* Dihitung di server dari data yang sama dengan daftar; disembunyikan jika hanya ada satu ujian. */}
             {kemajuan.total > 1 && (
                 <div className="kemajuan" aria-label="Kemajuan ujian">
                     <div className="flex items-baseline justify-between gap-2">
@@ -346,11 +286,6 @@ export default function Jadwal({
                 </Link>
             )}
 
-            {/*
-             * Daftar. Ia dirender SELALU - juga saat tidak ada satu pun ujian -
-             * karena wadah yang tergambar itulah yang membedakan "belum ada
-             * isinya" dari "tidak ada apa-apa di sini".
-             */}
             <section className="daftar overflow-hidden">
                 <header className="daftar-kepala">
                     <h2>Ujian saya</h2>
@@ -407,13 +342,6 @@ export default function Jadwal({
     );
 }
 
-/**
- * Satu baris daftar.
- *
- * Dua tingkat: apa ujiannya di atas, kapan dan di mana di bawahnya. Keduanya
- * dipisahkan oleh ukuran dan warna, bukan oleh kolom - kolom memaksa setiap
- * nilai muat mendatar, dan di ponsel yang berarti nama mapel dipotong.
- */
 function BarisDaftar({ baris }: { baris: Baris }) {
     const keterangan =
         [
@@ -421,13 +349,12 @@ function BarisDaftar({ baris }: { baris: Baris }) {
             baris.jam,
             baris.ruang_nama ?? baris.ruang,
             baris.kursi ? `kursi ${baris.kursi}` : null,
+            baris.jumlah_soal != null ? `${baris.jumlah_soal} soal` : null,
         ]
             .filter(Boolean)
             .join(', ') || null;
 
-    // Presensi di baris daftar hanya untuk ujian yang BELUM selesai. Pada
-    // ujian yang sudah lewat, "hadir" adalah catatan sejarah - dan baris
-    // yang sudah menjawab "selesai" tidak perlu dijejali keterangan kedua.
+    // Hanya tampilkan status presensi untuk ujian yang belum selesai.
     const presensi =
         !baris.selesai && baris.presensi.status !== null && baris.presensi.status !== 'pending'
             ? baris.presensi.label.toLowerCase()
@@ -447,24 +374,20 @@ function BarisDaftar({ baris }: { baris: Baris }) {
             className="daftar-baris flex items-center gap-2 px-3 py-2.5"
         >
             <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-ink">
-                    {baris.mapel ?? baris.ujian ?? 'Tanpa mapel'}
-                </p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                    <p className="truncate text-[13px] font-medium text-ink">
+                        {baris.mapel ?? baris.ujian ?? 'Tanpa mapel'}
+                    </p>
+                    {baris.tingkat && (
+                        <span className="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-2">
+                            {baris.tingkat}
+                        </span>
+                    )}
+                </div>
                 <p className="catatan mt-0.5 truncate">
                     {baris.event && <span className="text-ink-2">{baris.event} · </span>}
                     {presensi && <span className="text-ink-2">{presensi} · </span>}
-                    {/*
-                     * Kalimat pengganti bergantung pada APAKAH ujiannya sudah
-                     * terjadi, bukan pada apakah kolom sesinya terisi.
-                     *
-                     * "waktu dan ruang belum ditetapkan" dulu dicetak untuk
-                     * setiap baris tanpa sesi - termasuk ujian yang sudah
-                     * SELESAI, yang karena itu terbaca sebagai janji yang
-                     * belum ditepati padahal anaknya baru saja mengerjakannya.
-                     * Penempatan yang dilepas sesudah ujian selesai memang
-                     * mengosongkan kolom sesi, dan itu bukan alasan untuk
-                     * menyatakan jadwalnya belum pernah ada.
-                     */}
+                    {/* Penempatan yang dilepas setelah ujian selesai mengosongkan kolom sesi, jadi cek baris.selesai lebih dulu. */}
                     {keterangan
                         ?? (baris.selesai
                             ? 'sudah dikerjakan, jadwalnya tidak lagi ditampilkan'
@@ -479,28 +402,12 @@ function BarisDaftar({ baris }: { baris: Baris }) {
     );
 }
 
-/**
- * Pita ujian yang paling mendesak.
- *
- * Tombolnya menuju GERBANG, bukan langsung ke pengerjaan - dan itu satu-
- * satunya jalan yang benar: gerbang yang memeriksa presensi, token, dan
- * jendela sesi, dan yang menjelaskan penolakannya. Tombol yang melompatinya
- * akan membuat anak mendarat di halaman galat tanpa tahu apa yang kurang.
- *
- * "Lihat aturan" menuju alamat yang sama, dan itu bukan tautan ganda yang
- * lupa dibuang: gerbang yang menolak tetap menampilkan aturan main dan
- * alasan penolakannya, dan justru di situlah anak yang belum dipresensi
- * perlu membacanya.
- */
+/** Tombol utama dan "Lihat aturan" selalu lewat gerbang agar pemeriksaan presensi, token, dan sesi tidak dilewati. */
 function PitaUtama({ baris }: { baris: Baris }) {
     const [mulai, selesai] = baris.jam?.split(/[–-]/) ?? [undefined, undefined];
     const [denah, setDenah] = useState(false);
 
-    // Hitung mundur berjalan di peramban, tetapi ANGKANYA dari server - lihat
-    // catatan `hitungMundur()` di controller. Jam peramban anak bisa meleset
-    // berjam-jam, dan hitung mundur yang memakai jam perangkat akan
-    // menjanjikan "3 menit lagi" pada anak yang sesinya baru dibuka dua jam
-    // kemudian.
+    // Hitung mundur lokal memakai sisa detik awal dari server agar tidak terpengaruh jam perangkat.
     const [sisa, setSisa] = useState(baris.hitung_mundur);
 
     useEffect(() => {
@@ -549,18 +456,17 @@ function PitaUtama({ baris }: { baris: Baris }) {
                 <span className="angka text-[11px] text-plate-ink-2">
                     {baris.tanggal ?? 'belum dijadwalkan'}
                 </span>
+                {baris.tingkat && (
+                    <span className="rounded border border-plate-line px-1.5 py-0.5 font-mono text-[10px] font-medium text-plate-ink">
+                        {baris.tingkat}
+                    </span>
+                )}
                 <span className="ml-auto">
                     <SelStatus nada={baris.nada}>{baris.status}</SelStatus>
                 </span>
             </header>
 
             <div className="p-3">
-                {/*
-                 * Jamnya angka terbesar di laman ini, dan itu memang
-                 * maksudnya: satu-satunya pertanyaan yang dibawa anak ke
-                 * beranda adalah "jam berapa", dan jawabannya harus terbaca
-                 * sebelum kalimatnya.
-                 */}
                 <div className="flex items-baseline gap-2">
                     <b className="pita-angka text-[2rem]">{mulai ?? '-'}</b>
                     <span className="text-[11px] text-plate-ink-2">
@@ -568,10 +474,6 @@ function PitaUtama({ baris }: { baris: Baris }) {
                     </span>
                 </div>
 
-                {/* Hitung mundur - dan ia HANYA muncul saat sesinya belum
-                    dibuka. Sesudah dibuka, "dimulai dalam 0 detik" adalah
-                    kebisingan; yang dibutuhkan anak saat itu adalah
-                    keadaan presensinya, di baris berikutnya. */}
                 {sisa !== null && sisa > 0 && (
                     <p className="mt-1.5 text-[12px] text-plate-ink">
                         dibuka dalam <b className="angka">{formatDurasi(sisa)}</b>
@@ -581,9 +483,14 @@ function PitaUtama({ baris }: { baris: Baris }) {
                 <p className="mt-2 truncate font-display text-[15px] leading-tight">
                     {baris.mapel ?? baris.ujian ?? 'Ujian'}
                 </p>
-                {(baris.event || (baris.ujian && baris.ujian !== baris.mapel)) && (
+                {(baris.event || (baris.ujian && baris.ujian !== baris.mapel) || baris.jumlah_soal != null || baris.durasi != null) && (
                     <p className="mt-0.5 truncate text-[11px] text-plate-ink-2">
-                        {[baris.event, baris.ujian && baris.ujian !== baris.mapel ? baris.ujian : null]
+                        {[
+                            baris.event,
+                            baris.ujian && baris.ujian !== baris.mapel ? baris.ujian : null,
+                            baris.jumlah_soal != null ? `${baris.jumlah_soal} soal` : null,
+                            baris.durasi != null ? `${baris.durasi} menit` : null,
+                        ]
                             .filter(Boolean)
                             .join(' · ')}
                     </p>
@@ -594,20 +501,6 @@ function PitaUtama({ baris }: { baris: Baris }) {
                     {baris.kursi ? `, kursi ${baris.kursi}` : ''}
                 </p>
 
-                {/*
-                 * Denah kursi - ditambahkan 2026-11-14, setelah blok di Akun.
-                 *
-                 * Blok di Akun benar sebagai ARSIP ("tadi saya duduk di
-                 * mana"), tetapi ia dua laman jauhnya dari tempat anak
-                 * menunggu pada hari-H. Yang dibuka sambil berjalan ke
-                 * ruangnya adalah beranda ini, jadi tombolnya berdiri di
-                 * sini - pada kartu yang sedang berjalan, bukan pada setiap
-                 * baris daftar.
-                 *
-                 * Syaratnya `baris.tempat !== null`: penempatan tanpa ruang
-                 * tidak punya kursi untuk digambar, dan tombol yang membuka
-                 * denah kosong lebih buruk daripada tombol yang tidak ada.
-                 */}
                 {baris.tempat != null && (
                     <button
                         type="button"
@@ -618,21 +511,6 @@ function PitaUtama({ baris }: { baris: Baris }) {
                     </button>
                 )}
 
-                {/* --------------------------------------------------
-                    Presensi: satu baris, dan ia menjawab pertanyaan yang
-                    sampai 2026-11-14 hanya bisa dijawab gerbang
-                    --------------------------------------------------
-                    Presensi adalah gerbang ujian. Anak yang belum
-                    diverifikasi berdiri di depan pintu tanpa cara tahu
-                    apakah ia harus memanggil pengawas atau menunggu - ia
-                    hanya tahu setelah menekan Mulai dan ditolak.
-
-                    Baris `terverifikasi` yang lama DIHAPUS, bukan
-                    disandingkan: ia menyebut hal yang sama untuk satu
-                    keadaan saja, dan dua baris yang menjawab pertanyaan
-                    sama akan berselisih pada keadaan yang tidak mereka
-                    duga bersama.
-                    -------------------------------------------------- */}
                 <div className="mt-2.5 flex items-center gap-2 rounded-md bg-white/[0.06] px-2.5 py-2 text-[12px] text-plate-ink">
                     <span
                         className={
@@ -710,12 +588,6 @@ function PitaUtama({ baris }: { baris: Baris }) {
                 </div>
             </div>
 
-            {/*
-             * Panel denah - `Modal` milik `ui.tsx` apa adanya, sama dengan
-             * yang dipakai Akun. Yang dibuat sendiri hanya isinya, dan itu
-             * pun komponen bersama: dua denah yang digambar dua kali adalah
-             * dua denah yang suatu hari berbeda.
-             */}
             <Modal
                 judul={
                     baris.tempat?.kursi !== null && baris.tempat?.kursi !== undefined

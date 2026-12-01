@@ -65,10 +65,12 @@ class GerbangSiswaController extends SiswaDasar
         $peserta = $this->milikSaya($peserta);
 
         $peserta->loadMissing([
-            'exam.subject:id,name',
+            'exam.subject:id,name,grade_level',
             // `enforce_fullscreen` milik EVENT - lihat `aturan()` di bawah,
             // dan `KerjakanSiswaController` yang memakai prop yang sama.
-            'exam.event:id,enforce_fullscreen,detect_split_screen,detect_float_window,show_watermark',
+            'exam.event:id,name,enforce_fullscreen,detect_split_screen,detect_float_window,show_watermark',
+            'exam.classes.kelas:id,grade_level',
+            'pesertaEvent.kelas:id,name,grade_level',
             'session',
             'room.eventRoom.room:id,code,name',
         ]);
@@ -91,8 +93,10 @@ class GerbangSiswaController extends SiswaDasar
         $sekolah = School::query()->find($peserta->school_id);
         $wajibToken = (bool) (PengaturanBawaan::gabung($sekolah?->settings)['wajib_token_ujian'] ?? true);
 
+        $infoSoal = $this->infoSoalPenempatan(collect([$peserta]))[$peserta->id] ?? null;
+
         return Inertia::render('Siswa/Gerbang', [
-            'peserta' => $this->ringkasPeserta($peserta),
+            'peserta' => $this->ringkasPeserta($peserta, $infoSoal),
 
             'layak' => [
                 'boleh' => $layak->boleh,

@@ -7,8 +7,12 @@ use App\Domain\Attendance\Services\JendelaLuang;
 use App\Domain\Event\Enums\EventStatus;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Services\NomorKursi;
+use App\Domain\Question\Models\QuestionPackage;
+use App\Domain\Tenancy\Scopes\SchoolScope;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Dasar seluruh laman siswa - siapa yang boleh melihat apa.
@@ -86,25 +90,251 @@ abstract class SiswaDasar
         return app(NomorKursi::class)->satu($peserta);
     }
 
-    /** @return array<string, mixed> */
-    protected function ringkasPeserta(ExamParticipant $peserta): array
+    /**
+     * @param  array{tingkat: string, jumlah_soal: ?int, paket: ?string}|null  $infoSoal
+     * @return array<string, mixed>
+     */
+    protected function ringkasPeserta(ExamParticipant $peserta, ?array $infoSoal = null): array
     {
         $ujian = $peserta->exam;
         $sesi = $peserta->session;
         $ruang = $peserta->room;
+        $mulaiEfektif = $ruang?->bukaEfektif($sesi) ?? $sesi?->access_opens_at;
+        $akhirEfektif = $ruang?->akhirEfektif($sesi) ?? $sesi?->hard_end_at;
 
-        return [
+        $data = [
             'peserta_id' => $peserta->id,
             'ujian' => $ujian?->title,
             'mapel' => $ujian?->subject?->name,
+            'event' => $ujian?->event?->name,
             'durasi' => $sesi?->durasiMenit(),
             'sesi' => $sesi?->label(),
-            'mulai' => ($ruang?->bukaEfektif($sesi) ?? $sesi?->access_opens_at)?->toIso8601String(),
-            'berakhir' => ($ruang?->akhirEfektif($sesi) ?? $sesi?->hard_end_at)?->toIso8601String(),
+            'tanggal' => $mulaiEfektif?->format('d M Y'),
+            'jam' => ($mulaiEfektif === null || $akhirEfektif === null)
+                ? null
+                : $mulaiEfektif->format('H:i').'–'.$akhirEfektif->format('H:i'),
+            'mulai' => $mulaiEfektif?->toIso8601String(),
+            'berakhir' => $akhirEfektif?->toIso8601String(),
             'ruang' => $ruang?->eventRoom?->room?->code,
             'ruang_nama' => $ruang?->eventRoom?->room?->name,
             'kursi' => $this->nomorKursi($peserta),
         ];
+
+        if ($infoSoal !== null) {
+            $data['tingkat'] = $infoSoal['tingkat'];
+            $data['jumlah_soal'] = $infoSoal['jumlah_soal'];
+            $data['paket'] = $infoSoal['paket'];
+        }
+
+        return $data;
+    }
+
+    /**
+     * Ringkasan tingkat soal, jumlah butir, dan nama paket untuk tiap penempatan.
+     *
+     * Mengikuti penyaringan `MesinUjian::soalUntukAttempt()` agar jumlah soal dan
+     * tingkat yang tampil di jadwal maupun gerbang sama dengan soal yang benar-benar
+     * dikerjakan siswa.
+     *
+     * @param  Collection<int, ExamParticipant>  $penempatan
+     * @return array<int, array{tingkat: string, jumlah_soal: ?int, paket: ?string}>
+     */
+    protected function infoSoalPenempatan(Collection $penempatan): array
+    {
+        if ($penempatan->isEmpty()) {
+            return [];
+        }
+
+        EloquentCollection::make($penempatan->all())->loadMissing([
+            'pesertaEvent.kelas:id,name,grade_level',
+            'exam.subject:id,name,grade_level',
+            'exam.classes.kelas:id,grade_level',
+        ]);
+
+        $examIds = $penempatan->pluck('exam_id')->filter()->unique()->values();
+        $eventIds = $penempatan->map(fn (ExamParticipant $p) => $p->exam?->event_id)->filter()->unique()->values();
+
+        $barisSoal = $examIds->isEmpty()
+            ? collect()
+            : DB::table('exam_questions')
+                ->whereIn('exam_id', $examIds)
+                ->selectRaw('exam_id, question_package_id, grade_level, COUNT(*) as jumlah')
+                ->groupBy('exam_id', 'question_package_id', 'grade_level')
+                ->get()
+                ->groupBy('exam_id');
+
+        $barisEventMapel = $eventIds->isEmpty()
+            ? collect()
+            : DB::table('event_subjects')
+                ->join('subjects', 'subjects.id', '=', 'event_subjects.subject_id')
+                ->whereIn('event_subjects.event_id', $eventIds)
+                ->whereNotNull('event_subjects.question_package_id')
+                ->select(
+                    'event_subjects.event_id',
+                    'subjects.id as subject_id',
+                    'subjects.name as subject_name',
+                    'subjects.grade_level',
+                    'event_subjects.question_package_id',
+                )
+                ->get()
+                ->groupBy('event_id');
+
+        $packageIds = collect()
+            ->merge($penempatan->map(fn (ExamParticipant $p) => $p->exam?->question_package_id))
+            ->merge($barisSoal->flatten(1)->pluck('question_package_id'))
+            ->merge($barisEventMapel->flatten(1)->pluck('question_package_id'))
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        $paketInfo = $packageIds->isEmpty()
+            ? collect()
+            : QuestionPackage::query()
+                ->withoutGlobalScope(SchoolScope::class)
+                ->whereIn('id', $packageIds)
+                ->withCount('butir')
+                ->get(['id', 'name', 'grade_level'])
+                ->keyBy('id');
+
+        $hasil = [];
+
+        foreach ($penempatan as $p) {
+            $ujian = $p->exam;
+            $tingkatSiswa = blank($p->pesertaEvent?->kelas?->grade_level)
+                ? null
+                : trim((string) $p->pesertaEvent->kelas->grade_level);
+
+            $soalExam = $barisSoal->get($p->exam_id, collect());
+            $mapelEvent = $ujian !== null ? $barisEventMapel->get($ujian->event_id, collect()) : collect();
+
+            $paketEventTingkat = null;
+            if ($tingkatSiswa !== null && $ujian?->subject !== null) {
+                $paketEventTingkat = $mapelEvent->first(
+                    fn ($row) => $row->subject_name === $ujian->subject->name
+                        && ! blank($row->grade_level)
+                        && trim((string) $row->grade_level) === $tingkatSiswa,
+                );
+            }
+
+            if ($paketEventTingkat === null && $ujian?->subject_id !== null) {
+                $paketEventTingkat = $mapelEvent->first(
+                    fn ($row) => (int) $row->subject_id === (int) $ujian->subject_id,
+                );
+            }
+
+            if ($tingkatSiswa !== null) {
+                $cocok = $soalExam
+                    ->filter(fn ($q) => ! blank($q->grade_level) && trim((string) $q->grade_level) === $tingkatSiswa)
+                    ->values();
+
+                if ($cocok->isEmpty() && $paketEventTingkat !== null) {
+                    $cocok = $soalExam
+                        ->where('question_package_id', (int) $paketEventTingkat->question_package_id)
+                        ->values();
+                }
+
+                if ($cocok->isNotEmpty()) {
+                    $terpilih = $cocok;
+                } elseif (
+                    $soalExam->pluck('question_package_id')->filter()->unique()->count() > 1
+                    && $ujian?->question_package_id !== null
+                ) {
+                    $terpilih = $soalExam
+                        ->where('question_package_id', (int) $ujian->question_package_id)
+                        ->values();
+                } else {
+                    $terpilih = $soalExam->values();
+                }
+            } elseif (
+                $soalExam->pluck('question_package_id')->filter()->unique()->count() > 1
+                && $ujian?->question_package_id !== null
+            ) {
+                $terpilih = $soalExam
+                    ->where('question_package_id', (int) $ujian->question_package_id)
+                    ->values();
+            } else {
+                $terpilih = $soalExam->values();
+            }
+
+            $paketIdFallback = $paketEventTingkat !== null
+                ? (int) $paketEventTingkat->question_package_id
+                : ($ujian?->question_package_id !== null ? (int) $ujian->question_package_id : null);
+
+            $paketIdsTerpilih = $terpilih
+                ->pluck('question_package_id')
+                ->filter()
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->values();
+
+            if ($paketIdsTerpilih->isEmpty() && $paketIdFallback !== null) {
+                $paketIdsTerpilih = collect([$paketIdFallback]);
+            }
+
+            $jumlahSoal = null;
+            if ($terpilih->isNotEmpty()) {
+                $jumlahSoal = (int) $terpilih->sum('jumlah');
+            } elseif ($paketIdFallback !== null && $paketInfo->has($paketIdFallback)) {
+                $jumlahSoal = (int) $paketInfo->get($paketIdFallback)->butir_count;
+            }
+
+            $paketNama = $paketIdsTerpilih->count() === 1 && $paketInfo->has($paketIdsTerpilih->first())
+                ? $paketInfo->get($paketIdsTerpilih->first())->name
+                : null;
+
+            $tingkatList = $terpilih
+                ->pluck('grade_level')
+                ->map(fn ($t) => blank($t) ? null : trim((string) $t))
+                ->filter()
+                ->unique()
+                ->values();
+
+            if ($tingkatList->isEmpty()) {
+                $tingkatList = $paketIdsTerpilih
+                    ->map(fn (int $id) => $paketInfo->get($id)?->grade_level)
+                    ->map(fn ($t) => blank($t) ? null : trim((string) $t))
+                    ->filter()
+                    ->unique()
+                    ->values();
+            }
+
+            if ($tingkatList->isEmpty() && ! blank($ujian?->subject?->grade_level)) {
+                $tingkatList = collect([trim((string) $ujian->subject->grade_level)]);
+            }
+
+            if ($tingkatList->isEmpty() && $ujian !== null) {
+                $tingkatList = collect($ujian->tingkatSasaran())
+                    ->map(fn ($t) => blank($t) ? null : trim((string) $t))
+                    ->filter()
+                    ->unique()
+                    ->values();
+            }
+
+            $tingkatArray = $tingkatList->sort(SORT_NATURAL)->values()->all();
+
+            $hasil[$p->id] = [
+                'tingkat' => $this->formatTingkatSoal($tingkatArray),
+                'jumlah_soal' => $jumlahSoal,
+                'paket' => $paketNama,
+            ];
+        }
+
+        return $hasil;
+    }
+
+    /** @param array<int, string> $tingkatList */
+    private function formatTingkatSoal(array $tingkatList): string
+    {
+        if ($tingkatList === []) {
+            return 'Semua tingkat';
+        }
+
+        if (count($tingkatList) === 1 && str_starts_with(mb_strtolower($tingkatList[0]), 'tingkat')) {
+            return $tingkatList[0];
+        }
+
+        return 'Tingkat '.implode(', ', $tingkatList);
     }
 
     /** Identitas peramban yang dikirim setiap laman siswa. */

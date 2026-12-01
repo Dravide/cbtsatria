@@ -6,58 +6,22 @@ import { Field, kelasInput } from '@/Components/ui';
 import * as layar from '@/Components/layar';
 
 /**
- * Gerbang ujian - wireframe-peran.html plate 20 dan 21, `/siswa/ujian/{peserta}/gerbang`.
- *
- * =====================================================================
- * Satu komponen, dua gambar, dan yang memilih adalah `layak.boleh`
- * =====================================================================
- * Server mengirim `layak`, dan laman ini tidak menghitung ulang apa pun.
- * Itu bukan kerapian: `KelayakanUjian::periksa()` dipanggil gerbang DAN
- * `MesinUjian::mulai()` - PRD §10.8 menutup dengan "Validasi dilakukan
- * kembali pada endpoint start exam." Laman yang menyimpulkan sendiri
- * "pastinya boleh" akan menampilkan tombol aktif tepat sebelum server
- * menolaknya, dan siswa yang menekannya berpikir ujiannya rusak.
- *
- * ---------------------------------------------------------------------
- * Menyegar sendiri 15 detik
- * ---------------------------------------------------------------------
- * Plate 20 menuliskannya sendiri: "Halaman ini menyegar sendiri setiap
- * 15 detik". Yang menyegarkan adalah `router.reload`, BUKAN
- * `window.location.reload` - memuat ulang dokumen penuh akan meminta
- * bundel JS lagi setiap 15 detik pada ponsel yang sinyalnya sedang buruk.
- *
- * Penyegaran itu HANYA hidup saat ada sesuatu yang benar-benar bisa berubah
- * dengan sendirinya: siswa yang sedang menunggu presensi diverifikasi, dan
- * siswa yang sudah layak tetapi tokennya belum diterbitkan Admin. Gerbang
- * yang sudah boleh dimulai DAN sudah punya token tidak punya apa pun yang
- * bisa berubah, dan terus menanyakan hal yang sama setiap 15 detik sepanjang
- * waktu yang dihabiskan anak membaca aturan.
- *
- * ---------------------------------------------------------------------
- * Tanpa token aktif, pintunya tertutup - bukan terbuka
- * ---------------------------------------------------------------------
- * Sampai 2026-11-10 laman ini menulis "Ujian ini tidak memakai token." saat
- * sesinya belum punya token, dan `MesinUjian::periksaToken()` melewatkan
- * pemeriksaan sama sekali. Sekolah yang lupa menerbitkan token di
- * `/admin/events/{event}/token` mendapati siswanya bisa mengerjakan ujian
- * tanpa satu pun kredensial. Sekarang setiap sesi dijaga token, dan keadaan
- * "belum terbit" ditampilkan apa adanya: kotak token tetap ada tetapi mati,
- * tombolnya mati, dan laman ini menyegar sendiri sampai tokennya terbit.
- *
- * ---------------------------------------------------------------------
- * Tombol mati, bukan tombol hilang
- * ---------------------------------------------------------------------
- * Plate 20: "Tombol 'mulai' tetap terlihat tetapi mati - bukan
- * disembunyikan - supaya siswa tahu bahwa yang kurang adalah verifikasi,
- * bukan haknya untuk ikut ujian."
+ * Gerbang ujian mengikuti keputusan `layak.boleh` dari server (divalidasi ulang di endpoint mulai).
+ * Tombol mulai tetap ditampilkan dalam keadaan nonaktif saat belum layak, dan setiap sesi wajib punya token aktif.
  */
 
 type Peserta = {
     peserta_id: number;
     ujian: string | null;
     mapel: string | null;
+    event?: string | null;
+    tingkat?: string | null;
+    jumlah_soal?: number | null;
+    paket?: string | null;
     durasi: number | null;
     sesi: string | null;
+    tanggal?: string | null;
+    jam?: string | null;
     mulai: string | null;
     berakhir: string | null;
     ruang: string | null;
@@ -76,7 +40,6 @@ type Props = {
     wajib_layar_penuh: boolean;
 };
 
-/** Selang penyegaran sendiri - angka yang sama dengan kalimat di plate 20. */
 const SELANG_MS = 15_000;
 
 export default function Gerbang({
@@ -91,24 +54,12 @@ export default function Gerbang({
 }: Props) {
     const form = useForm({ token: '' });
 
-    // Satu penanda, bukan state: penyegaran tidak boleh memicu render ulang
-    // laman ini. Kalau ia memicu, isi kotak token yang sedang diketik anak
-    // akan kembali kosong setiap 15 detik - dan token ujian dibacakan dari
-    // papan tulis, jadi mengisinya ulang bukan hal sepele.
+    // Gunakan ref agar polling tidak memicu render ulang yang mengosongkan input token.
     const menyegar = useRef(false);
 
-    // Menunggu presensi = belum boleh, DAN bukan karena sesinya belum dibuka
-    // atau karena kuota attempt habis. Dua yang terakhir itu tidak berubah
-    // dengan sendirinya dalam hitungan detik, dan menyegarkan untuk keduanya
-    // berarti menanyakan berkali-kali jawaban yang sudah pasti.
+    // Polling hanya aktif untuk status yang bisa berubah otomatis (menunggu presensi atau token).
     const menungguPresensi = !layak.boleh && layak.alasan === PESAN_BELUM_DIPRESENSI;
 
-    // Belum boleh mulai juga bisa karena TOKEN belum diterbitkan Admin.
-    // Sejak `MesinUjian::periksaToken()` menolak sesi tanpa token aktif,
-    // gerbang ini adalah satu-satunya pintu - dan token yang terbit belakangan
-    // hanya bisa diketahui dengan menanyakan ulang ke server. Tanpa
-    // penyegaran, siswa yang duduk di depan laman ini akan menunggu selamanya
-    // walau Admin sudah menerbitkannya semenit kemudian.
     const butuhToken = wajib_token ?? true;
     const menungguToken = butuhToken && layak.boleh && !ber_token;
 
@@ -140,24 +91,13 @@ export default function Gerbang({
     const kirim = (e: React.FormEvent) => {
         e.preventDefault();
 
-        // Layar penuh diminta DI SINI, di dalam penangan kirim, dan bukan di
-        // efek mana pun: peramban hanya mengizinkan `requestFullscreen()`
-        // dari gestur pengguna, dan klik "Mulai" adalah satu-satunya gestur
-        // yang tersedia sebelum ujian berjalan.
-        //
-        // Kegagalan atau penolakan TIDAK menahan pengiriman. Ujian yang tidak
-        // dimulai karena izin layar ditolak jauh lebih merugikan daripada
-        // ujian yang berjalan tanpa layar penuh, dan yang mencatat
-        // pelanggaran layar adalah laman pengerjaan - bukan gerbang ini.
+        // requestFullscreen() wajib dipanggil dari gestur klik pengguna.
+        // Penolakan izin layar penuh tidak menahan pengiriman; pelanggaran dicatat di halaman pengerjaan.
         if (wajib_layar_penuh) {
             layar.minta();
         }
 
-        // Endpoint `mulai` sendiri yang memeriksa ulang presensi, jendela
-        // sesi, dan token - dan ia mengembalikan galatnya sebagai galat
-        // validasi di laman ini, bukan sebagai halaman 500. Karena itu tidak
-        // ada penjagaan klien di sini: penjagaan kedua yang berbeda dari
-        // server justru menciptakan tombol yang tidak bereaksi.
+        // Validasi presensi, sesi, dan token dilakukan penuh di server.
         form.post(`/siswa/ujian/${peserta.peserta_id}/gerbang`);
     };
 
@@ -190,33 +130,8 @@ export default function Gerbang({
                 )
             }
             aksiBawah={
-                // Satu tombol, di bilah MELAYANG - bukan di tengah isi laman.
-                //
-                // Alasannya menyangkut yang sedang dibaca anak: aturan ujian
-                // adalah daftar terpanjang di laman ini, dan tombol yang
-                // berdiri di ATAS daftar itu menghilang begitu anak menggulir
-                // untuk membacanya. Anak yang sudah membaca sampai bawah lalu
-                // harus menggulir balik ke atas untuk mulai.
-                //
-                // Tombol MATI tetap ditampilkan saat belum boleh - plate 20 -
-                // jadi bilah ini selalu punya isi, tidak pernah kosong.
-                //
-                // -----------------------------------------------------------------
-                // Tautan kembali, dan mengapa ia WAJIB ada
-                // -----------------------------------------------------------------
-                // Sampai 2026-11-14 laman ini memakai `tanpaKeluar` tanpa
-                // tabbar, sehingga TIDAK ADA satu pun jalan pulang: bukan
-                // tautan keluar, bukan tab, bukan tombol kembali. Pada
-                // keadaan menunggu presensi itu masih bisa diterima - anaknya
-                // memang harus menunggu. Pada penolakan yang FINAL ia menjadi
-                // jebakan: sesi yang sudah berakhir meninggalkan seorang anak
-                // di depan tombol mati, di halaman tanpa jalan keluar, dan
-                // satu-satunya yang bisa ia lakukan adalah menutup peramban.
-                //
-                // Karena itu tautannya SELALU ada, apa pun keadaannya. Ia
-                // `w-full` di bawah tombol utama, bukan di sampingnya: pada
-                // ponsel 26rem dua kendali bersebelahan menyisakan 12rem
-                // untuk masing-masing, dan "Kembali ke jadwal" terpotong.
+                // Ditaruh di bilah melayang bawah agar tetap terjangkau setelah menggulir daftar aturan.
+                // Tautan kembali selalu ditampilkan penuh agar siswa tidak terjebak pada status penolakan final.
                 <div className="space-y-1.5">
                     {layak.boleh ? (
                         <button
@@ -239,63 +154,105 @@ export default function Gerbang({
                 </div>
             }
         >
-            {layak.boleh ? (
-                <SiapMulai
-                    form={form}
-                    kirim={kirim}
-                    berToken={ber_token}
-                    wajibToken={butuhToken}
-                    melanjutkan={melanjutkan}
-                    sisaDetik={sisa_detik}
-                    aturan={aturan}
-                    ruang={peserta.ruang}
-                />
-            ) : (
-                <BelumBoleh
-                    alasan={layak.alasan}
-                    petunjuk={layak.petunjuk}
-                    ruang={peserta.ruang}
-                    menungguPresensi={menungguPresensi}
-                />
-            )}
+            <div className="space-y-3 py-2">
+                <RingkasanUjian peserta={peserta} />
+
+                {layak.boleh ? (
+                    <SiapMulai
+                        form={form}
+                        kirim={kirim}
+                        berToken={ber_token}
+                        wajibToken={butuhToken}
+                        melanjutkan={melanjutkan}
+                        sisaDetik={sisa_detik}
+                        aturan={aturan}
+                        ruang={peserta.ruang}
+                    />
+                ) : (
+                    <BelumBoleh
+                        alasan={layak.alasan}
+                        petunjuk={layak.petunjuk}
+                        ruang={peserta.ruang}
+                        menungguPresensi={menungguPresensi}
+                    />
+                )}
+            </div>
         </KerangkaSiswa>
     );
 }
 
+function RingkasanUjian({ peserta }: { peserta: Peserta }) {
+    const judulSoal = peserta.ujian ?? peserta.mapel ?? 'Ujian';
+    const subjudul = [
+        peserta.mapel && peserta.mapel !== judulSoal ? peserta.mapel : null,
+        peserta.event,
+        peserta.paket ? `Paket ${peserta.paket}` : null,
+    ]
+        .filter(Boolean)
+        .join(' · ');
+
+    const jadwal = [peserta.tanggal, peserta.jam].filter(Boolean).join(' · ') || '—';
+    const tempat =
+        [
+            peserta.sesi,
+            peserta.ruang_nama ?? peserta.ruang,
+            peserta.kursi !== null ? `Kursi ${peserta.kursi}` : null,
+        ]
+            .filter(Boolean)
+            .join(' · ') || '—';
+
+    return (
+        <section className="daftar overflow-hidden">
+            <header className="daftar-kepala justify-between">
+                <h2>Informasi ujian</h2>
+                {peserta.tingkat && (
+                    <span className="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink">
+                        {peserta.tingkat}
+                    </span>
+                )}
+            </header>
+
+            <div className="p-3">
+                <p className="font-display text-[15px] leading-snug text-ink">{judulSoal}</p>
+                {subjudul && <p className="mt-0.5 text-[12px] text-ink-2">{subjudul}</p>}
+
+                <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-line pt-2.5 text-[12px]">
+                    <div>
+                        <dt className="catatan">Jumlah soal</dt>
+                        <dd className="angka mt-0.5 font-medium text-ink">
+                            {peserta.jumlah_soal !== null && peserta.jumlah_soal !== undefined
+                                ? `${peserta.jumlah_soal} soal`
+                                : '—'}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="catatan">Durasi</dt>
+                        <dd className="angka mt-0.5 font-medium text-ink">
+                            {peserta.durasi ? `${peserta.durasi} menit` : '—'}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="catatan">Waktu</dt>
+                        <dd className="angka mt-0.5 font-medium text-ink">{jadwal}</dd>
+                    </div>
+                    <div>
+                        <dt className="catatan">Sesi &amp; ruang</dt>
+                        <dd className="mt-0.5 font-medium text-ink">{tempat}</dd>
+                    </div>
+                </dl>
+            </div>
+        </section>
+    );
+}
+
 /**
- * Kalimat penolakan presensi, disalin dari `Kelayakan::PESAN_BELUM_DIPRESENSI`.
- *
- * Disalin, dan itu memang satu-satunya cara laman ini bisa tahu bahwa
- * penolakan yang diterimanya adalah "belum dipresensi" dan bukan salah satu
- * dari sepuluh penolakan lain - perbandingan string adalah pilihan yang
- * jelek, tetapi alternatifnya (menambahkan kode penolakan ke `Kelayakan`)
- * mengubah kelas bersama yang sudah dipakai sejak Fase 6 hanya demi satu
- * perilaku tampilan.
- *
- * Yang menjaga salinan ini tetap benar: kalau kalimatnya berubah di server,
- * yang hilang hanya penyegaran otomatis - bukan kebenaran penolakannya.
- * Siswa tetap melihat kalimat yang benar, dan tinggal menyegar sendiri.
+ * Harus sama dengan `Kelayakan::PESAN_BELUM_DIPRESENSI` untuk mendeteksi status menunggu presensi.
+ * Jika pesan server berubah, hanya polling otomatis yang berhenti; pesan penolakan tetap tampil.
  */
 const PESAN_BELUM_DIPRESENSI =
     'Anda belum mendapatkan verifikasi kehadiran dari Pengawas ruang ujian. ' +
     'Silakan menghubungi Pengawas yang bertugas untuk melakukan verifikasi sebelum memulai ujian.';
 
-/**
- * Plate 20 - penolakan.
- *
- * =====================================================================
- * Redesign: kalimatnya sama, nadanya turun satu tingkat
- * =====================================================================
- * Sampai redesign ini seluruh kotak ini - kepala, alasan, tombol mati,
- * petunjuk, dan nama ruang - dicetak dalam warna peringatan, dan alasan
- * penolakannya bahkan 10px. Anak yang baru pertama kali membuka gerbang
- * menerima satu kotak yang seluruhnya berbunyi "ada yang salah" tanpa satu
- * pun bagian yang tenang untuk dibaca.
- *
- * Yang berubah hanya nadanya: kepala dan alasannya tetap warna peringatan,
- * selebihnya memakai tinta biasa pada ukuran badan. Isi kalimatnya tidak
- * disentuh satu huruf.
- */
 function BelumBoleh({
     alasan,
     petunjuk,
@@ -308,58 +265,36 @@ function BelumBoleh({
     menungguPresensi: boolean;
 }) {
     return (
-        <div className="grid place-content-center justify-items-center gap-3 py-8">
-            <section className="daftar w-[min(88vw,20rem)] overflow-hidden">
-                <header className="daftar-kepala">
-                    <h2 className="text-warn">Akses Ujian Belum Tersedia</h2>
-                </header>
+        <section className="daftar overflow-hidden">
+            <header className="daftar-kepala">
+                <h2 className="text-warn">Akses Ujian Belum Tersedia</h2>
+            </header>
 
-                <div className="space-y-2.5 p-3 text-center">
-                    <p className="text-[12px] leading-relaxed text-warn">{alasan}</p>
+            <div className="space-y-2.5 p-3 text-center">
+                <p className="text-[12px] leading-relaxed text-warn">{alasan}</p>
 
-                    {/* Tombol mati "Mulai ujian" TIDAK diulang di sini: ia
-                        sudah berdiri di bilah melayang bawah, dan dua tombol
-                        mati dengan tulisan sama pada satu layar terbaca
-                        sebagai dua hal yang berbeda. Plate 20 tetap
-                        terpenuhi - tombolnya terlihat, hanya tidak bisa
-                        ditekan. */}
+                {/* Tombol "Mulai ujian" nonaktif sudah berada di bilah bawah agar tidak ganda. */}
 
-                    {petunjuk && <p className="text-[12px] leading-relaxed text-ink-2">{petunjuk}</p>}
+                {petunjuk && <p className="text-[12px] leading-relaxed text-ink-2">{petunjuk}</p>}
 
-                    {/* Pemindai berdiri DI SINI, di bawah kalimat yang
-                        menyuruh menghubungi pengawas - dan hanya saat yang
-                        kurang memang presensi.
+                {/* Pemindai QR in-app mencegah kamera bawaan membuka /hadir/{kode} di browser lain tanpa sesi login.
+                    Tetap tampilkan tombol sebagai fallback input kode manual jika kamera tidak tersedia. */}
+                {menungguPresensi && <PemindaiQr padaKode={bukaPengakuan} />}
 
-                        Tanpa ini siswa yang belum dipresensi hanya punya dua
-                        jalan: berjalan ke pengawas, atau memindai QR dengan
-                        kamera bawaan ponsel - yang membuka `/hadir/{kode}` di
-                        peramban LAIN, dan di ponsel yang belum punya sesi
-                        hasilnya adalah layar login yang terbaca sebagai
-                        "akun saya rusak".
+                {menungguPresensi && (
+                    <p className="catatan">Halaman ini menyegar sendiri setiap 15 detik</p>
+                )}
 
-                        Tombolnya tetap ADA walau perambannya tidak punya
-                        pembaca QR: di dalamnya ada kolom untuk mengetik kode
-                        yang tertulis di layar pengawas. */}
-                    {menungguPresensi && (
-                        <PemindaiQr padaKode={bukaPengakuan} />
-                    )}
-
-                    {menungguPresensi && (
-                        <p className="catatan">Halaman ini menyegar sendiri setiap 15 detik</p>
-                    )}
-
-                    {ruang && (
-                        <p className="catatan">
-                            Ruang Anda: <b className="angka text-ink">{ruang}</b>
-                        </p>
-                    )}
-                </div>
-            </section>
-        </div>
+                {ruang && (
+                    <p className="catatan">
+                        Ruang Anda: <b className="angka text-ink">{ruang}</b>
+                    </p>
+                )}
+            </div>
+        </section>
     );
 }
 
-/** Plate 21 - pintu masuk. */
 function SiapMulai({
     form,
     kirim,
@@ -380,10 +315,8 @@ function SiapMulai({
     ruang: string | null;
 }) {
     return (
-        // `id` menghubungkan FORM ini dengan tombol kirim yang tinggal di
-        // bilah melayang `KerangkaSiswa` - `form="gerbang-mulai"` pada
-        // tombol itu. Tanpa id, tombol di luar form tidak mengirimkan apa pun.
-        <form id="gerbang-mulai" onSubmit={kirim} className="grid justify-items-center gap-3 py-4">
+        // Dihubungkan dengan tombol submit form="gerbang-mulai" di bilah bawah KerangkaSiswa.
+        <form id="gerbang-mulai" onSubmit={kirim} className="grid justify-items-center gap-3 pt-1">
             <p className="max-w-[22rem] text-[12px] leading-relaxed text-ink-2">
                 {!wajibToken ? (
                     <>
@@ -432,9 +365,6 @@ function SiapMulai({
                 </>
             )}
 
-            {/* Siswa yang kembali setelah sinyalnya putus harus tahu waktunya
-                sudah berjalan sejak tadi - kalimat ini yang mencegahnya
-                mengira jam barunya dimulai ulang. */}
             {melanjutkan && sisaDetik !== null && (
                 <p className="text-[12px] font-medium text-warn">
                     Ujian Anda sedang berjalan. Sisa waktu{' '}
@@ -442,9 +372,6 @@ function SiapMulai({
                 </p>
             )}
 
-            {/* Aturan main ditulis LENGKAP sebelum tombol mulai - plate 21.
-                Isinya dari server, bukan teks tetap di sini: durasi dan
-                kebolehan mundur datang dari ujian yang sesungguhnya. */}
             <section className="daftar overflow-hidden">
                 <header className="daftar-kepala">
                     <h2>Aturan ujian</h2>
@@ -453,10 +380,6 @@ function SiapMulai({
                 <ul className="space-y-1.5 p-3 text-left">
                     {aturan.map((a) => (
                         <li key={a} className="flex gap-2 text-[12px] leading-relaxed text-ink-2">
-                            {/* Angka urut, bukan tanda centang di dalam
-                                lingkaran: aturan ini BELUM dikerjakan, dan
-                                centang di sebelahnya adalah tanda selesai.
-                                Yang urut juga menjawab "berapa aturannya". */}
                             <span className="angka w-4 shrink-0 text-ink-3">
                                 {aturan.indexOf(a) + 1}
                             </span>
@@ -469,7 +392,6 @@ function SiapMulai({
     );
 }
 
-/** `mm:ss` atau `h:mm:ss` - jam dinding, bukan jumlah detik. */
 function formatSisa(detik: number): string {
     const j = Math.floor(detik / 3600);
     const m = Math.floor((detik % 3600) / 60);

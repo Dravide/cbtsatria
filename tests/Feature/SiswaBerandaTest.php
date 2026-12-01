@@ -10,10 +10,12 @@ use App\Domain\Attendance\Services\KonteksRuang;
 use App\Domain\Attendance\Services\MesinUjian;
 use App\Domain\Event\Models\EventSubject;
 use App\Domain\Exam\Models\ExamParticipant;
+use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Exam\Services\ExamRegistrar;
 use App\Domain\Exam\Services\PenempatanService;
 use App\Domain\Exam\Services\SesiService;
 use App\Domain\Identity\Models\User;
+use App\Domain\Question\Models\QuestionPackage;
 use App\Domain\Tenancy\Models\School;
 use Tests\TestCase;
 
@@ -337,4 +339,76 @@ it('mengirim denah pada kartu yang sesinya belum dibuka', function () {
         ->and($props['utama']['tempat'])->not->toBeNull()
         ->and($props['utama']['tempat']['denah']['sel'])->not->toBeEmpty()
         ->and($props['utama']['tempat']['selesai'])->toBeFalse();
+});
+
+it('mengirim tingkat soal, jumlah soal, dan durasi di beranda siswa sesuai kelas siswa', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $ujian = $data['ujian'];
+    $peserta = $data['peserta'][0];
+    $kelas = $peserta->pesertaEvent->kelas;
+
+    // Pastikan kelas punya tingkat spesifik ("8") dan exam_questions menyimpan
+    // dua paket lintas tingkat ("7" vs "8") pada satu ujian yang sama.
+    $kelas->update(['grade_level' => '8']);
+
+    $soalAsli = ExamQuestion::query()->where('exam_id', $ujian->id)->orderBy('position')->get();
+    expect($soalAsli)->toHaveCount(4);
+
+    // Dua butir ditandai untuk tingkat 7 (paket lain), dua butir untuk tingkat 8.
+    ExamQuestion::query()
+        ->whereIn('id', $soalAsli->take(2)->pluck('id'))
+        ->update(['grade_level' => '7']);
+    ExamQuestion::query()
+        ->whereIn('id', $soalAsli->skip(2)->pluck('id'))
+        ->update(['grade_level' => '8']);
+
+    $props = propsBeranda($this, $data['siswa'][0]);
+
+    expect($props['utama'])->toMatchArray([
+        'tingkat' => 'Tingkat 8',
+        'jumlah_soal' => 2,
+        'durasi' => 90,
+    ]);
+    expect($props['jadwal'][0])->toMatchArray([
+        'tingkat' => 'Tingkat 8',
+        'jumlah_soal' => 2,
+        'durasi' => 90,
+    ]);
+});
+
+it('mengirim detail judul soal, tingkat, jumlah soal, waktu, dan ruang pada halaman gerbang siswa', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $peserta = $data['peserta'][0];
+
+    Subject::query()
+        ->where('id', $data['ujian']->subject_id)
+        ->update(['grade_level' => '8']);
+
+    ExamQuestion::query()
+        ->where('exam_id', $data['ujian']->id)
+        ->update(['grade_level' => '8']);
+
+    $paket = QuestionPackage::query()->find($data['ujian']->question_package_id);
+    $paket?->update(['grade_level' => '8']);
+
+    $props = masukUji($this, $data['siswa'][0])
+        ->get("/siswa/ujian/{$peserta->id}/gerbang")
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($props['peserta'])
+        ->toMatchArray([
+            'peserta_id' => $peserta->id,
+            'ujian' => 'Ujian Akhir Semester Matematika',
+            'tingkat' => 'Tingkat 8',
+            'jumlah_soal' => 4,
+            'paket' => $paket?->name,
+            'durasi' => 90,
+            'sesi' => $data['sesi']->label(),
+            'ruang_nama' => 'Ruang R-01',
+            'kursi' => 1,
+        ])
+        ->and($props['peserta']['jam'])->not->toBeNull()
+        ->and($props['peserta']['tanggal'])->not->toBeNull()
+        ->and($props['peserta']['event'])->not->toBeNull();
 });
