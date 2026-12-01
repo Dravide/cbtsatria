@@ -72,10 +72,11 @@ class ButirSoalEvent implements ButirSoalPerMapel
 
         $paket = $this->ringkasPaket($paketId->all());
         $snapshot = $this->snapshotPerMapel($event, $mapel->pluck('subject_id')->all());
+        $snapshotPerPaket = $this->snapshotPerPaket($event, $paketId->all());
         $hidup = $this->soalHidup($paketId->all());
 
         $kelompok = $mapel
-            ->map(fn ($baris) => $this->satuKelompok($baris, $paket, $snapshot, $hidup))
+            ->map(fn ($baris) => $this->satuKelompok($baris, $paket, $snapshot, $snapshotPerPaket, $hidup))
             ->sortBy(fn (array $k) => $k['mapel']['kode'] ?? '')
             ->values();
 
@@ -97,16 +98,17 @@ class ButirSoalEvent implements ButirSoalPerMapel
      *
      * @param  array<int, array{nama: string, status: string, butir: int}>  $paket
      * @param  Collection<int, Collection<int, ExamQuestion>>  $snapshot
+     * @param  Collection<int, Collection<int, ExamQuestion>>  $snapshotPerPaket
      * @param  Collection<int, Collection<int, Question>>  $hidup
      * @return array<string, mixed>
      */
-    private function satuKelompok($baris, array $paket, Collection $snapshot, Collection $hidup): array
+    private function satuKelompok($baris, array $paket, Collection $snapshot, Collection $snapshotPerPaket, Collection $hidup): array
     {
         $idMapel = (int) $baris->subject_id;
         $idPaket = $baris->question_package_id === null ? null : (int) $baris->question_package_id;
         $ringkas = $idPaket === null ? null : ($paket[$idPaket] ?? null);
 
-        $soalSnapshot = $snapshot->get($idMapel);
+        $soalSnapshot = ($idPaket !== null ? $snapshotPerPaket->get($idPaket) : null) ?? $snapshot->get($idMapel);
         $soalHidup = $idPaket === null ? collect() : ($hidup->get($idPaket) ?? collect());
 
         // Tiga cabang, dan urutannya menentukan: snapshot lebih dulu, karena
@@ -349,6 +351,36 @@ class ButirSoalEvent implements ButirSoalPerMapel
         }
 
         return collect($peta);
+    }
+
+    /**
+     * Snapshot butir berdasarkan `question_package_id` di `exam_questions` untuk ujian lintas tingkat.
+     *
+     * @param  array<int, int>  $idPaket
+     * @return Collection<int, Collection<int, ExamQuestion>>
+     */
+    private function snapshotPerPaket(SchoolEvent $event, array $idPaket): Collection
+    {
+        if ($idPaket === []) {
+            return collect();
+        }
+
+        $idUjian = Exam::query()
+            ->where('event_id', $event->id)
+            ->orderBy('id')
+            ->pluck('id');
+
+        if ($idUjian->isEmpty()) {
+            return collect();
+        }
+
+        return ExamQuestion::query()
+            ->whereIn('exam_id', $idUjian)
+            ->whereIn('question_package_id', $idPaket)
+            ->orderBy('exam_id')
+            ->orderBy('position')
+            ->get()
+            ->groupBy('question_package_id');
     }
 
     /**

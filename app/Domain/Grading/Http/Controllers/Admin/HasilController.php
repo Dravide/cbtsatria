@@ -2,6 +2,7 @@
 
 namespace App\Domain\Grading\Http\Controllers\Admin;
 
+use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Models\Exam;
@@ -233,10 +234,11 @@ class HasilController
         // Jawaban objektif dinilai seketika saat attempt ditutup; jawaban
         // uraian menunggu Guru. Angka yang ditampilkan plate 21 adalah
         // "278/278" dan "112/278" - sudah dibanding total.
-        $totalUraian = (int) ExamQuestion::query()
-            ->where('exam_id', $ujian->id)
-            ->where('jenis', 'uraian')
-            ->count() * $peserta;
+        $totalUraian = (int) AttemptQuestion::query()
+            ->join('exam_questions', 'exam_questions.id', '=', 'attempt_questions.exam_question_id')
+            ->whereIn('attempt_questions.exam_attempt_id', $attempts)
+            ->where('exam_questions.jenis', 'uraian')
+            ->count();
 
         return [
             'id' => $ujian->id,

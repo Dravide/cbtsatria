@@ -54,6 +54,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'school_id',
     'exam_id',
+    'question_package_id',
+    'grade_level',
     'position',
     'bobot',
     'question_id',
@@ -91,6 +93,7 @@ class ExamQuestion extends Model
     protected function casts(): array
     {
         return [
+            'question_package_id' => 'integer',
             'position' => 'integer',
             'bobot' => 'decimal:2',
             'jenis' => JenisSoal::class,

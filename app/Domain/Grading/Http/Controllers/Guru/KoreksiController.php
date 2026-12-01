@@ -613,13 +613,15 @@ class KoreksiController
             ->get()
             ->keyBy('ujian_id');
 
-        // Bobot maksimal butir uraian per ujian - penyebut rata-rata.
+        // Bobot maksimal butir uraian per ujian (dirata-ratakan per paket jika ujian mencakup beberapa tingkat).
         $maksimal = ExamQuestion::query()
             ->whereIn('exam_id', $ujianIds)
             ->where('jenis', 'uraian')
+            ->groupBy('exam_id', 'question_package_id')
+            ->selectRaw('exam_id, question_package_id, sum(bobot) as jumlah')
+            ->get()
             ->groupBy('exam_id')
-            ->selectRaw('exam_id, sum(bobot) as jumlah')
-            ->pluck('jumlah', 'exam_id');
+            ->map(fn ($paketRows) => (float) $paketRows->avg('jumlah'));
 
         $hasil = [];
 

@@ -54,9 +54,36 @@ class UjianGuru
      */
     public static function untuk(int $guruId): Builder
     {
+        $subMapelSetara = function ($q) use ($guruId) {
+            $q->select('s_ujian.id')
+                ->from('subjects as s_ujian')
+                ->join('subjects as s_guru', function ($join) {
+                    $join->on('s_guru.name', '=', 's_ujian.name')
+                        ->on('s_guru.school_id', '=', 's_ujian.school_id');
+                })
+                ->whereExists(function ($ex) {
+                    $ex->selectRaw('1')
+                        ->from('exam_questions as eq')
+                        ->whereColumn('eq.exam_id', 'exams.id')
+                        ->whereColumn('eq.grade_level', 's_guru.grade_level');
+                })
+                ->where(function ($sub) use ($guruId) {
+                    $sub->whereIn('s_guru.id', function ($a) use ($guruId) {
+                        $a->select('subject_id')
+                            ->from('event_teacher_assignments')
+                            ->where('teacher_id', $guruId)
+                            ->whereColumn('event_teacher_assignments.event_id', 'exams.event_id');
+                    })->orWhereIn('s_guru.id', function ($a) use ($guruId) {
+                        $a->select('subject_id')
+                            ->from('teaching_assignments')
+                            ->where('teacher_id', $guruId);
+                    });
+                });
+        };
+
         return Exam::query()
             ->with(['subject:id,name', 'event'])
-            ->where(function (Builder $q) use ($guruId) {
+            ->where(function (Builder $q) use ($guruId, $subMapelSetara) {
                 // Penugasan event - yang paling sempit dan paling langsung.
                 $q->whereIn('subject_id', function ($sub) use ($guruId) {
                     $sub->select('subject_id')
@@ -71,7 +98,10 @@ class UjianGuru
                         $sub->select('subject_id')
                             ->from('teaching_assignments')
                             ->where('teacher_id', $guruId);
-                    });
+                    })
+                    // Ujian lintas tingkat: Guru yang mengampu mapel bernama sama
+                    // untuk tingkat yang butirnya ada di exam_questions ujian ini.
+                    ->orWhereIn('subject_id', $subMapelSetara);
             });
     }
 

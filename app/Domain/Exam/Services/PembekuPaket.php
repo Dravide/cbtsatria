@@ -67,93 +67,225 @@ use Illuminate\Validation\ValidationException;
 class PembekuPaket
 {
     /**
-     * Salin seluruh butir paket ke `exam_questions`.
+     * Daftar pasangan (question_package_id, grade_level) yang harus dibekukan untuk ujian ini.
      *
-     * Dipanggil dari dalam transaksi `ExamRegistrar::buat()`. Ia tidak membuka
-     * transaksinya sendiri supaya pembuatan ujian dan pembekuan soalnya tidak
-     * pernah berbeda nasib: ujian yang lahir tanpa snapshotnya adalah ujian
-     * yang tidak punya soal.
+     * Mendukung satu ujian lintas tingkat (mis. 7, 8, 9) yang masing-masing tingkatnya
+     * memakai paket soal berbeda pada `event_subjects` dengan nama mapel yang sama.
+     *
+     * @return array<int, array{package_id: int, grade_level: ?string}>
      */
-    public function bekukan(Exam $ujian): int
+    public function paketUntukUjian(Exam $ujian): array
     {
-        if ($ujian->question_package_id === null) {
-            return 0;
+        $ujian->load(['subject:id,name,grade_level', 'classes.kelas:id,grade_level']);
+
+        $tingkatSasaran = $ujian->classes
+            ->map(fn ($c) => $c->kelas?->grade_level)
+            ->map(fn ($t) => blank($t) ? null : trim((string) $t))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($tingkatSasaran->isEmpty() && $ujian->classes->isEmpty()) {
+            $tingkatSasaran = DB::table('event_classes')
+                ->join('classes', 'classes.id', '=', 'event_classes.class_id')
+                ->where('event_classes.event_id', $ujian->event_id)
+                ->whereNotNull('classes.grade_level')
+                ->pluck('classes.grade_level')
+                ->map(fn ($t) => trim((string) $t))
+                ->filter()
+                ->unique()
+                ->values();
         }
 
-        $paket = QuestionPackage::query()
-            ->withoutGlobalScope(SchoolScope::class)
-            ->where('id', $ujian->question_package_id)
-            ->first();
+        $petaTingkat = [];
 
-        if ($paket === null) {
-            return 0;
-        }
+        if ($ujian->subject !== null) {
+            $barisMapel = DB::table('event_subjects')
+                ->join('subjects', 'subjects.id', '=', 'event_subjects.subject_id')
+                ->where('event_subjects.event_id', $ujian->event_id)
+                ->whereNotNull('event_subjects.question_package_id')
+                ->where(function ($q) use ($ujian) {
+                    $q->where('subjects.id', $ujian->subject_id)
+                        ->orWhere(function ($sub) use ($ujian) {
+                            $sub->where('subjects.name', $ujian->subject->name)
+                                ->whereNotNull('subjects.grade_level');
+                        });
+                })
+                ->select('subjects.id as subject_id', 'subjects.grade_level', 'event_subjects.question_package_id')
+                ->get();
 
-        // Dimuat lengkap di muka, bukan satu kueri per butir: paket berisi 40
-        // soal berarti 40 kueri soal ditambah 40 kueri opsi bila dimuat malas.
-        // Media opsinya ikut dimuat supaya gambar pilihan jawaban terbawa ke
-        // snapshot tanpa kueri tambahan per baris.
-        $butir = $paket->butir()
-            ->with(['question.options.media', 'question.items', 'question.rubrik', 'question.media'])
-            ->orderBy('position')
-            ->get();
+            foreach ($barisMapel as $baris) {
+                $tingkat = blank($baris->grade_level) ? null : trim((string) $baris->grade_level);
 
-        if ($butir->isEmpty()) {
-            throw ValidationException::withMessages([
-                'question_package_id' => 'Paket "'.$paket->name.'" belum berisi butir soal. Isi paketnya lebih dulu sebelum ujian dibuat.',
-            ]);
-        }
-
-        return DB::transaction(function () use ($ujian, $butir) {
-            // Pelaksanaan ulang = snapshot baru. Lihat catatan di kepala
-            // berkas tentang mengapa dibuang lebih dulu, bukan ditambahi.
-            ExamQuestion::query()->where('exam_id', $ujian->id)->delete();
-
-            $nomor = 0;
-
-            foreach ($butir as $baris) {
-                $soal = $baris->question;
-
-                // Butir yang soalnya sudah terhapus dari bank soal: barisnya
-                // seharusnya tidak mungkin ada (FK-nya restrictOnDelete), tetapi
-                // snapshot yang buta terhadap keadaan itu akan menulis baris
-                // kosong alih-alih melewatinya.
-                if ($soal === null) {
+                if (
+                    $tingkatSasaran->isNotEmpty()
+                    && $tingkat !== null
+                    && ! $tingkatSasaran->contains($tingkat)
+                ) {
                     continue;
                 }
 
-                $nomor++;
+                $kunci = $tingkat ?? '__umum__';
+                $petaTingkat[$kunci] = [
+                    'package_id' => (int) $baris->question_package_id,
+                    'grade_level' => $tingkat,
+                ];
+            }
+        }
 
-                ExamQuestion::create([
-                    'school_id' => $ujian->school_id,
-                    'exam_id' => $ujian->id,
-                    'position' => $baris->position ?? $nomor,
+        if ($ujian->question_package_id !== null) {
+            $tingkatUtama = blank($ujian->subject?->grade_level)
+                ? null
+                : trim((string) $ujian->subject->grade_level);
+            $kunciUtama = $tingkatUtama ?? '__umum__';
 
-                    // Bobot BERLAKU, bukan bobot mentah: points_override paket
-                    // sudah diperhitungkan. Lihat QuestionPackageItem::bobotBerlaku().
-                    'bobot' => $baris->bobotBerlaku(),
+            $petaTingkat[$kunciUtama] = [
+                'package_id' => (int) $ujian->question_package_id,
+                'grade_level' => $tingkatUtama,
+            ];
+        }
 
-                    // Rujukan lunak, murni penelusuran asal-usul.
-                    'question_id' => $soal->id,
-                    'kode' => $soal->code,
-                    'jenis' => $soal->question_type,
-                    'tingkat' => $soal->difficulty,
-                    'judul' => $soal->title,
+        // Deduplikasi per package_id agar satu paket yang dipakai bersama tidak menulis dua kali.
+        $unik = [];
 
-                    'soal_json' => $soal->prompt_json,
-                    'opsi_json' => $this->opsi($soal),
-                    'butir_json' => $this->butir($soal),
-                    'kunci_json' => $soal->answer_key_json,
-                    'rubrik_json' => $this->rubrik($soal),
-                    'skor_json' => $soal->scoring_config_json,
-                    'pembahasan_json' => $soal->explanation_json,
-                    'media_json' => $this->media($soal),
+        foreach ($petaTingkat as $entri) {
+            $pid = $entri['package_id'];
 
-                    'dibekukan_pada' => now(),
+            if (! isset($unik[$pid])) {
+                $unik[$pid] = $entri;
+            }
+        }
+
+        return array_values($unik);
+    }
+
+    /**
+     * Salin seluruh butir paket sasaran ke `exam_questions`.
+     *
+     * Dipanggil dari dalam transaksi `ExamRegistrar::buat()` atau saat sinkronisasi paket.
+     */
+    public function bekukan(Exam $ujian): int
+    {
+        $daftarSasaran = $this->paketUntukUjian($ujian);
+
+        if ($daftarSasaran === []) {
+            return 0;
+        }
+
+        $muatan = [];
+
+        foreach ($daftarSasaran as $sasaran) {
+            $paket = QuestionPackage::query()
+                ->withoutGlobalScope(SchoolScope::class)
+                ->where('id', $sasaran['package_id'])
+                ->first();
+
+            if ($paket === null) {
+                continue;
+            }
+
+            // Dimuat lengkap di muka, bukan satu kueri per butir.
+            $butir = $paket->butir()
+                ->with(['question.options.media', 'question.items', 'question.rubrik', 'question.media'])
+                ->orderBy('position')
+                ->get();
+
+            if ($butir->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'question_package_id' => 'Paket "'.$paket->name.'" belum berisi butir soal. Isi paketnya lebih dulu sebelum ujian dibuat.',
                 ]);
             }
 
-            return $nomor;
+            $muatan[] = [
+                'package_id' => (int) $paket->id,
+                'grade_level' => $sasaran['grade_level'],
+                'butir' => $butir,
+            ];
+        }
+
+        if ($muatan === []) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($ujian, $muatan) {
+            // Lindungi butir yang sudah dipakai attempt siswa agar riwayat pengerjaan tetap utuh.
+            $terpakaiPaket = DB::table('attempt_questions')
+                ->join('exam_questions', 'exam_questions.id', '=', 'attempt_questions.exam_question_id')
+                ->where('exam_questions.exam_id', $ujian->id)
+                ->whereNotNull('exam_questions.question_package_id')
+                ->distinct()
+                ->pluck('exam_questions.question_package_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $legacyTerpakai = DB::table('attempt_questions')
+                ->join('exam_questions', 'exam_questions.id', '=', 'attempt_questions.exam_question_id')
+                ->where('exam_questions.exam_id', $ujian->id)
+                ->whereNull('exam_questions.question_package_id')
+                ->exists();
+
+            ExamQuestion::query()
+                ->where('exam_id', $ujian->id)
+                ->when($terpakaiPaket !== [], fn ($q) => $q->whereNotIn('question_package_id', $terpakaiPaket))
+                ->when($legacyTerpakai, fn ($q) => $q->whereNotNull('question_package_id'))
+                ->delete();
+
+            $ditulis = 0;
+
+            foreach ($muatan as $item) {
+                $paketId = $item['package_id'];
+                $gradeLevel = $item['grade_level'];
+
+                if (in_array($paketId, $terpakaiPaket, true)) {
+                    ExamQuestion::query()
+                        ->where('exam_id', $ujian->id)
+                        ->where('question_package_id', $paketId)
+                        ->whereNull('grade_level')
+                        ->update(['grade_level' => $gradeLevel]);
+
+                    continue;
+                }
+
+                $nomor = 0;
+
+                foreach ($item['butir'] as $baris) {
+                    $soal = $baris->question;
+
+                    if ($soal === null) {
+                        continue;
+                    }
+
+                    $nomor++;
+                    $ditulis++;
+
+                    ExamQuestion::create([
+                        'school_id' => $ujian->school_id,
+                        'exam_id' => $ujian->id,
+                        'question_package_id' => $paketId,
+                        'grade_level' => $gradeLevel,
+                        'position' => $baris->position ?? $nomor,
+                        'bobot' => $baris->bobotBerlaku(),
+                        'question_id' => $soal->id,
+                        'kode' => $soal->code,
+                        'jenis' => $soal->question_type,
+                        'tingkat' => $soal->difficulty,
+                        'judul' => $soal->title,
+                        'soal_json' => $soal->prompt_json,
+                        'opsi_json' => $this->opsi($soal),
+                        'butir_json' => $this->butir($soal),
+                        'kunci_json' => $soal->answer_key_json,
+                        'rubrik_json' => $this->rubrik($soal),
+                        'skor_json' => $soal->scoring_config_json,
+                        'pembahasan_json' => $soal->explanation_json,
+                        'media_json' => $this->media($soal),
+                        'dibekukan_pada' => now(),
+                    ]);
+                }
+            }
+
+            return $ditulis > 0
+                ? $ditulis
+                : ExamQuestion::query()->where('exam_id', $ujian->id)->count();
         });
     }
 

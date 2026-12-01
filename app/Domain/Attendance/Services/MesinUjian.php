@@ -8,6 +8,7 @@ use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Exam\Models\ExamSession;
+use App\Domain\Exam\Services\ExamRegistrar;
 use App\Domain\Exam\Services\TokenSesi;
 use App\Domain\Question\Enums\JenisSoal;
 use App\Domain\Tenancy\Models\School;
@@ -244,11 +245,7 @@ class MesinUjian
     private function tulisUrutan(ExamAttempt $attempt, ExamSession $sesi): void
     {
         $ujian = $sesi->exam;
-
-        $soal = ExamQuestion::query()
-            ->where('exam_id', $sesi->exam_id)
-            ->orderBy('position')
-            ->get();
+        $soal = $this->soalUntukAttempt($attempt, $sesi);
 
         if ($soal->isEmpty()) {
             // Snapshot kosong berarti pembekuan paketnya gagal, dan ujian
@@ -286,6 +283,104 @@ class MesinUjian
                 'item_order_json' => null,
             ]);
         }
+    }
+
+    /**
+     * Ambil snapshot butir soal sesuai tingkat kelas siswa pada ujian tersebut.
+     *
+     * @return Collection<int, ExamQuestion>
+     */
+    private function soalUntukAttempt(ExamAttempt $attempt, ExamSession $sesi): Collection
+    {
+        $ujian = $sesi->exam;
+        $ujian?->loadMissing('subject:id,name,grade_level');
+
+        $attempt->loadMissing('penempatan.pesertaEvent.kelas:id,grade_level');
+        $tingkatSiswa = $attempt->penempatan?->pesertaEvent?->kelas?->grade_level;
+        $tingkatSiswa = blank($tingkatSiswa) ? null : trim((string) $tingkatSiswa);
+
+        $semuaSoal = ExamQuestion::query()
+            ->where('exam_id', $sesi->exam_id)
+            ->orderBy('position')
+            ->get();
+
+        if ($tingkatSiswa === null) {
+            if ($semuaSoal->pluck('question_package_id')->filter()->unique()->count() > 1 && $ujian?->question_package_id !== null) {
+                return $semuaSoal
+                    ->where('question_package_id', (int) $ujian->question_package_id)
+                    ->values();
+            }
+
+            return $semuaSoal;
+        }
+
+        $cocok = $semuaSoal
+            ->filter(fn (ExamQuestion $q) => $q->grade_level !== null && trim((string) $q->grade_level) === $tingkatSiswa)
+            ->values();
+
+        if ($cocok->isNotEmpty()) {
+            return $cocok;
+        }
+
+        // Jika admin baru memasang paket tingkat ini setelah ujian dibuat/dibuka, sinkronkan dulu.
+        if ($ujian !== null) {
+            app(ExamRegistrar::class)->bekukanPaketMapel($sesi);
+
+            $semuaSoal = ExamQuestion::query()
+                ->where('exam_id', $sesi->exam_id)
+                ->orderBy('position')
+                ->get();
+
+            $cocok = $semuaSoal
+                ->filter(fn (ExamQuestion $q) => $q->grade_level !== null && trim((string) $q->grade_level) === $tingkatSiswa)
+                ->values();
+
+            if ($cocok->isNotEmpty()) {
+                return $cocok;
+            }
+        }
+
+        if ($ujian !== null && $ujian->subject !== null) {
+            $mapelTingkat = DB::table('event_subjects')
+                ->join('subjects', 'subjects.id', '=', 'event_subjects.subject_id')
+                ->where('event_subjects.event_id', $ujian->event_id)
+                ->where('subjects.name', $ujian->subject->name)
+                ->where('subjects.grade_level', $tingkatSiswa)
+                ->select('event_subjects.question_package_id')
+                ->first();
+
+            if ($mapelTingkat !== null) {
+                if ($mapelTingkat->question_package_id !== null) {
+                    $cocokPaket = $semuaSoal
+                        ->where('question_package_id', (int) $mapelTingkat->question_package_id)
+                        ->values();
+
+                    if ($cocokPaket->isNotEmpty()) {
+                        return $cocokPaket;
+                    }
+                }
+
+                throw new DomainException(
+                    "Paket soal untuk Tingkat {$tingkatSiswa} belum dipasang pada event ini. Hubungi Admin sebelum memulai.",
+                );
+            }
+        }
+
+        $tingkatTersedia = $semuaSoal
+            ->pluck('grade_level')
+            ->map(fn ($t) => blank($t) ? null : trim((string) $t))
+            ->filter()
+            ->unique();
+
+        if ($tingkatTersedia->isNotEmpty() && ! $tingkatTersedia->contains($tingkatSiswa)) {
+            if ($semuaSoal->pluck('question_package_id')->filter()->unique()->count() > 1) {
+                throw new DomainException(
+                    "Paket soal untuk Tingkat {$tingkatSiswa} belum tersedia pada ujian ini. Hubungi Admin sebelum memulai.",
+                );
+            }
+        }
+
+        return $semuaSoal;
     }
 
     /**

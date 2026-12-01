@@ -18,38 +18,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Sesi ujian: penyusunan jendela waktu, pembukaan, dan penutupan.
- *
- * ---------------------------------------------------------------------
- * Mengapa urutan tiga waktu diperiksa di sini, bukan di Form Request
- * ---------------------------------------------------------------------
- * `access_opens_at < access_closes_at ≤ hard_end_at` terdengar seperti aturan
- * satu form, dan karena itu godaannya adalah menaruhnya di validasi request.
- * Godaan itu salah untuk dua alasan:
- *
- *   1. Sesi juga dibuat oleh seeder, oleh penggandaan jadwal, dan kelak oleh
- *      impor. Ketiganya tidak melewati Form Request, dan ketiganya bisa
- *      menghasilkan sesi yang jendelanya terbalik.
- *   2. Pelanggarannya bukan "input tidak lengkap" melainkan "jadwal ini tidak
- *      bisa dijalankan" - dan pemeriksaan yang menjaga arti data memang
- *      tempatnya di layanan, bukan di pintu masuk HTTP.
- *
- * ---------------------------------------------------------------------
- * Sesi pertama memindahkan event, dan itu bukan efek samping
- * ---------------------------------------------------------------------
- * Docblock EventStatus::tujuanYangBoleh menuliskan janjinya sejak Fase 3:
- * "Fase 5 akan memindahkan kedua transisi ini otomatis: ke Berjalan saat sesi
- * pertama dimulai, ke Selesai saat sesi terakhir ditutup."
- *
- * Yang membuat ini tidak berbahaya adalah kenyataan bahwa kegagalannya
- * TERLIHAT: kalau EventStatusService menolak transisinya, sesinya sudah
- * terlanjur berjalan. Karena itu urutannya dibalik - event dipindahkan lebih
- * dulu, di dalam transaksi yang sama, dan bila pemindahan itu gagal seluruh
- * pembukaan sesi dibatalkan. Peserta tidak boleh mulai mengerjakan di event
- * yang sistemnya sendiri anggap belum berjalan.
- *
- * Pemindahan itu juga tidak fatal bila eventnya sudah Berjalan: dua sesi yang
- * dibuka pada event yang sama adalah keadaan NORMAL, bukan pelanggaran.
+ * Pengelolaan sesi ujian: validasi jendela waktu, pembukaan, dan penutupan.
+ * Validasi jendela dilakukan di service agar berlaku juga untuk seeder dan impor; pembukaan sesi pertama memindahkan event ke Ongoing dalam transaksi yang sama.
  */
 class SesiService
 {
@@ -88,10 +58,7 @@ class SesiService
      */
     public function perbarui(ExamSession $sesi, array $data): ExamSession
     {
-        // Jendela dibandingkan terhadap nilai BARU yang lengkap: field yang
-        // tidak dikirim memakai nilai yang sudah ada. Memeriksa hanya yang
-        // dikirim berarti menggeser `access_closes_at` saja bisa menghasilkan
-        // jendela terbalik tanpa satu pun pemeriksaan melihatnya.
+        // Gabungkan dengan nilai lama agar perubahan parsial tetap tervalidasi sebagai jendela utuh.
         $gabung = [
             'access_opens_at' => $data['access_opens_at'] ?? $sesi->access_opens_at,
             'access_closes_at' => $data['access_closes_at'] ?? $sesi->access_closes_at,
@@ -117,33 +84,8 @@ class SesiService
     }
 
     /**
-     * Siapkan sesi: jendelanya sudah final, tinggal dijalankan.
-     *
-     * ---------------------------------------------------------------------
-     * Mengapa langkah ini ADA, padahal dulu tidak ada penghasilnya
-     * ---------------------------------------------------------------------
-     * Graf `StatusSesi` sudah sejak Fase 5 mewajibkan
-     * `Draft -> Siap -> Berjalan`. Tetapi sampai 2026-11-07 tidak ada satu pun
-     * kode di `app/` yang memindahkan sesi ke `Siap`: hanya seeder dan helper
-     * test, lewat `forceFill`. Artinya sesi yang dibuat Admin lewat laman
-     * jadwal SELALU ditolak saat dibuka - "berstatus Draft dan tidak bisa
-     * dibuka" - dan tidak ada tombol apa pun di seluruh aplikasi yang bisa
-     * memperbaikinya. Bug itu bukan salah ketik di graf; yang kurang adalah
-     * penghasilnya.
-     *
-     * ---------------------------------------------------------------------
-     * Yang TIDAK diperiksa di sini, dan itu keputusan
-     * ---------------------------------------------------------------------
-     * Ruang dan pengawas TIDAK diperiksa. Itu tugas `mulai()`. Menaruh aturan
-     * yang sama di dua tempat berarti aturan itu ditulis dua kali lalu
-     * diam-diam berbeda suatu hari. Arti `Siap` di graf adalah "jendelanya
-     * sudah final", bukan "siap dijalankan" - dan yang menjawab "siap
-     * dijalankan" tetap `mulai()`, yang masih menolak bila ruangnya kosong
-     * atau ada ruang tanpa pengawas.
-     *
-     * `Siap -> Draft` tetap boleh, karena grafnya memang begitu: Admin harus
-     * bisa memperbaiki jendela yang ternyata salah tanpa membatalkan sesinya
-     * lebih dulu.
+     * Pindahkan sesi dari Draft ke Siap setelah paket soal dibekukan.
+     * Kelengkapan ruang dan pengawas sengaja diperiksa di `mulai()`, bukan di sini.
      */
     public function siapkan(ExamSession $sesi): ExamSession
     {
@@ -153,12 +95,7 @@ class SesiService
             );
         }
 
-        // Paket yang dipasang SESUDAH ujiannya lahir dibekukan di sini - lihat
-        // catatan panjang di `ExamRegistrar::bekukanPaketMapel()`. Dipanggil
-        // SEBELUM statusnya berpindah: paket yang kosong ditolak
-        // `PembekuPaket` dengan ValidationException, dan penolakan itu harus
-        // terjadi selagi sesinya masih Draft - bukan sesudah ia berstatus Siap
-        // dan dilaporkan siap dijalankan.
+        // Bekukan paket sebelum status berubah agar kegagalan validasi menjaga sesi tetap Draft.
         app(ExamRegistrar::class)->bekukanPaketMapel($sesi);
 
         $sesi->forceFill(['status' => StatusSesi::Siap])->save();
@@ -168,14 +105,7 @@ class SesiService
         return $sesi->refresh();
     }
 
-    /**
-     * Buka sesi: peserta boleh mulai masuk.
-     *
-     * Sesi hanya boleh dibuka bila sudah punya ruang DAN setiap ruangnya
-     * punya pengawas. Keduanya bukan kelengkapan administratif - presensi
-     * harus diverifikasi orang (plate 17), jadi ruang tanpa pengawas adalah
-     * ruang yang siswanya tidak akan pernah bisa masuk.
-     */
+    /** Buka sesi jika sudah punya ruang dan setiap ruang memiliki pengawas. */
     public function mulai(ExamSession $sesi): ExamSession
     {
         if (! $sesi->status->bolehPindahKe(StatusSesi::Berjalan)) {
@@ -196,8 +126,11 @@ class SesiService
             );
         }
 
+        // Pastikan paket per tingkat yang baru dipasang di mapel event ikut dibekukan sebelum sesi berjalan.
+        app(ExamRegistrar::class)->bekukanPaketMapel($sesi);
+
         return DB::transaction(function () use ($sesi) {
-            // Event dipindahkan LEBIH DULU - lihat catatan kelas ini.
+            // Pindahkan status event lebih dulu agar transaksi batal jika transisi event gagal.
             $this->pindahkanEvent($sesi, EventStatus::Ongoing);
 
             $sesi->forceFill(['status' => StatusSesi::Berjalan])->save();
@@ -208,10 +141,7 @@ class SesiService
         });
     }
 
-    /**
-     * Terbitkan token otomatis bila sesi belum punya token aktif serta sudah
-     * memiliki ruang dan seluruh ruangnya sudah punya pengawas.
-     */
+    /** Terbitkan token otomatis jika belum ada token aktif serta ruang dan pengawas lengkap. */
     private function terbitkanTokenOtomatis(ExamSession $sesi): void
     {
         if ($sesi->tokenAktif() !== null) {
@@ -228,38 +158,10 @@ class SesiService
     }
 
     /**
-     * Event yang tertinggal dari sesinya, atau `null` bila tidak ada.
+     * Kembalikan status tujuan event yang gagal diikuti sesi, atau null jika sinkron.
+     * `mulai()` tidak menolak event yang belum Siap agar hari-H tidak terhambat; method ini mendeteksi ketertinggalan tersebut.
      *
-     * =====================================================================
-     * Mengapa ini ADA, dan mengapa bukan penolakan
-     * =====================================================================
-     * `mulai()` sengaja TIDAK menolak sesi pada event yang belum Siap.
-     * Menolaknya berarti siswa yang sudah duduk di depan pintu ditahan oleh
-     * keadaan administratif yang tidak bisa diperbaiki pengawas dari sana -
-     * dan momen terburuk untuk menolak adalah hari-H. Membuka sesi tetap
-     * harus berhasil.
-     *
-     * Yang tidak boleh terjadi adalah kegagalannya TIDAK TERLIHAT. Sampai
-     * 2026-11-19 `pindahkanEvent()` kembali tanpa sepatah kata bila graf
-     * status menolak tujuannya, sehingga `Draft -> Berjalan` (yang memang
-     * tidak ada di graf) meninggalkan event di Draft selamanya: `tutup()`
-     * tidak bisa memindahkannya ke `Selesai`, dan `PeringatanHariH` - yang
-     * membaca `status === Ongoing` - tidak pernah berbunyi.
-     *
-     * Method ini menjawab persis pertanyaan yang dulu tidak pernah diajukan:
-     * "apakah `pindahkanEvent()` tadi GAGAL?". Isinya cermin dari
-     * `pindahkanEvent()`, dan bukan perkiraan: kondisinya sama, urutannya
-     * sama, hanya nilai kembaliannya yang berbeda.
-     *
-     * =====================================================================
-     * Sesi `Siap` menjawab `null`
-     * =====================================================================
-     * Sesi yang belum dibuka tidak menuntut apa pun dari eventnya - Admin
-     * masih boleh memindahkannya sendiri lewat laman Event. Yang dilaporkan
-     * hanya sesi yang SUDAH berjalan (dan sesi terakhir yang sudah ditutup),
-     * karena hanya pada keduanya "event yang tertinggal" berarti sesuatu.
-     *
-     * @return EventStatus|null Tujuan yang gagal dicapai, atau null.
+     * @return EventStatus|null
      */
     public function eventTertinggal(ExamSession $sesi): ?EventStatus
     {
@@ -273,34 +175,21 @@ class SesiService
             return null;
         }
 
-        // Sesi terakhir belum ditutup: event memang belum seharusnya pindah.
-        // Syarat yang sama persis dengan `tutup()` sebelum memanggil
-        // `pindahkanEvent()`.
+        // Event belum perlu pindah ke Completed jika masih ada sesi lain yang belum tuntas.
         if ($tujuan === EventStatus::Completed && ! $this->semuaTuntas($sesi->exam)) {
             return null;
         }
 
         $event = $sesi->exam?->event;
 
-        // Sudah di tujuan, atau tidak punya event - dua-duanya bukan
-        // ketertinggalan. `pindahkanEvent()` juga melewati keduanya.
         if ($event === null || $event->status === $tujuan) {
             return null;
         }
 
-        // Masih bisa pindah berarti `pindahkanEvent()` belum jalan (mis.
-        // transaksi yang gagal sesudahnya), bukan bahwa grafnya menolak.
-        // Keduanya dilaporkan, sebab akibatnya bagi Admin sama: statusnya
-        // belum berpindah.
         return $tujuan;
     }
 
-    /**
-     * Kalimat yang dibaca Admin saat eventnya tertinggal.
-     *
-     * Ditulis di sini, bukan di controller, supaya layar dan pesan tidak
-     * bisa berbeda: yang menyebut sebabnya juga yang mengetahui grafnya.
-     */
+    /** Pesan peringatan untuk admin saat status event tertinggal dari sesinya. */
     public function pesanEventTertinggal(ExamSession $sesi): ?string
     {
         $tujuan = $this->eventTertinggal($sesi);
@@ -316,13 +205,7 @@ class SesiService
             .'tanpa itu eventnya tidak akan pernah tercatat Berjalan maupun Selesai.';
     }
 
-    /**
-     * Tutup sesi: ujian benar-benar berhenti.
-     *
-     * Sesi terakhir menutup eventnya. Yang menentukan "terakhir" bukan
-     * session_number, melainkan apakah masih ada sesi lain yang belum tuntas -
-     * sesi 3 bisa ditutup sebelum sesi 2 bila sesi 2 dibatalkan.
-     */
+    /** Tutup sesi; jika tidak ada sesi lain yang tersisa, pindahkan event ke Completed. */
     public function tutup(ExamSession $sesi): ExamSession
     {
         if (! $sesi->status->bolehPindahKe(StatusSesi::Selesai)) {
@@ -342,32 +225,9 @@ class SesiService
         });
     }
 
-    /* --------------------------------------------------- Aksi massal */
-
     /**
-     * Siapkan seluruh sesi yang masih `Draft`, lalu laporkan per sesi.
-     *
-     * =====================================================================
-     * Per sesi di transaksinya sendiri, dan itu bukan kehati-hatian
-     * =====================================================================
-     * Satu transaksi untuk dua belas sesi berarti satu paket soal yang belum
-     * berisi butir - `PembekuPaket` melempar `ValidationException` - membatalkan
-     * sebelas sesi yang sebenarnya sudah siap. Admin lalu membaca "gagal"
-     * tanpa tahu yang mana, dan mengulanginya menghasilkan kegagalan yang
-     * sama.
-     *
-     * Pola yang dipakai sama dengan `ImporPenggunaService::simpanBaris()`:
-     * tiap baris berdiri sendiri, hasilnya berpasangan, dan yang gagal
-     * membawa sebabnya.
-     *
-     * =====================================================================
-     * Hanya sesi `Draft` yang disentuh
-     * =====================================================================
-     * Sesi yang sudah `Siap` atau lebih jauh DILEWATI dengan tenang, bukan
-     * dilaporkan sebagai galat: Admin yang menekan tombol ini pada jadwal
-     * setengah jadi sedang menyelesaikan pekerjaan, bukan mengulanginya.
-     * Tanpa penyaringan ini, `siapkan()` akan melempar untuk setiap sesi yang
-     * sudah siap dan pesannya terbaca seperti tombolnya rusak.
+     * Siapkan semua sesi berstatus Draft secara terpisah per sesi agar satu kegagalan tidak membatalkan yang lain.
+     * Sesi non-Draft dilewati.
      *
      * @param  iterable<ExamSession>  $sesi
      * @return array{berhasil: int, dilewati: int, gagal: array<int, array{sesi: string, pesan: string}>}
@@ -397,34 +257,8 @@ class SesiService
     }
 
     /**
-     * Buka seluruh sesi yang masih `Siap`, lalu laporkan per sesi.
-     *
-     * =====================================================================
-     * Yang dibuka hanya yang sudah Siap
-     * =====================================================================
-     * Sesi `Draft` sengaja DILEWATI, bukan disiapkan diam-diam lebih dulu.
-     * Menyiapkan lalu membuka akan membekukan paket soal tanpa Admin pernah
-     * melihat layar pratinjaunya - dan pembekuan itu tidak bisa dibatalkan
-     * setelah sesinya berjalan. Yang ingin membuka seluruhnya menyiapkan
-     * lebih dulu, dan laman peluncuran menyebutkan bahwa itu langkah
-     * sebelumnya.
-     *
-     * =====================================================================
-     * Kegagalan pertama TIDAK menghentikan sisanya
-     * =====================================================================
-     * Ruang yang belum berpengawas adalah satu-satunya penolakan yang lazim
-     * di sini, dan ia milik SATU ruang - bukan milik seluruh jadwal. Membuka
-     * sebelas sesi lalu berhenti pada yang kedua belas berarti Admin harus
-     * menekan tombol yang sama lagi dan membaca ulang pesan yang sama.
-     *
-     * =====================================================================
-     * `tertinggal` adalah hasil yang BERHASIL, dan tetap harus dibaca
-     * =====================================================================
-     * Sesi yang terbuka pada event Draft membuka pintunya dengan benar -
-     * siswanya boleh masuk - tetapi eventnya tidak ikut berpindah, dan itu
-     * kerusakan yang tidak berbunyi. Ia dihitung `berhasil` (karena memang
-     * berhasil), DAN dicatat di `tertinggal` supaya Admin tahu apa yang
-     * masih harus ia kerjakan di laman Event.
+     * Buka semua sesi berstatus Siap per sesi; sesi Draft dilewati agar paket soal tidak dibekukan diam-diam.
+     * Sesi yang terbuka pada event belum Siap tetap dihitung berhasil dan dicatat di `tertinggal`.
      *
      * @param  iterable<ExamSession>  $sesi
      * @return array{berhasil: int, dilewati: int, gagal: array<int, array{sesi: string, pesan: string}>, tertinggal: array<int, string>}
@@ -438,8 +272,6 @@ class SesiService
 
         foreach ($sesi as $satu) {
             if ($satu->status === StatusSesi::Berjalan) {
-                // Sudah berjalan - keadaan normal untuk sesi kedua yang
-                // dibuka belakangan, dan bukan kegagalan.
                 $dilewati++;
 
                 continue;
@@ -455,19 +287,12 @@ class SesiService
                 $this->mulai($satu);
                 $berhasil++;
 
-                // Dibaca dari model yang sudah disegarkan: `mulai()` mengubah
-                // dua baris (sesi dan eventnya), dan instance yang dipegang
-                // pemanggil masih memuat status sebelum keduanya.
+                // Refresh agar status sesi dan event yang diubah di dalam mulai() terbaca.
                 $segar = $satu->refresh();
                 $sebabGagal = $this->eventTertinggal($segar);
 
                 if ($sebabGagal !== null) {
-                    // Sekali saja, walau dua belas sesi tertinggal bersamaan:
-                    // sebabnya satu - eventnya belum Siap - dan dua belas
-                    // salinan kalimat yang sama berhenti dibaca. Kuncinya
-                    // adalah TUJUAN yang gagal dicapai, bukan pesannya:
-                    // kalimatnya menyebut label sesi, jadi dua sesi
-                    // menghasilkan dua teks berbeda untuk satu sebab.
+                    // Deduplikasi per tujuan status agar pesan identik tidak berulang untuk banyak sesi.
                     $tertinggal[$sebabGagal->value] ??= $this->pesanEventTertinggal($segar) ?? '';
                 }
             } catch (DomainException $e) {
@@ -479,58 +304,13 @@ class SesiService
             'berhasil' => $berhasil,
             'dilewati' => $dilewati,
             'gagal' => $gagal,
-            // Nilai, bukan kunci: kuncinya nilai enum, yang tidak berarti apa
-            // pun bagi pemanggil.
             'tertinggal' => array_values(array_filter($tertinggal)),
         ];
     }
 
     /**
-     * Batalkan sesi.
-     *
-     * ---------------------------------------------------------------------
-     * Mengapa pembatalan BUKAN penghapusan, dan itu ditulis di tempat lain
-     * ---------------------------------------------------------------------
-     * `PembersihRuangSesiService` sudah menyuruh Admin membatalkan alih-alih
-     * menghapus begitu ruang sesinya punya berita acara final atau insiden -
-     * dua bukti yang TIDAK boleh hilang. Sampai sekarang nasihat itu tidak
-     * punya tombol: `StatusSesi::Batal` ada di enum sejak Fase 5, grafnya
-     * mengizinkannya, dan lima pembaca menanganinya dengan benar, tetapi
-     * tidak ada satu pun penulisnya. Satu-satunya jalan yang tersisa adalah
-     * menghapus, dan penghapusan itulah yang ditolak.
-     *
-     * ---------------------------------------------------------------------
-     * Token dicabut, attempt TIDAK disentuh
-     * ---------------------------------------------------------------------
-     * Token dicabut di sini karena token milik modul ini, dan sesi yang
-     * dibatalkan tidak boleh menyisakan kredensial yang masih membuka pintu:
-     * `TokenSesi::terbitkan()` menolak menerbitkan untuk sesi Batal, dan
-     * tanpa pencabutan di sini token yang sudah beredar tetap sah.
-     *
-     * Attempt yang sedang berjalan TIDAK ditutup di sini, dan itu batas
-     * modul, bukan kelalaian: `exam_attempts` milik Attendance, dan Exam
-     * tidak boleh menyentuhnya (`DomainBoundariesTest`). Yang menutupnya
-     * adalah `MesinUjian::tutupBilaKedaluwarsa()` pada setiap pembacaan
-     * attempt dan oleh penjadwal `ujian:tutup-kedaluwarsa`; `deadline_at`
-     * setiap attempt sudah dibatasi `hard_end_at` sesinya, sehingga tidak ada
-     * attempt yang bisa menggantung selamanya sesudah pembatalan.
-     *
-     * ---------------------------------------------------------------------
-     * Event TIDAK dipindahkan, dan itu berbeda dari `tutup()`
-     * ---------------------------------------------------------------------
-     * `tutup()` menutup eventnya bila sesi terakhir ditutup, karena ujiannya
-     * memang sudah selesai dijalankan. Pembatalan BUKAN penyelesaian:
-     * sesinya justru tidak jadi dijalankan, dan satu-satunya jalan keluar
-     * yang masuk akal sesudahnya adalah menyusun sesi pengganti di event yang
-     * sama.
-     *
-     * Memindahkan event ke `Selesai` di sini akan menutup pintu itu: graf
-     * `EventStatus` tidak punya jalan kembali dari `Selesai` selain `Arsip`,
-     * dan `mulai()` pada sesi pengganti akan tetap berhasil - `pindahkanEvent`
-     * diam-diam melewati transisi yang ditolak graf - sehingga sekolah
-     * menjalankan ujian di bawah event yang sistemnya sendiri anggap sudah
-     * selesai. Admin tetap bisa memindahkan eventnya lewat laman event bila
-     * memang tidak ada pengganti.
+     * Batalkan sesi dan cabut seluruh token aktifnya tanpa memindahkan status event.
+     * Attempt berjalan tidak disentuh karena `exam_attempts` milik domain Attendance (ditutup oleh `MesinUjian` saat melewati `hard_end_at`).
      */
     public function batalkan(ExamSession $sesi, ?string $alasan = null): ExamSession
     {
@@ -556,33 +336,8 @@ class SesiService
     }
 
     /**
-     * Hapus sesi.
-     *
-     * Penempatannya dikosongkan lebih dulu, di dalam transaksi, dan itu bukan
-     * kehati-hatian berlebih: FK dari `exam_participants.exam_session_id`
-     * memakai RESTRICT, sehingga menghapus sesi yang masih punya peserta gagal
-     * dengan galat integritas. Pesertanya tetap ada - yang hilang hanya
-     * ruangnya, dan itu memang artinya membubarkan sesi.
-     *
-     * ---------------------------------------------------------------------
-     * Bukti di ruang-sesinya diperiksa Attendance, dan ia bisa MENOLAK
-     * ---------------------------------------------------------------------
-     * Sampai 2026-11-10 method ini hanya mengosongkan penempatan, lalu
-     * menghapus sesinya. Yang menghadangnya adalah `session_reports`: FK-nya
-     * RESTRICT, dan satu draf berita acara - yang lahir SENDIRI setiap kali
-     * pengawas membuka lamanya - sudah cukup untuk menggagalkan seluruh
-     * penghapusan dengan galat 1451 mentah di laman jadwal. Admin tidak
-     * membaca apa pun kecuali nama constraint.
-     *
-     * Yang menyelesaikannya adalah kontrak `PembersihRuangSesi`: Attendance
-     * yang tahu baris mana yang menahan, dan ia juga yang memutuskan apa
-     * yang boleh hilang (draf) dan apa yang tidak (berita acara final,
-     * insiden). Penolakannya berupa `DomainException` berkalimat, yang
-     * ditangkap `hapusSesi()` dan diteruskan sebagai pesan galat.
-     *
-     * Urutannya penting: pemeriksaan berjalan SEBELUM satu baris pun
-     * diubah, sehingga penolakan tidak meninggalkan sesi setengah
-     * dibongkar.
+     * Hapus sesi dalam transaksi: validasi bukti Attendance lebih dulu, lalu lepas penempatan peserta sebelum delete.
+     * Penempatan dilepas karena FK `exam_participants.exam_session_id` bersifat RESTRICT.
      */
     public function hapus(ExamSession $sesi): void
     {
@@ -598,26 +353,18 @@ class SesiService
                     'exam_session_room_id' => null,
                 ]);
 
-            // Penugasan dan ruang sesi boleh hilang bersama sesinya: keduanya
-            // tidak bermakna di luar sesi yang menaunginya.
             $sesi->delete();
         });
     }
 
-    /**
-     * Nomor sesi berikutnya, dihitung di dalam ujiannya.
-     *
-     * Diambil dari nomor tertinggi, bukan dari jumlah baris - sesi yang
-     * dihapus akan membuat jumlah baris menurun dan nomor berikutnya
-     * menabrak nomor yang masih dipakai.
-     */
+    /** Nomor sesi berikutnya berdasarkan nilai maksimum (bukan count) agar tidak bentrok setelah penghapusan. */
     public function nomorBerikutnya(Exam $ujian): int
     {
         return (int) $ujian->sessions()->max('session_number') + 1;
     }
 
     /**
-     * Kode ruang yang dipakai sesi ini tetapi belum punya satu pengawas pun.
+     * Kode ruang pada sesi ini yang belum memiliki pengawas.
      *
      * @return array<int, string>
      */
@@ -632,8 +379,6 @@ class SesiService
             ->values()
             ->all();
     }
-
-    /* ----------------------------------------------------------- Pembantu */
 
     /**
      * @param  array<string, mixed>  $data
@@ -654,10 +399,6 @@ class SesiService
         $tutup = Carbon::parse($tutup);
         $akhir = Carbon::parse($akhir);
 
-        // Tiga pemeriksaan, bukan satu. `tutup > akhir` adalah yang paling
-        // mudah terlewat: jendela masuknya masih terbuka ketika ujiannya sudah
-        // harus berhenti, dan siswa yang memakainya akan kehilangan waktu
-        // mengerjakan tanpa ada yang tahu mengapa.
         if ($buka->greaterThanOrEqualTo($tutup)) {
             throw ValidationException::withMessages([
                 'access_closes_at' => 'Batas akhir memulai harus setelah waktu pembukaan akses.',
@@ -678,10 +419,7 @@ class SesiService
     {
         $sekarang = $sesi->rooms()->pluck('event_room_id')->all();
 
-        // Ruang yang dibuang tetapi masih memuat peserta tidak boleh langsung
-        // hilang: FK-nya RESTRICT, jadi penghapusannya akan gagal. Yang
-        // dikembalikan ke pemanggil adalah daftar ruang yang masih terpakai,
-        // supaya layar bisa menjelaskan mengapa ruang itu belum bisa dilepas.
+        // Cegah pelepasan ruang yang masih ditempati peserta (FK RESTRICT).
         $dibuang = array_diff($sekarang, $eventRoomId);
 
         foreach ($dibuang as $id) {
@@ -696,11 +434,7 @@ class SesiService
 
         $sesi->rooms()->whereIn('event_room_id', $dibuang)->delete();
 
-        // Hanya ruang event yang benar-benar milik event ini. Id milik event
-        // lain tetap lolos composite FK (sekolahnya sama), sehingga
-        // penyaringan di sini bukan kehati-hatian berlebih - ia satu-satunya
-        // yang menutupnya di jalur tulis. KonflikJadwal memeriksanya kembali
-        // sebagai jaring kedua.
+        // Filter agar hanya ruang milik event ini yang masuk, karena composite FK tidak membatasi lintas event dalam satu sekolah.
         $sah = EventRoom::query()
             ->whereIn('id', $eventRoomId)
             ->where('event_id', $sesi->exam?->event_id)
@@ -731,16 +465,7 @@ class SesiService
         }
 
         if (! $event->status->bolehPindahKe($tujuan)) {
-            // Bukan galat. Event yang sudah Berjalan ketika sesi kedua dibuka
-            // adalah keadaan normal, dan event yang sudah Selesai ketika sesi
-            // ketiga ditutup tidak perlu dipindahkan lagi.
-            //
-            // Yang TIDAK boleh terjadi adalah keadaan ini lolos tanpa jejak:
-            // `Draft -> Berjalan` juga sampai ke sini, dan akibatnya eventnya
-            // tertinggal selamanya. Karena itu penanya tersendiri -
-            // `eventTertinggal()` - dan pemanggil yang ingin memberi tahu
-            // Admin memakainya. Menolak `mulai()` di sini bukan pilihan:
-            // siswa sudah di depan pintu.
+            // Lewati transisi yang tidak valid (mis. event sudah Ongoing atau masih Draft); ketertinggalan dilaporkan oleh eventTertinggal().
             return;
         }
 

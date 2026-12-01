@@ -356,22 +356,23 @@ function FormUjian({
         varianTingkat.find((v) => v.id === isi.subject_id) ?? varianTingkat[0] ?? null;
     const tingkatMapel = mapelTerpilih?.tingkat?.trim() || null;
 
-    const blokirTingkat =
-        multiVarian &&
-        ((pilihKelas.length === 0 && tingkatEvent.length > 1) || tingkatSasaran.length > 1);
+    const tingkatCakupan =
+        pilihKelas.length === 0 ? tingkatEvent : tingkatSasaran;
 
     const pesanTingkat = (() => {
-        if (multiVarian && pilihKelas.length === 0 && tingkatEvent.length > 1) {
-            const daftar = varianTingkat
-                .map((v) => v.tingkat)
-                .filter(Boolean)
-                .join(', ');
+        if (multiVarian && tingkatCakupan.length > 1) {
+            const perTingkat = tingkatCakupan.map((t) => {
+                const v = varianTingkat.find((item) => item.tingkat === t);
+                const status = v === undefined
+                    ? 'belum ada di mapel event'
+                    : v.ada_paket === false
+                      ? 'belum dipasang paket'
+                      : 'paket siap';
 
-            return `Mata pelajaran ini memiliki varian per tingkat (${daftar}). Pilih kelas untuk satu tingkat saja agar soal antar tingkat tidak tertukar.`;
-        }
+                return `Tingkat ${t} (${status})`;
+            });
 
-        if (multiVarian && tingkatSasaran.length > 1) {
-            return `Kelas sasaran mencakup beberapa tingkat (${tingkatSasaran.join(', ')}). Buat ujian terpisah per tingkat agar setiap tingkat mendapat paket soalnya sendiri.`;
+            return `Ujian lintas tingkat: setiap tingkat mengerjakan paket soalnya masing-masing sesuai menu Paket soal — ${perTingkat.join(', ')}.`;
         }
 
         if (
@@ -421,12 +422,6 @@ function FormUjian({
     const simpan = () => {
         padaGalat(null);
 
-        if (blokirTingkat && pesanTingkat !== null) {
-            padaGalat(pesanTingkat);
-
-            return;
-        }
-
         const opsi = {
             preserveScroll: true,
             onSuccess: () => padaTutup(),
@@ -464,7 +459,7 @@ function FormUjian({
                     <Tombol nada="sek" onClick={padaTutup}>
                         Batal
                     </Tombol>
-                    <Tombol nada="pri" onClick={simpan} disabled={blokirTingkat}>
+                    <Tombol nada="pri" onClick={simpan}>
                         {mengubah ? 'Simpan perubahan' : 'Simpan ujian'}
                     </Tombol>
                 </>
@@ -508,13 +503,13 @@ function FormUjian({
                     label="Tingkat"
                     petunjuk={
                         tingkatSasaran.length === 0
-                            ? multiVarian
-                                ? 'Pilih kelas satu tingkat terlebih dahulu agar mapel dan paket soal sesuai.'
+                            ? multiVarian && tingkatEvent.length > 1
+                                ? 'Kosong berarti seluruh tingkat — tiap tingkat memakai paket soalnya masing-masing.'
                                 : tingkatMapel !== null
                                   ? `Mapel khusus Tingkat ${tingkatMapel}.`
                                   : 'Centang kelas sasaran - tingkatnya mengikuti kelas yang dipilih.'
                             : tingkatSasaran.length > 1
-                              ? 'Kelas sasaran mencakup beberapa tingkat; pisahkan per tingkat agar soal tidak tertukar.'
+                              ? 'Setiap tingkat memakai paket soalnya masing-masing sesuai menu Paket soal.'
                               : `Mengikuti kelas sasaran${mapelTerpilih?.kode ? ` (${mapelTerpilih.kode})` : ''}.`
                     }
                 >
@@ -669,11 +664,7 @@ function FormUjian({
 
                 <DaftarCentangCari
                     label="Kelas sasaran"
-                    petunjuk={
-                        multiVarian
-                            ? 'Wajib pilih kelas untuk satu tingkat saja karena mapel ini punya paket soal terpisah per tingkat.'
-                            : 'Kosong berarti seluruh peserta event. Itu pilihan yang disengaja: mencentang setiap kelas satu per satu berarti lupa satu kelas membuat kelas itu tidak mendapat ujian tanpa satu pun peringatan.'
-                    }
+                    petunjuk="Kosong berarti seluruh peserta event. Itu pilihan yang disengaja: mencentang setiap kelas satu per satu berarti lupa satu kelas membuat kelas itu tidak mendapat ujian tanpa satu pun peringatan."
                     nilai={pilihKelas}
                     pilihan={kelas.map((k) => ({
                         id: k.id,

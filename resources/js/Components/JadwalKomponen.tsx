@@ -72,6 +72,7 @@ export type MapelEvent = {
     kode: string | null;
     nama: string | null;
     tingkat: string | null;
+    ada_paket?: boolean;
 };
 
 export type TemuanJadwal = {

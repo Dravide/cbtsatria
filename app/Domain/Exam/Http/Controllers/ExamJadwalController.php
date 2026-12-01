@@ -3,7 +3,6 @@
 namespace App\Domain\Exam\Http\Controllers;
 
 use App\Domain\Academic\Models\SchoolClass;
-use App\Domain\Academic\Models\Subject;
 use App\Domain\Audit\Services\ActivityLogger;
 use App\Domain\Event\Models\EventRoom;
 use App\Domain\Event\Models\SchoolEvent;
@@ -283,6 +282,7 @@ class ExamJadwalController
                     'kode' => $s->subject?->code,
                     'nama' => $s->subject?->name,
                     'tingkat' => $s->subject?->grade_level,
+                    'ada_paket' => $s->question_package_id !== null,
                 ])
                 ->filter(fn (array $m) => $m['id'] !== null)
                 ->values()
@@ -345,8 +345,6 @@ class ExamJadwalController
             return back()->with('galat', 'Mata pelajaran itu tidak ditetapkan di event ini.');
         }
 
-        $this->validasiTingkatSasaran($event, (int) $data['subject_id'], $data['class_id'] ?? []);
-
         $ujian = $registrar->buat($event, $data, (int) $request->user()->id);
 
         $logger->log('Membuat ujian', $event, ['kode' => $ujian->code, 'judul' => $ujian->title]);
@@ -405,8 +403,6 @@ class ExamJadwalController
                 'subject_id' => 'Mata pelajaran itu tidak ditetapkan di event ini.',
             ]);
         }
-
-        $this->validasiTingkatSasaran($event, (int) $data['subject_id'], $data['class_id'] ?? []);
 
         $registrar->perbarui($ujian, $data);
 
@@ -776,60 +772,5 @@ class ExamJadwalController
             'status' => $event->status->value,
             'status_label' => $event->status->label(),
         ];
-    }
-
-    /**
-     * Cegah ujian memakai mapel bertingkat ganda dengan kelas sasaran kosong atau lintas tingkat.
-     *
-     * @param  array<int, int>  $classIds
-     */
-    private function validasiTingkatSasaran(SchoolEvent $event, int $subjectId, array $classIds): void
-    {
-        $mapel = Subject::query()->find($subjectId, ['id', 'name', 'grade_level']);
-
-        if ($mapel === null || blank($mapel->grade_level)) {
-            return;
-        }
-
-        $jumlahVarian = $event->subjects()
-            ->whereHas('subject', fn ($q) => $q->where('name', $mapel->name)->whereNotNull('grade_level'))
-            ->count();
-
-        if ($jumlahVarian <= 1) {
-            return;
-        }
-
-        $tingkatMapel = trim((string) $mapel->grade_level);
-
-        if ($classIds === []) {
-            $jumlahTingkatEvent = SchoolClass::query()
-                ->whereIn('id', $event->classes()->pluck('class_id'))
-                ->whereNotNull('grade_level')
-                ->distinct('grade_level')
-                ->count('grade_level');
-
-            if ($jumlahTingkatEvent > 1) {
-                throw ValidationException::withMessages([
-                    'class_id' => "Mata pelajaran {$mapel->name} memiliki varian per tingkat. Pilih kelas sasaran sesuai tingkatnya agar soal antar tingkat tidak tertukar.",
-                ]);
-            }
-
-            return;
-        }
-
-        $tingkatKelas = SchoolClass::query()
-            ->whereIn('id', $classIds)
-            ->whereNotNull('grade_level')
-            ->pluck('grade_level')
-            ->map(fn ($t) => trim((string) $t))
-            ->filter()
-            ->unique()
-            ->values();
-
-        if ($tingkatKelas->contains(fn (string $t) => $t !== $tingkatMapel)) {
-            throw ValidationException::withMessages([
-                'class_id' => "Kelas sasaran harus sesuai dengan tingkat mata pelajaran (Tingkat {$tingkatMapel}). Buat ujian terpisah untuk tingkat lainnya.",
-            ]);
-        }
     }
 }

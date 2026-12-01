@@ -116,6 +116,7 @@ class ExamRegistrar
 
         if (array_key_exists('class_id', $data)) {
             $this->simpanKelas($ujian, $data['class_id'] ?? []);
+            $this->bekukanPaket($ujian);
         }
 
         return $ujian;
@@ -234,14 +235,32 @@ class ExamRegistrar
 
         $terpasang = $this->paketMapelEvent((int) $ujian->event_id, (int) $ujian->subject_id);
 
-        // Lewati jika belum ada paket atau paket tidak berubah agar tidak membekukan ulang.
-        if ($terpasang === null || $terpasang === (int) $ujian->question_package_id) {
+        if ($terpasang !== null && $terpasang !== (int) $ujian->question_package_id) {
+            $ujian->forceFill(['question_package_id' => $terpasang])->save();
+        }
+
+        $pembeku = app(PembekuPaket::class);
+        $sasaran = collect($pembeku->paketUntukUjian($ujian))
+            ->pluck('package_id')
+            ->sort()
+            ->values()
+            ->all();
+
+        $terbeku = DB::table('exam_questions')
+            ->where('exam_id', $ujian->id)
+            ->whereNotNull('question_package_id')
+            ->distinct()
+            ->pluck('question_package_id')
+            ->map(fn ($id) => (int) $id)
+            ->sort()
+            ->values()
+            ->all();
+
+        if ($sasaran === [] || $sasaran === $terbeku) {
             return;
         }
 
-        $ujian->forceFill(['question_package_id' => $terpasang])->save();
-
-        // PembekuPaket menghapus snapshot lama dan melempar ValidationException jika paket kosong.
+        // PembekuPaket menghapus snapshot yang belum dipakai attempt dan melempar ValidationException jika paket kosong.
         $this->bekukanPaket($ujian);
     }
 
@@ -251,7 +270,9 @@ class ExamRegistrar
      */
     public function bekukanPaket(Exam $ujian): void
     {
-        if ($ujian->question_package_id === null) {
+        $pembeku = app(PembekuPaket::class);
+
+        if ($ujian->question_package_id === null && $pembeku->paketUntukUjian($ujian) === []) {
             Log::info('Ujian dibuat tanpa paket soal - snapshot dilewati.', [
                 'exam_id' => $ujian->id,
                 'code' => $ujian->code,
@@ -260,7 +281,7 @@ class ExamRegistrar
             return;
         }
 
-        $jumlah = app(PembekuPaket::class)->bekukan($ujian);
+        $jumlah = $pembeku->bekukan($ujian);
 
         Log::info('Paket soal dibekukan ke ujian.', [
             'exam_id' => $ujian->id,

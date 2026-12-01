@@ -8,6 +8,7 @@ use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Tenancy\Models\School;
 use App\Domain\Tenancy\Support\PengaturanBawaan;
 use App\Support\PembatasLaju;
+use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -197,6 +198,8 @@ class GerbangSiswaController extends SiswaDasar
             // siswa yang salah mengetik token harus bisa langsung mengetik
             // ulang, bukan menatap halaman galat.
             return back()->withErrors($e->errors())->withInput();
+        } catch (DomainException $e) {
+            return back()->withErrors(['gerbang' => $e->getMessage()])->withInput();
         }
 
         // ------------------------------------------------------------------

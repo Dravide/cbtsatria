@@ -228,9 +228,16 @@ class GradingPolicy
             return true;
         }
 
-        return TeachingAssignment::query()
+        if (TeachingAssignment::query()
             ->where('teacher_id', $user->id)
             ->where('subject_id', $ujian->subject_id)
+            ->exists()) {
+            return true;
+        }
+
+        // Ujian lintas tingkat: izinkan guru yang mengampu varian tingkat yang ada di exam_questions ujian ini.
+        return \App\Domain\Grading\Support\UjianGuru::untuk($user->id)
+            ->whereKey($ujian->id)
             ->exists();
     }
 }
