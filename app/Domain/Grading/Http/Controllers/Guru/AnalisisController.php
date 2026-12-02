@@ -2,18 +2,23 @@
 
 namespace App\Domain\Grading\Http\Controllers\Guru;
 
+use App\Domain\Academic\Models\SchoolClass;
 use App\Domain\Attendance\Models\AttemptQuestion;
+use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamQuestion;
+use App\Domain\Grading\Models\ExamResult;
 use App\Domain\Grading\Models\QuestionAnalysis;
 use App\Domain\Grading\Services\DeteksiKemiripanKursi;
 use App\Domain\Grading\Services\PenghitungAnalisis;
+use App\Domain\Grading\Support\AmpuanKelasGuru;
 use App\Domain\Grading\Support\UjianGuru;
 use App\Support\Cetak\KopSekolah;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -21,29 +26,9 @@ use Inertia\Response;
 /**
  * Analisis butir - wireframe-peran.html plate 08.
  *
- * =====================================================================
- * Tabelnya DIBACA dari `question_analyses`, bukan dihitung saat dibuka
- * =====================================================================
- * Daya beda menuntut SELURUH attempt diurutkan lalu dibagi dua kelompok, dan
- * itu pekerjaan yang tumbuh sebanding jumlah siswa. Menghitungnya di setiap
- * pembacaan laman berarti Guru yang menyegarkan halaman tiga kali membebani
- * basis data tiga kali untuk angka yang sama.
- *
- * Yang menghitung adalah `PenghitungAnalisis`, dipanggil tombol "Hitung
- * ulang" - dan sekali lagi otomatis sesudah satu koreksi uraian menyimpan,
- * karena peringkat kelas berubah saat satu nilai berubah.
- *
- * =====================================================================
- * "Putusan" adalah kalimat, bukan hanya angka
- * =====================================================================
- * Plate 08 menampilkan kolom "Putusan" berisi "periksa kunci", "terlalu
- * mudah", "sulit", "baik" - dan inbox di bawahnya menjelaskan mengapa.
- * `QuestionAnalysis::putuskan()` mengambil keputusan itu dari daya beda dan
- * tingkat kesukaran DENGAN URUTAN yang menentukan: daya beda negatif berarti
- * kuncinya kemungkinan salah, dan soal yang kuncinya salah tidak akan menjadi
- * "sulit" hanya karena sedikit yang menjawab benar.
- *
- * Urutan itu tidak ditulis ulang di sini. Laman ini membaca hasilnya.
+ * Seluruh angka (persen benar, daya beda, putusan, telemetri durasi, opsi
+ * mati, dan kemiripan kursi) disaring hanya dari kelas-kelas yang benar-benar
+ * diampu Guru pada ujian tersebut (`AmpuanKelasGuru`).
  */
 class AnalisisController
 {
@@ -58,26 +43,66 @@ class AnalisisController
 
         $user = $request->user();
         $daftar = UjianGuru::untuk($user->id)->orderByDesc('id')->get();
+        $kelasPerUjian = AmpuanKelasGuru::petaUntukUjianBanyak((int) $user->id, $daftar);
 
-        $jumlah = QuestionAnalysis::query()
-            ->whereIn('exam_question_id', ExamQuestion::query()
-                ->whereIn('exam_id', $daftar->pluck('id')->all())
-                ->select('id'))
-            ->selectRaw('count(*) as total')
-            ->value('total');
+        $daftar = $daftar
+            ->filter(fn (Exam $satu) => ($kelasPerUjian[$satu->id] ?? []) !== [])
+            ->values();
 
-        return Inertia::render('Guru/Analisis/Index', [
-            'ujian' => $daftar->map(fn (Exam $satu) => [
+        $semuaKelasIds = collect($kelasPerUjian)->flatten()->unique()->values()->all();
+        $infoKelas = $semuaKelasIds === []
+            ? collect()
+            : SchoolClass::query()
+                ->whereIn('id', $semuaKelasIds)
+                ->get(['id', 'name', 'grade_level'])
+                ->keyBy('id');
+
+        $ujianIds = $daftar->pluck('id')->all();
+        $soalPerUjian = $ujianIds === []
+            ? collect()
+            : ExamQuestion::query()
+                ->whereIn('exam_id', $ujianIds)
+                ->get(['id', 'exam_id', 'jenis', 'grade_level'])
+                ->groupBy('exam_id');
+
+        $adaHasilPerUjian = $this->ujianYangPunyaHasil($ujianIds, $kelasPerUjian);
+        $totalDianalisis = 0;
+
+        $barisUjian = $daftar->map(function (Exam $satu) use ($kelasPerUjian, $infoKelas, $soalPerUjian, $adaHasilPerUjian, &$totalDianalisis) {
+            $kelasIds = $kelasPerUjian[$satu->id] ?? [];
+            $kelasNama = collect($kelasIds)
+                ->map(fn (int $id) => $infoKelas->get($id)?->name)
+                ->filter()
+                ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+                ->values()
+                ->all();
+
+            $soalCocok = $this->saringButirUntukKelas(
+                $soalPerUjian->get($satu->id, collect()),
+                $kelasIds,
+                $infoKelas,
+            );
+
+            $dianalisis = ($adaHasilPerUjian[$satu->id] ?? false)
+                ? $soalCocok->filter(fn (ExamQuestion $q) => ! $q->perluKoreksiManual())->count()
+                : 0;
+
+            $totalDianalisis += $dianalisis;
+
+            return [
                 'ujian_id' => $satu->id,
                 'mapel' => $satu->subject?->name,
                 'judul' => $satu->title,
                 'event' => $satu->event?->name,
-                'butir' => $satu->soal()->count(),
-                'dianalisis' => QuestionAnalysis::query()
-                    ->whereIn('exam_question_id', $satu->soal()->select('id'))
-                    ->count(),
-            ])->all(),
-            'ada_analisis' => $jumlah > 0,
+                'kelas_label' => $kelasNama !== [] ? implode(', ', $kelasNama) : null,
+                'butir' => $soalCocok->count(),
+                'dianalisis' => $dianalisis,
+            ];
+        })->all();
+
+        return Inertia::render('Guru/Analisis/Index', [
+            'ujian' => $barisUjian,
+            'ada_analisis' => $totalDianalisis > 0,
         ]);
     }
 
@@ -85,18 +110,39 @@ class AnalisisController
     {
         Gate::authorize('koreksi');
 
-        $ujian = UjianGuru::satu($request->user()->id, $ujian->id);
+        $guru = $request->user();
+        $ujian = UjianGuru::satu($guru->id, $ujian->id);
+        $kelasDiampuIds = AmpuanKelasGuru::untukUjianIds((int) $guru->id, $ujian);
+        $kelas = $request->query('kelas');
+        $kelas = is_string($kelas) && $kelas !== '' ? $kelas : '';
 
-        return Inertia::render('Guru/Analisis/Ujian', $this->siapkanDataUjian($ujian));
+        $kelasDipilihIds = $kelas !== ''
+            ? array_values(array_intersect($kelasDiampuIds, [(int) $kelas]))
+            : $kelasDiampuIds;
+
+        return Inertia::render('Guru/Analisis/Ujian', [
+            ...$this->siapkanDataUjian($ujian, $kelasDipilihIds),
+            'filter' => ['kelas' => $kelas],
+            'kelas' => AmpuanKelasGuru::opsiKelasUjian((int) $guru->id, $ujian),
+        ]);
     }
 
     public function unduh(Request $request, Exam $ujian): HttpResponse
     {
         Gate::authorize('koreksi');
 
-        $ujian = UjianGuru::satu($request->user()->id, $ujian->id);
-        $data = $this->siapkanDataUjian($ujian);
-        $sekolah = KopSekolah::dari($request->user()->school);
+        $guru = $request->user();
+        $ujian = UjianGuru::satu($guru->id, $ujian->id);
+        $kelasDiampuIds = AmpuanKelasGuru::untukUjianIds((int) $guru->id, $ujian);
+        $kelas = $request->query('kelas');
+        $kelas = is_string($kelas) && $kelas !== '' ? $kelas : '';
+
+        $kelasDipilihIds = $kelas !== ''
+            ? array_values(array_intersect($kelasDiampuIds, [(int) $kelas]))
+            : $kelasDiampuIds;
+
+        $data = $this->siapkanDataUjian($ujian, $kelasDipilihIds);
+        $sekolah = KopSekolah::dari($guru->school);
 
         $namaBerkas = 'analisis-'.str($ujian->code ?: $ujian->title)->slug().'.pdf';
 
@@ -108,29 +154,40 @@ class AnalisisController
         ])->setPaper('a4', 'landscape')->download($namaBerkas);
     }
 
-    /** @return array<string, mixed> */
-    private function siapkanDataUjian(Exam $ujian): array
+    /**
+     * @param  array<int, int>  $kelasDipilihIds
+     * @return array<string, mixed>
+     */
+    private function siapkanDataUjian(Exam $ujian, array $kelasDipilihIds): array
     {
-        // Butir yang belum dianalisis TETAP ditampilkan - dengan `null` pada
-        // setiap angkanya. Menyembunyikannya berarti Guru melihat empat dari
-        // empat puluh baris dan menyimpulkan ujiannya cuma empat soal.
-        $analisis = QuestionAnalysis::query()
-            ->whereIn('exam_question_id', ExamQuestion::query()
+        $infoKelas = $kelasDipilihIds === []
+            ? collect()
+            : SchoolClass::query()
+                ->whereIn('id', $kelasDipilihIds)
+                ->get(['id', 'name', 'grade_level'])
+                ->keyBy('id');
+
+        $soalDaftar = $this->saringButirUntukKelas(
+            ExamQuestion::query()
                 ->where('exam_id', $ujian->id)
-                ->select('id'))
-            ->get()
-            ->keyBy('exam_question_id');
+                ->orderBy('position')
+                ->get(),
+            $kelasDipilihIds,
+            $infoKelas,
+        );
 
-        $soalDaftar = ExamQuestion::query()
-            ->where('exam_id', $ujian->id)
-            ->orderBy('position')
-            ->get();
+        $hasilKelas = $this->analisis->analisisUntukKelas($ujian->id, $kelasDipilihIds, $soalDaftar);
+        $analisis = $hasilKelas['analisis'];
+        $attemptIds = $hasilKelas['attempt_ids'];
 
-        $telemetri = AttemptQuestion::query()
-            ->whereIn('exam_question_id', $soalDaftar->pluck('id')->all())
-            ->with('jawaban:id,attempt_question_id,answer_json')
-            ->get()
-            ->groupBy('exam_question_id');
+        $telemetri = $attemptIds === []
+            ? collect()
+            : AttemptQuestion::query()
+                ->whereIn('exam_question_id', $soalDaftar->pluck('id')->all())
+                ->whereIn('exam_attempt_id', $attemptIds)
+                ->with('jawaban:id,attempt_question_id,answer_json')
+                ->get()
+                ->groupBy('exam_question_id');
 
         $baris = $soalDaftar->map(function (ExamQuestion $butir) use ($analisis, $telemetri) {
             $a = $analisis->get($butir->id);
@@ -153,7 +210,7 @@ class AnalisisController
                 }
             }
 
-            $persen = $a === null ? null : (float) $a->percent_correct;
+            $persen = $a === null ? null : (float) $a['percent_correct'];
             $kuadran = null;
             if ($rataDurasi !== null && $persen !== null) {
                 $cepat = $rataDurasi <= 45;
@@ -173,18 +230,20 @@ class AnalisisController
                 'jenis' => $butir->jenis->value,
                 'jenis_label' => $butir->jenis->label(),
                 'bobot' => $butir->bobotBerlaku(),
-                'dijawab' => $a?->answered_count,
-                'benar' => $a?->correct_count,
-                'salah' => $a === null ? null : max(0, (int) $a->answered_count - (int) $a->correct_count),
+                'dijawab' => $a['answered_count'] ?? null,
+                'benar' => $a['correct_count'] ?? null,
+                'salah' => $a === null ? null : max(0, (int) $a['answered_count'] - (int) $a['correct_count']),
                 'persen_benar' => $persen,
-                'daya_beda' => $a?->discrimination === null ? null : (float) $a->discrimination,
-                'putusan' => $a?->verdict,
-                'putusan_nada' => $a?->nada(),
+                'daya_beda' => $a['discrimination'] ?? null,
+                'putusan' => $a['verdict'] ?? null,
+                'putusan_nada' => $a['nada'] ?? null,
                 'rata_durasi_detik' => $rataDurasi,
                 'kuadran' => $kuadran,
                 'opsi_mati' => $opsiMati,
             ];
         });
+
+        $kelasNama = $infoKelas->pluck('name')->filter()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values()->all();
 
         return [
             'ujian' => [
@@ -193,10 +252,11 @@ class AnalisisController
                 'kode' => $ujian->code,
                 'mapel' => $ujian->subject?->name,
                 'event' => $ujian->event?->name,
+                'kelas_label' => $kelasNama !== [] ? implode(', ', $kelasNama) : null,
             ],
             'baris' => $baris->all(),
             'ada_analisis' => $analisis->isNotEmpty(),
-            'kemiripan_kursi' => $this->kemiripan->untukUjian($ujian->id),
+            'kemiripan_kursi' => $this->kemiripan->untukUjian($ujian->id, $kelasDipilihIds),
             'ambang' => [
                 'mudah' => QuestionAnalysis::MUDAH_DI_ATAS,
                 'sulit' => QuestionAnalysis::SULIT_DI_BAWAH,
@@ -208,11 +268,6 @@ class AnalisisController
 
     /**
      * Hitung ulang seluruh butir satu ujian.
-     *
-     * Tombol manual, bukan otomatis pada setiap penyimpanan jawaban: analisis
-     * menuntut ujiannya SELESAI (peringkat kelas tidak berarti bila separuh
-     * kelas masih mengerjakan), dan menghitungnya di tengah ujian berarti
-     * angka yang berubah setiap kali satu siswa menekan Kumpulkan.
      */
     public function hitungUlang(Request $request, Exam $ujian): RedirectResponse
     {
@@ -225,5 +280,92 @@ class AnalisisController
         return back()->with('sukses', $jumlah === 0
             ? 'Ujian ini belum punya butir untuk dianalisis.'
             : "Analisis {$jumlah} butir dihitung ulang.");
+    }
+
+    /**
+     * Cek ujian mana saja yang sudah memiliki minimal satu hasil siswa dari kelas yang diampu.
+     *
+     * @param  array<int, int>  $ujianIds
+     * @param  array<int, array<int, int>>  $kelasPerUjian
+     * @return array<int, bool>
+     */
+    private function ujianYangPunyaHasil(array $ujianIds, array $kelasPerUjian): array
+    {
+        if ($ujianIds === []) {
+            return [];
+        }
+
+        $baris = ExamResult::query()
+            ->join('exam_attempts as a', 'a.id', '=', 'exam_results.exam_attempt_id')
+            ->join('exam_participants as ep', 'ep.id', '=', 'a.exam_participant_id')
+            ->join('event_participants as evp', 'evp.id', '=', 'ep.event_participant_id')
+            ->whereIn('ep.exam_id', $ujianIds)
+            ->whereIn('a.status', [
+                ExamAttempt::STATUS_DIKIRIM,
+                ExamAttempt::STATUS_KEDALUWARSA,
+                ExamAttempt::STATUS_DIKUNCI,
+            ])
+            ->where(function ($w) use ($ujianIds, $kelasPerUjian): void {
+                foreach ($ujianIds as $examId) {
+                    $classIds = $kelasPerUjian[$examId] ?? [];
+
+                    $w->orWhere(function ($sub) use ($examId, $classIds): void {
+                        $sub->where('ep.exam_id', $examId)
+                            ->whereIn('evp.class_id', $classIds);
+                    });
+                }
+            })
+            ->groupBy('ep.exam_id')
+            ->selectRaw('ep.exam_id as ujian_id')
+            ->pluck('ujian_id')
+            ->map(fn ($id) => (int) $id)
+            ->flip();
+
+        $hasil = [];
+
+        foreach ($ujianIds as $id) {
+            $hasil[$id] = $baris->has($id);
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Saring butir soal agar pada ujian gabungan lintas tingkat, hanya butir milik
+     * tingkat kelas yang diampu guru (atau butir tanpa penanda tingkat) yang tampil.
+     *
+     * @param  Collection<int, ExamQuestion>  $soalDaftar
+     * @param  array<int, int>  $kelasIds
+     * @param  Collection<int, SchoolClass>  $infoKelas
+     * @return Collection<int, ExamQuestion>
+     */
+    private function saringButirUntukKelas(Collection $soalDaftar, array $kelasIds, Collection $infoKelas): Collection
+    {
+        if ($soalDaftar->isEmpty() || $kelasIds === []) {
+            return $soalDaftar;
+        }
+
+        $tingkatDiampu = collect($kelasIds)
+            ->map(fn (int $id) => $infoKelas->get($id)?->grade_level)
+            ->map(fn ($t) => blank($t) ? null : trim((string) $t))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($tingkatDiampu->isEmpty()) {
+            return $soalDaftar;
+        }
+
+        $adaCocokTingkat = $soalDaftar->contains(
+            fn (ExamQuestion $q) => $q->grade_level !== null && $tingkatDiampu->contains(trim((string) $q->grade_level)),
+        );
+
+        if (! $adaCocokTingkat) {
+            return $soalDaftar;
+        }
+
+        return $soalDaftar
+            ->filter(fn (ExamQuestion $q) => $q->grade_level === null || $tingkatDiampu->contains(trim((string) $q->grade_level)))
+            ->values();
     }
 }

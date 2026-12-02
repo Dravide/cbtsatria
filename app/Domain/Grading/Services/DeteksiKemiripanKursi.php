@@ -19,16 +19,25 @@ class DeteksiKemiripanKursi
     public function __construct(private readonly NomorKursi $kursi) {}
 
     /**
+     * @param  array<int, int>|null  $classIds
      * @return array<int, array<string, mixed>>
      */
-    public function untukUjian(int $examId): array
+    public function untukUjian(int $examId, ?array $classIds = null): array
     {
+        if ($classIds === []) {
+            return [];
+        }
+
         $peserta = ExamParticipant::query()
             ->where('exam_id', $examId)
             ->whereNotNull('exam_session_room_id')
+            ->when($classIds !== null, fn ($q) => $q->whereHas(
+                'pesertaEvent',
+                fn ($sub) => $sub->whereIn('class_id', $classIds),
+            ))
             ->with([
                 'student:id,name',
-                'room.eventRoom.room:id,code,name,columns',
+                'room.eventRoom.room:id,code,name',
             ])
             ->get();
 

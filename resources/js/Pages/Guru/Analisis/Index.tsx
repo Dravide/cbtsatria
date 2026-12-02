@@ -20,6 +20,7 @@ type Baris = {
     mapel: string | null;
     judul: string;
     event: string | null;
+    kelas_label?: string | null;
     butir: number;
     dianalisis: number;
 };
@@ -56,7 +57,9 @@ export default function AnalisisIndex({ ujian, ada_analisis }: Props) {
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-sm font-medium text-ink">{u.judul}</p>
                                     <p className="mt-0.5 truncate text-[11px] text-ink-3">
-                                        {[u.mapel, u.event].filter(Boolean).join(' · ')}
+                                        {[u.mapel, u.event, u.kelas_label ? `Kelas: ${u.kelas_label}` : null]
+                                            .filter(Boolean)
+                                            .join(' · ')}
                                     </p>
                                 </div>
 

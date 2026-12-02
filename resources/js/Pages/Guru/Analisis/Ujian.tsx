@@ -1,7 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import GuruLayout from '@/Layouts/GuruLayout';
-import { Chip, Inbox, Peringatan, Tabel, Tombol } from '@/Components/ui';
+import { Chip, Inbox, Peringatan, PilihCari, Tabel, Tombol } from '@/Components/ui';
 import { formatDayaBeda, formatPersen } from '@/Components/angka';
 
 /**
@@ -60,6 +60,7 @@ type Props = {
         kode: string | null;
         mapel: string | null;
         event: string | null;
+        kelas_label?: string | null;
     };
     baris: Baris[];
     ada_analisis: boolean;
@@ -70,10 +71,34 @@ type Props = {
         daya_beda: number;
         minimal_peserta: number;
     };
+    filter?: {
+        kelas: string;
+    };
+    kelas?: { id: string; label: string }[];
 };
 
-export default function AnalisisUjian({ ujian, baris, ada_analisis, kemiripan_kursi = [], ambang }: Props) {
+export default function AnalisisUjian({
+    ujian,
+    baris,
+    ada_analisis,
+    kemiripan_kursi = [],
+    ambang,
+    filter = { kelas: '' },
+    kelas = [],
+}: Props) {
     const [kirim, setKirim] = useState(false);
+
+    const pilihKelas = (nilai: string | null) => {
+        router.get(
+            `/guru/analisis/${ujian.id}`,
+            nilai ? { kelas: nilai } : {},
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
+    const urlUnduh = filter.kelas
+        ? `/guru/analisis/${ujian.id}/unduh?kelas=${encodeURIComponent(filter.kelas)}`
+        : `/guru/analisis/${ujian.id}/unduh`;
 
     /**
      * Butir dengan daya beda negatif - satu-satunya yang diberi kotak merah.
@@ -109,7 +134,7 @@ export default function AnalisisUjian({ ujian, baris, ada_analisis, kemiripan_ku
                 <>
                     <span className="self-center text-[11px] text-ink-3">setelah ujian</span>
                     <a
-                        href={`/guru/analisis/${ujian.id}/unduh`}
+                        href={urlUnduh}
                         target="_blank"
                         rel="noreferrer"
                         className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
@@ -124,10 +149,31 @@ export default function AnalisisUjian({ ujian, baris, ada_analisis, kemiripan_ku
         >
             <Head title={`Analisis · ${ujian.judul}`} />
 
-            <div className="mb-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs text-ink-3">
-                    {[ujian.mapel, ujian.event, ujian.kode].filter(Boolean).join(' · ')}
+                    {[
+                        ujian.mapel,
+                        ujian.event,
+                        ujian.kode,
+                        ujian.kelas_label ? `Kelas: ${ujian.kelas_label}` : null,
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
                 </p>
+
+                {kelas.length > 0 && (
+                    <div className="w-56">
+                        <PilihCari
+                            label=""
+                            nilai={filter.kelas || null}
+                            pilihan={kelas}
+                            padaPilih={pilihKelas}
+                            izinkanKosong
+                            labelKosong="Semua kelas yang diampu"
+                            placeholder="Semua kelas yang diampu"
+                        />
+                    </div>
+                )}
             </div>
 
             {!ada_analisis && (

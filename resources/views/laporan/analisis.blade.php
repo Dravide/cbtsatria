@@ -52,8 +52,11 @@
     <div class="pdf-meta-bar">
         <strong>Ujian:</strong> {{ $ujian['judul'] }} &nbsp;·&nbsp;
         <strong>Mapel:</strong> {{ $ujian['mapel'] ?? '-' }} &nbsp;·&nbsp;
-        <strong>Event:</strong> {{ $ujian['event'] ?? '-' }} &nbsp;·&nbsp;
-        <strong>Dicetak:</strong> {{ now()->format('d/m/Y H:i') }}
+        <strong>Event:</strong> {{ $ujian['event'] ?? '-' }}
+        @if (! empty($ujian['kelas_label']))
+            &nbsp;·&nbsp; <strong>Kelas:</strong> {{ $ujian['kelas_label'] }}
+        @endif
+        &nbsp;·&nbsp; <strong>Dicetak:</strong> {{ now()->format('d/m/Y H:i') }}
     </div>
 
     <table class="data">
@@ -85,8 +88,9 @@
                         </span>
                     </td>
                     <td style="font-size: 8px; color: #4a5565;">
-                        @if ($b['waktu_median_detik'] !== null)
-                            Median: {{ $b['waktu_median_detik'] }}d<br>
+                        @php($durasi = $b['rata_durasi_detik'] ?? $b['waktu_median_detik'] ?? null)
+                        @if ($durasi !== null)
+                            Rata-rata: {{ $durasi }}d<br>
                         @endif
                         @if (! empty($b['opsi_mati']))
                             Opsi mati: {{ implode(', ', $b['opsi_mati']) }}

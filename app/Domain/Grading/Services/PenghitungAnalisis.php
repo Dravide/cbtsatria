@@ -71,12 +71,99 @@ class PenghitungAnalisis
             return 0;
         }
 
+        $peringkat = $this->susunPeringkat($examId);
+        $hasil = $this->hitungDataButir($butir, $peringkat);
+
+        return DB::transaction(function () use ($butir, $hasil) {
+            foreach ($butir as $satu) {
+                $baris = $hasil->get($satu->id);
+
+                if ($baris === null) {
+                    continue;
+                }
+
+                $analisis = QuestionAnalysis::query()
+                    ->where('exam_question_id', $satu->id)
+                    ->first() ?? new QuestionAnalysis;
+
+                $analisis->forceFill([
+                    'school_id' => $satu->school_id,
+                    'exam_question_id' => $satu->id,
+                    'answered_count' => $baris['answered_count'],
+                    'correct_count' => $baris['correct_count'],
+                    'percent_correct' => $baris['percent_correct'],
+                    'discrimination' => $baris['discrimination'],
+                    'verdict' => $baris['verdict'],
+                    'dihitung_pada' => now(),
+                ])->save();
+            }
+
+            return $butir->count();
+        });
+    }
+
+    /**
+     * Hitung analisis butir secara terisolasi hanya untuk kelas-kelas tertentu.
+     *
+     * @param  array<int, int>  $classIds
+     * @param  Collection<int, ExamQuestion>|null  $butir
+     * @return array{
+     *     analisis: Collection<int, array{
+     *         answered_count: int,
+     *         correct_count: int,
+     *         percent_correct: float,
+     *         discrimination: float|null,
+     *         verdict: string,
+     *         nada: string
+     *     }>,
+     *     attempt_ids: array<int, int>
+     * }
+     */
+    public function analisisUntukKelas(int $examId, array $classIds, ?Collection $butir = null): array
+    {
+        if ($classIds === []) {
+            return ['analisis' => collect(), 'attempt_ids' => []];
+        }
+
+        $butir ??= ExamQuestion::query()
+            ->where('exam_id', $examId)
+            ->orderBy('position')
+            ->get();
+
+        if ($butir->isEmpty()) {
+            return ['analisis' => collect(), 'attempt_ids' => []];
+        }
+
+        $peringkat = $this->susunPeringkat($examId, $classIds);
+
+        if ($peringkat->isEmpty()) {
+            return ['analisis' => collect(), 'attempt_ids' => []];
+        }
+
+        return [
+            'analisis' => $this->hitungDataButir($butir, $peringkat),
+            'attempt_ids' => $peringkat->pluck('exam_attempt_id')->map(fn ($id) => (int) $id)->all(),
+        ];
+    }
+
+    /**
+     * @param  array<int, int>|null  $classIds
+     * @return Collection<int, ExamResult>
+     */
+    private function susunPeringkat(int $examId, ?array $classIds = null): Collection
+    {
         // Nilai setiap attempt, diurutkan. `exam_results` sudah menyimpan
         // persentasenya, jadi tabel inilah sumber urutannya - bukan hitungan
         // ulang yang bisa berbeda dari yang dilihat Guru di plate 07.
-        $peringkat = ExamResult::query()
+        return ExamResult::query()
             ->whereIn('exam_attempt_id', ExamAttempt::query()
-                ->whereHas('penempatan', fn ($q) => $q->where('exam_id', $examId))
+                ->whereHas('penempatan', function ($q) use ($examId, $classIds): void {
+                    $q->where('exam_id', $examId);
+
+                    if ($classIds !== null) {
+                        $q->whereHas('pesertaEvent', fn ($sub) => $sub->whereIn('class_id', $classIds));
+                    }
+                })
                 ->whereIn('status', [
                     ExamAttempt::STATUS_DIKIRIM,
                     ExamAttempt::STATUS_KEDALUWARSA,
@@ -85,25 +172,26 @@ class PenghitungAnalisis
                 ->select('id'))
             ->orderByDesc('final_percentage')
             ->get(['exam_attempt_id', 'final_percentage']);
+    }
 
+    /**
+     * @param  Collection<int, ExamQuestion>  $butir
+     * @param  Collection<int, ExamResult>  $peringkat
+     * @return Collection<int, array{
+     *     answered_count: int,
+     *     correct_count: int,
+     *     percent_correct: float,
+     *     discrimination: float|null,
+     *     verdict: string,
+     *     nada: string
+     * }>
+     */
+    private function hitungDataButir(Collection $butir, Collection $peringkat): Collection
+    {
         $jumlahAttempt = $peringkat->count();
         $kelompok = $this->susunKelompok($peringkat);
 
-        // Satu kueri untuk seluruh jawaban ujian ini. Membaca per butir
-        // berarti 40 kueri untuk satu laporan, dan itu persis beban yang
-        // membuat halaman ini disimpan sebagai tabel.
-        //
-        // Penyaringnya `exam_question_id`, BUKAN `exam_id`: `attempt_questions`
-        // tidak punya kolom `exam_id` - yang ia simpan adalah rujukan ke
-        // BUTIR SNAPSHOT, dan butir itulah yang tahu ujiannya. Kueri
-        // `where('exam_id', ...)` akan berakhir sebagai Column not found,
-        // bukan sebagai hasil kosong yang kelihatan seperti "belum ada
-        // jawaban".
-        // `answer_json` WAJIB ikut terpilih: `StudentAnswer::terjawab()`
-        // membacanya untuk memisahkan "tidak menjawab" dari "menjawab salah",
-        // dan kolom yang tidak terpilih menjadi null tanpa satu pun galat -
-        // akibatnya SELURUH jawaban terbaca belum terjawab, dan setiap butir
-        // tercatat 0% benar dengan putusan "sulit".
+        // Satu kueri untuk seluruh jawaban ujian ini.
         $jawaban = AttemptQuestion::query()
             ->whereIn('exam_question_id', $butir->pluck('id')->all())
             ->whereIn('exam_attempt_id', $peringkat->pluck('exam_attempt_id')->all())
@@ -111,13 +199,17 @@ class PenghitungAnalisis
             ->get()
             ->groupBy('exam_question_id');
 
-        return DB::transaction(function () use ($butir, $jawaban, $kelompok, $jumlahAttempt) {
-            foreach ($butir as $satu) {
-                $this->hitungSatu($satu, $jawaban->get($satu->id, collect()), $kelompok, $jumlahAttempt);
-            }
+        $hasil = collect();
 
-            return $butir->count();
-        });
+        foreach ($butir as $satu) {
+            $baris = $this->hitungSatu($satu, $jawaban->get($satu->id, collect()), $kelompok, $jumlahAttempt);
+
+            if ($baris !== null) {
+                $hasil->put($satu->id, $baris);
+            }
+        }
+
+        return $hasil;
     }
 
     /**
@@ -144,24 +236,32 @@ class PenghitungAnalisis
     }
 
     /**
-     * Hitung satu butir, lalu simpan.
+     * Hitung satu butir tanpa menulis ke basis data.
      *
      * @param  Collection<int, AttemptQuestion>  $jawaban
      * @param  array{atas: array<int, int>, bawah: array<int, int>}  $kelompok
+     * @return array{
+     *     answered_count: int,
+     *     correct_count: int,
+     *     percent_correct: float,
+     *     discrimination: float|null,
+     *     verdict: string,
+     *     nada: string
+     * }|null
      */
     private function hitungSatu(
         ExamQuestion $butir,
         Collection $jawaban,
         array $kelompok,
         int $jumlahAttempt,
-    ): void {
+    ): ?array {
         // Butir URAIAN tidak punya `is_correct` yang bisa dijumlahkan - nilai
         // uraian bersifat parsial, dan "benar" bukan pertanyaan yang bisa
         // dijawab. Menganalisisnya dengan rumus yang sama akan menghasilkan
         // persen benar yang selalu nol dan putusan "sulit" untuk setiap soal
         // uraian, yang menyesatkan Guru yang membacanya.
         if ($butir->perluKoreksiManual()) {
-            return;
+            return null;
         }
 
         $terjawab = $jawaban->filter(fn (AttemptQuestion $q) => $q->jawaban?->terjawab() !== false);
@@ -175,21 +275,16 @@ class PenghitungAnalisis
             : 0.0;
 
         $dayaBeda = $this->dayaBeda($jawaban, $kelompok, $jumlahAttempt);
+        $putusan = QuestionAnalysis::putuskan($persen, $dayaBeda);
 
-        $analisis = QuestionAnalysis::query()
-            ->where('exam_question_id', $butir->id)
-            ->first() ?? new QuestionAnalysis;
-
-        $analisis->forceFill([
-            'school_id' => $butir->school_id,
-            'exam_question_id' => $butir->id,
+        return [
             'answered_count' => $jumlahTerjawab,
             'correct_count' => $jumlahBenar,
             'percent_correct' => $persen,
             'discrimination' => $dayaBeda,
-            'verdict' => QuestionAnalysis::putuskan($persen, $dayaBeda),
-            'dihitung_pada' => now(),
-        ])->save();
+            'verdict' => $putusan,
+            'nada' => QuestionAnalysis::nadaUntuk($putusan),
+        ];
     }
 
     /**

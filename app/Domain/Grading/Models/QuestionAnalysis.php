@@ -129,7 +129,12 @@ class QuestionAnalysis extends Model
 
     public function nada(): string
     {
-        return match ($this->verdict) {
+        return self::nadaUntuk($this->verdict);
+    }
+
+    public static function nadaUntuk(?string $putusan): string
+    {
+        return match ($putusan) {
             self::PUTUSAN_BAIK => 'ok',
             self::PUTUSAN_SULIT => 'warn',
             self::PUTUSAN_TERLALU_MUDAH => 'info',
