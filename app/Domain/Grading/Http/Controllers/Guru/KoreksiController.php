@@ -97,13 +97,36 @@ class KoreksiController
                 ->values();
         }
 
+        $daftar->loadMissing('classes:id,exam_id,class_id');
+        $eventClasses = EventClass::query()
+            ->whereIn('event_id', $daftar->pluck('event_id')->filter()->unique()->all())
+            ->get(['event_id', 'class_id'])
+            ->groupBy('event_id');
+
+        $kelasPerUjian = [];
+
+        foreach ($daftar as $satu) {
+            $eventIds = ($eventClasses->get($satu->event_id) ?? collect())
+                ->pluck('class_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $idsUjian = $this->kelasDiampuIdsUntukUjian((int) $user->id, $satu, $ampuan, $eventIds);
+
+            if ($kelasId !== null) {
+                $kelasPerUjian[$satu->id] = in_array($kelasId, $idsUjian, true) ? [$kelasId] : [];
+            } else {
+                $kelasPerUjian[$satu->id] = $idsUjian;
+            }
+        }
+
         // Ringkasannya dihitung untuk SELURUH ujian Guru ini dalam tiga
         // kueri, bukan tiga kueri per ujian. Dengan dua belas ujian, versi
         // naif menembak tiga puluh enam kueri untuk satu daftar - dan daftar
         // ini dibuka setiap kali Guru membuka menu koreksi.
         $ringkas = $kelasTidakDiampu
             ? []
-            : $this->ringkasBanyak($daftar->pluck('id')->all(), $kelasId);
+            : $this->ringkasBanyak($daftar->pluck('id')->all(), $kelasPerUjian);
 
         $ujian = $kelasTidakDiampu
             ? collect()
@@ -156,12 +179,11 @@ class KoreksiController
         $kelasParam = trim((string) $request->query('kelas', ''));
         $kelasId = ctype_digit($kelasParam) && (int) $kelasParam > 0 ? (int) $kelasParam : null;
         $kelasTidakDiampu = $kelasId !== null && ! in_array($kelasId, $kelasDiampuIds, true);
+        $kelasFilterIds = $kelasTidakDiampu
+            ? []
+            : ($kelasId !== null ? [$kelasId] : $kelasDiampuIds);
 
-        $kueriAntrean = $this->jawabanUraian($ujian, $kelasId);
-
-        if ($kelasTidakDiampu) {
-            $kueriAntrean->whereRaw('1 = 0');
-        }
+        $kueriAntrean = $this->jawabanUraian($ujian, $kelasFilterIds);
 
         $halaman = TabelQuery::buat(
             $kueriAntrean,
@@ -185,13 +207,13 @@ class KoreksiController
             ->get()
             ->keyBy('student_answer_id');
 
-        $ringkas = $kelasTidakDiampu
+        $ringkas = $kelasFilterIds === []
             ? ['total' => 0, 'sudah' => 0, 'sisa' => 0, 'poin_diberikan' => 0.0, 'rata_rata' => null, 'maksimal' => 0.0]
-            : $this->ringkas($ujian, $kelasId);
+            : $this->ringkas($ujian, $kelasFilterIds);
 
-        $sisaId = $kelasTidakDiampu
+        $sisaId = $kelasFilterIds === []
             ? []
-            : $this->jawabanUraian($ujian, $kelasId)
+            : $this->jawabanUraian($ujian, $kelasFilterIds)
                 ->whereNotIn('id', EssayGrading::query()->select('student_answer_id'))
                 ->orderBy('id')
                 ->pluck('id')
@@ -237,6 +259,8 @@ class KoreksiController
         $ujian = UjianGuru::satu($request->user()->id, $ujian->id);
 
         abort_unless($butir->soal?->perluKoreksiManual(), 404);
+
+        $kelasDiampuIds = $this->pastikanKelasDiampu((int) $request->user()->id, $ujian, $jawaban);
 
         $koreksi = EssayGrading::query()
             ->where('student_answer_id', $jawaban->id)
@@ -285,7 +309,7 @@ class KoreksiController
             // Antrean berikutnya, supaya Guru yang selesai mengoreksi satu
             // jawaban tidak perlu kembali ke daftar untuk mencari yang
             // berikutnya - plate 06 menomori antreannya "Antrean 3".
-            'berikutnya' => $this->berikutnya($ujian, $jawaban),
+            'berikutnya' => $this->berikutnya($ujian, $jawaban, $kelasDiampuIds),
         ]);
     }
 
@@ -302,6 +326,7 @@ class KoreksiController
         abort_if($butir === null || $ujian === null, 404);
 
         UjianGuru::satu($request->user()->id, $ujian->id);
+        $kelasDiampuIds = $this->pastikanKelasDiampu((int) $request->user()->id, $ujian, $jawaban);
 
         $data = $request->validate([
             'kriteria' => ['array'],
@@ -317,7 +342,7 @@ class KoreksiController
             $data['feedback'] ?? null,
         );
 
-        $berikutnya = $this->berikutnya($ujian, $jawaban);
+        $berikutnya = $this->berikutnya($ujian, $jawaban, $kelasDiampuIds);
 
         return $berikutnya === null
             ? redirect()
@@ -354,6 +379,8 @@ class KoreksiController
         UjianGuru::satu($request->user()->id, $ujian->id);
 
         abort_unless($butir->soal?->perluKoreksiManual(), 404);
+
+        $this->pastikanKelasDiampu((int) $request->user()->id, $ujian, $jawaban);
 
         // Koreksi yang terkunci tidak boleh diusulkan ulang: usulannya hanya
         // akan ditolak `simpan()` dengan pesan yang sama, setelah satu
@@ -406,8 +433,10 @@ class KoreksiController
             'jawaban.*' => ['integer'],
         ]);
 
-        // Hanya jawaban uraian MILIK ujian ini, diurutkan seperti antreannya.
-        $daftar = $this->jawabanUraian($ujian)
+        $kelasDiampuIds = $this->kelasDiampuIdsUntukUjian((int) $request->user()->id, $ujian);
+
+        // Hanya jawaban uraian MILIK ujian dan kelas yang diampu guru ini, diurutkan seperti antreannya.
+        $daftar = $this->jawabanUraian($ujian, $kelasDiampuIds)
             ->whereIn('id', array_map('intval', $data['jawaban']))
             ->get();
 
@@ -469,10 +498,12 @@ class KoreksiController
             'koreksi.*.feedback' => ['nullable', 'string', 'max:'.PenilaiUraian::BATAS_FEEDBACK],
         ]);
 
-        // Id yang SAH dibatasi ke jawaban uraian ujian ini. Tanpa penyaringan
-        // ini, kiriman yang mengarang id jawaban ujian lain akan tersimpan
+        $kelasDiampuIds = $this->kelasDiampuIdsUntukUjian((int) $guru->id, $ujian);
+
+        // Id yang SAH dibatasi ke jawaban uraian ujian dan kelas yang diampu guru ini. Tanpa penyaringan
+        // ini, kiriman yang mengarang id jawaban ujian/kelas lain akan tersimpan
         // lewat jalur yang tidak memeriksa kepemilikannya.
-        $idSah = $this->jawabanUraian($ujian)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $idSah = $this->jawabanUraian($ujian, $kelasDiampuIds)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         $tersimpan = 0;
         $gagal = 0;
@@ -531,6 +562,7 @@ class KoreksiController
         abort_if($ujian === null, 404);
 
         UjianGuru::satu($request->user()->id, $ujian->id);
+        $this->pastikanKelasDiampu((int) $request->user()->id, $ujian, $jawaban);
 
         $this->penilai->batalkan($jawaban, $request->user());
 
@@ -542,9 +574,10 @@ class KoreksiController
     /**
      * Jawaban uraian satu ujian, sebagai kueri.
      *
+     * @param  array<int, int>|null  $kelasIds  Null berarti tanpa penyaring kelas; larik kosong berarti tidak ada kelas yang diizinkan.
      * @return Builder<StudentAnswer>
      */
-    private function jawabanUraian(Exam $ujian, ?int $kelasId = null)
+    private function jawabanUraian(Exam $ujian, ?array $kelasIds = null)
     {
         return StudentAnswer::query()
             ->whereHas('butir', fn ($q) => $q
@@ -556,10 +589,18 @@ class KoreksiController
                 ->whereHas('soal', fn ($s) => $s
                     ->where('exam_id', $ujian->id)
                     ->where('jenis', 'uraian')))
-            ->when($kelasId !== null, fn (Builder $q) => $q->whereHas(
-                'butir.attempt.penempatan.pesertaEvent',
-                fn (Builder $p) => $p->where('class_id', $kelasId),
-            ))
+            ->when($kelasIds !== null, function (Builder $q) use ($kelasIds): void {
+                if ($kelasIds === []) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+
+                $q->whereHas(
+                    'butir.attempt.penempatan.pesertaEvent',
+                    fn (Builder $p) => $p->whereIn('class_id', $kelasIds),
+                );
+            })
             ->with([
                 'butir:id,exam_attempt_id,exam_question_id,display_order',
                 'butir.soal:id,exam_id,judul,jenis,bobot,rubrik_json',
@@ -619,10 +660,14 @@ class KoreksiController
         return is_string($teks) && trim($teks) !== '' ? trim($teks) : null;
     }
 
-    /** Ringkasan satu ujian untuk kepala plate 06. */
-    private function ringkas(Exam $ujian, ?int $kelasId = null): array
+    /**
+     * Ringkasan satu ujian untuk kepala plate 06.
+     *
+     * @param  array<int, int>  $kelasIds
+     */
+    private function ringkas(Exam $ujian, array $kelasIds): array
     {
-        return $this->ringkasBanyak([$ujian->id], $kelasId)[$ujian->id];
+        return $this->ringkasBanyak([$ujian->id], [$ujian->id => $kelasIds])[$ujian->id];
     }
 
     /**
@@ -641,12 +686,35 @@ class KoreksiController
      * hanya berapa kali basis data ditanya.
      *
      * @param  array<int, int>  $ujianIds
+     * @param  array<int, array<int, int>>  $kelasPerUjian  [exam_id => class_id[]]
      * @return array<int, array{total: int, sudah: int, sisa: int, poin_diberikan: float, rata_rata: float|null, maksimal: float}>
      */
-    private function ringkasBanyak(array $ujianIds, ?int $kelasId = null): array
+    private function ringkasBanyak(array $ujianIds, array $kelasPerUjian = []): array
     {
         if ($ujianIds === []) {
             return [];
+        }
+
+        $hasil = [];
+
+        foreach ($ujianIds as $id) {
+            $hasil[$id] = [
+                'total' => 0,
+                'sudah' => 0,
+                'sisa' => 0,
+                'poin_diberikan' => 0.0,
+                'rata_rata' => null,
+                'maksimal' => 0.0,
+            ];
+        }
+
+        $ujianAktif = array_values(array_filter(
+            $ujianIds,
+            fn (int $id) => ($kelasPerUjian[$id] ?? []) !== [],
+        ));
+
+        if ($ujianAktif === []) {
+            return $hasil;
         }
 
         // Jawaban uraian per ujian. `exam_questions.jenis` adalah kolom yang
@@ -655,7 +723,9 @@ class KoreksiController
         $totalQuery = StudentAnswer::query()
             ->join('attempt_questions', 'attempt_questions.id', '=', 'student_answers.attempt_question_id')
             ->join('exam_questions', 'exam_questions.id', '=', 'attempt_questions.exam_question_id')
-            ->whereIn('exam_questions.exam_id', $ujianIds)
+            ->join('exam_attempts', 'exam_attempts.id', '=', 'attempt_questions.exam_attempt_id')
+            ->join('exam_participants', 'exam_participants.id', '=', 'exam_attempts.exam_participant_id')
+            ->join('event_participants', 'event_participants.id', '=', 'exam_participants.event_participant_id')
             ->where('exam_questions.jenis', 'uraian');
 
         // Koreksi yang sudah tersimpan, per ujian.
@@ -663,17 +733,22 @@ class KoreksiController
             ->join('student_answers', 'student_answers.id', '=', 'essay_gradings.student_answer_id')
             ->join('attempt_questions', 'attempt_questions.id', '=', 'student_answers.attempt_question_id')
             ->join('exam_questions', 'exam_questions.id', '=', 'attempt_questions.exam_question_id')
-            ->whereIn('exam_questions.exam_id', $ujianIds)
+            ->join('exam_attempts', 'exam_attempts.id', '=', 'attempt_questions.exam_attempt_id')
+            ->join('exam_participants', 'exam_participants.id', '=', 'exam_attempts.exam_participant_id')
+            ->join('event_participants', 'event_participants.id', '=', 'exam_participants.event_participant_id')
             ->where('exam_questions.jenis', 'uraian');
 
-        if ($kelasId !== null) {
-            foreach ([$totalQuery, $sudahQuery] as $query) {
-                $query
-                    ->join('exam_attempts', 'exam_attempts.id', '=', 'attempt_questions.exam_attempt_id')
-                    ->join('exam_participants', 'exam_participants.id', '=', 'exam_attempts.exam_participant_id')
-                    ->join('event_participants', 'event_participants.id', '=', 'exam_participants.event_participant_id')
-                    ->where('event_participants.class_id', $kelasId);
-            }
+        foreach ([$totalQuery, $sudahQuery] as $query) {
+            $query->where(function ($w) use ($ujianAktif, $kelasPerUjian): void {
+                foreach ($ujianAktif as $examId) {
+                    $classIds = $kelasPerUjian[$examId] ?? [];
+
+                    $w->orWhere(function ($sub) use ($examId, $classIds): void {
+                        $sub->where('exam_questions.exam_id', $examId)
+                            ->whereIn('event_participants.class_id', $classIds);
+                    });
+                }
+            });
         }
 
         $total = $totalQuery
@@ -687,22 +762,43 @@ class KoreksiController
             ->get()
             ->keyBy('ujian_id');
 
-        // Bobot maksimal butir uraian per ujian (dirata-ratakan per paket jika ujian mencakup beberapa tingkat).
-        $maksimal = ExamQuestion::query()
-            ->whereIn('exam_id', $ujianIds)
+        $semuaKelasIds = collect($kelasPerUjian)->flatten()->unique()->values()->all();
+        $tingkatKelas = $semuaKelasIds === []
+            ? collect()
+            : SchoolClass::query()
+                ->whereIn('id', $semuaKelasIds)
+                ->pluck('grade_level', 'id');
+
+        // Bobot maksimal butir uraian per paket pada ujian; jika ujian memiliki paket per tingkat,
+        // ambil tingkat kelas yang diampu guru agar bobot maksimal tidak tercampur tingkat lain.
+        $barisMaks = ExamQuestion::query()
+            ->whereIn('exam_id', $ujianAktif)
             ->where('jenis', 'uraian')
-            ->groupBy('exam_id', 'question_package_id')
-            ->selectRaw('exam_id, question_package_id, sum(bobot) as jumlah')
+            ->groupBy('exam_id', 'question_package_id', 'grade_level')
+            ->selectRaw('exam_id, question_package_id, grade_level, sum(bobot) as jumlah')
             ->get()
-            ->groupBy('exam_id')
-            ->map(fn ($paketRows) => (float) $paketRows->avg('jumlah'));
+            ->groupBy('exam_id');
 
-        $hasil = [];
-
-        foreach ($ujianIds as $id) {
+        foreach ($ujianAktif as $id) {
             $jml = (int) ($total[$id] ?? 0);
             $dinilai = (int) ($sudah[$id]->jumlah ?? 0);
             $poin = (float) ($sudah[$id]->poin ?? 0);
+
+            $tingkatUjian = collect($kelasPerUjian[$id] ?? [])
+                ->map(fn (int $cid) => $tingkatKelas->get($cid))
+                ->map(fn ($t) => blank($t) ? null : trim((string) $t))
+                ->filter()
+                ->unique()
+                ->values();
+
+            $paketRows = $barisMaks->get($id, collect());
+            $cocokTingkat = $tingkatUjian->isEmpty()
+                ? collect()
+                : $paketRows->filter(
+                    fn ($r) => $r->grade_level !== null && $tingkatUjian->contains(trim((string) $r->grade_level)),
+                );
+
+            $sumberMaks = $cocokTingkat->isNotEmpty() ? $cocokTingkat : $paketRows;
 
             $hasil[$id] = [
                 'total' => $jml,
@@ -710,7 +806,7 @@ class KoreksiController
                 'sisa' => max(0, $jml - $dinilai),
                 'poin_diberikan' => round($poin, 2),
                 'rata_rata' => $dinilai > 0 ? round($poin / $dinilai, 2) : null,
-                'maksimal' => (float) ($maksimal[$id] ?? 0),
+                'maksimal' => (float) ($sumberMaks->avg('jumlah') ?? 0),
             ];
         }
 
@@ -796,49 +892,61 @@ class KoreksiController
     }
 
     /**
+     * Daftar ID kelas diampu guru untuk satu ujian.
+     *
+     * @param  array<int, array{mapel: string, kelas: array<int, array{id: string, label: string}>}>|null  $ampuan
+     * @param  array<int, int>|null  $eventClassIds
+     * @return array<int, int>
+     */
+    private function kelasDiampuIdsUntukUjian(
+        int $guruId,
+        Exam $ujian,
+        ?array $ampuan = null,
+        ?array $eventClassIds = null,
+    ): array {
+        $namaMapel = $ujian->subject?->name;
+        $ampuan ??= $this->ampuanGuru($guruId);
+        $ids = $namaMapel !== null ? $this->idKelasDariAmpuan($ampuan, $namaMapel) : [];
+
+        $ujian->loadMissing('classes:id,exam_id,class_id');
+        $examClassIds = $ujian->classes
+            ->pluck('class_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $cakupanKelasUjian = $examClassIds !== []
+            ? $examClassIds
+            : ($eventClassIds ?? EventClass::query()
+                ->where('event_id', $ujian->event_id)
+                ->pluck('class_id')
+                ->map(fn ($id) => (int) $id)
+                ->all());
+
+        if ($ids !== []) {
+            return $cakupanKelasUjian !== []
+                ? array_values(array_intersect($ids, $cakupanKelasUjian))
+                : $ids;
+        }
+
+        // Cadangan bila penugasan hanya lewat EventTeacherAssignment tanpa class_id.
+        return $cakupanKelasUjian;
+    }
+
+    /**
      * Daftar kelas diampu guru untuk satu ujian, dipakai penyaring pada laman antrean ujian.
      *
      * @return array<int, array{id: string, label: string}>
      */
     private function kelasDiampuUntukUjian(int $guruId, Exam $ujian): array
     {
-        $namaMapel = $ujian->subject?->name;
-        $ampuan = $this->ampuanGuru($guruId);
-        $ids = $namaMapel !== null ? $this->idKelasDariAmpuan($ampuan, $namaMapel) : [];
+        $terpakai = $this->kelasDiampuIdsUntukUjian($guruId, $ujian);
 
-        $eventClassIds = EventClass::query()
-            ->where('event_id', $ujian->event_id)
-            ->pluck('class_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        if ($ids !== []) {
-            $terpakai = $eventClassIds !== []
-                ? array_values(array_intersect($ids, $eventClassIds))
-                : $ids;
-
-            if ($terpakai === []) {
-                return [];
-            }
-
-            $kelas = SchoolClass::query()
-                ->whereIn('id', $terpakai)
-                ->get(['id', 'name'])
-                ->map(fn (SchoolClass $k) => ['id' => (string) $k->id, 'label' => $k->name])
-                ->all();
-
-            usort($kelas, fn (array $a, array $b) => strnatcasecmp($a['label'], $b['label']));
-
-            return $kelas;
-        }
-
-        // Cadangan bila penugasan hanya lewat EventTeacherAssignment tanpa class_id.
-        if ($eventClassIds === []) {
+        if ($terpakai === []) {
             return [];
         }
 
         $kelas = SchoolClass::query()
-            ->whereIn('id', $eventClassIds)
+            ->whereIn('id', $terpakai)
             ->get(['id', 'name'])
             ->map(fn (SchoolClass $k) => ['id' => (string) $k->id, 'label' => $k->name])
             ->all();
@@ -846,6 +954,24 @@ class KoreksiController
         usort($kelas, fn (array $a, array $b) => strnatcasecmp($a['label'], $b['label']));
 
         return $kelas;
+    }
+
+    /**
+     * Pastikan jawaban yang dibuka/dikoreksi milik kelas yang diampu guru pada ujian ini.
+     *
+     * @return array<int, int>
+     */
+    private function pastikanKelasDiampu(int $guruId, Exam $ujian, StudentAnswer $jawaban): array
+    {
+        $kelasDiampuIds = $this->kelasDiampuIdsUntukUjian($guruId, $ujian);
+        $jawaban->loadMissing('butir.attempt.penempatan.pesertaEvent:id,class_id');
+        $kelasSiswa = $jawaban->butir?->attempt?->penempatan?->pesertaEvent?->class_id;
+
+        if ($kelasSiswa !== null && ! in_array((int) $kelasSiswa, $kelasDiampuIds, true)) {
+            abort(404);
+        }
+
+        return $kelasDiampuIds;
     }
 
     /** Identitas ujian untuk kepala laman. */
@@ -866,9 +992,15 @@ class KoreksiController
      * Urutannya `student_answer.id`, sama dengan urutan antreannya di daftar.
      * "Berikutnya" yang berbeda dari daftar akan membuat Guru mengoreksi
      * jawaban yang tidak ia lihat di mana pun.
+     *
+     * @param  array<int, int>|null  $kelasIds
      */
-    private function berikutnya(Exam $ujian, StudentAnswer $sekarang): ?int
+    private function berikutnya(Exam $ujian, StudentAnswer $sekarang, ?array $kelasIds = null): ?int
     {
+        if ($kelasIds === []) {
+            return null;
+        }
+
         $sudah = EssayGrading::query()->select('student_answer_id');
 
         // Ujiannya disaring lewat snapshot soal - lihat catatan di
@@ -879,18 +1011,31 @@ class KoreksiController
             ->where('exam_id', $ujian->id)
             ->where('jenis', 'uraian'));
 
-        return StudentAnswer::query()
+        $kueri = StudentAnswer::query()
             ->whereHas('butir', $dalamUjian)
-            ->whereNotIn('id', $sudah)
+            ->when($kelasIds !== null, function (Builder $q) use ($kelasIds): void {
+                if ($kelasIds === []) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+
+                $q->whereHas(
+                    'butir.attempt.penempatan.pesertaEvent',
+                    fn (Builder $p) => $p->whereIn('class_id', $kelasIds),
+                );
+            })
+            ->whereKeyNot($sekarang->id)
+            ->whereNotIn('id', $sudah);
+
+        return (clone $kueri)
             ->where('id', '>', $sekarang->id)
             ->orderBy('id')
             ->value('id')
             // Bila tidak ada yang lebih besar, mulai dari awal antrean -
             // jawaban yang dilewati Guru tetap bisa dikoreksi tanpa kembali
             // ke daftar.
-            ?? StudentAnswer::query()
-                ->whereHas('butir', $dalamUjian)
-                ->whereNotIn('id', $sudah)
+            ?? (clone $kueri)
                 ->orderBy('id')
                 ->value('id');
     }

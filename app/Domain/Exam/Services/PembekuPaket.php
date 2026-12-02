@@ -355,6 +355,7 @@ class PembekuPaket
         return DB::transaction(function () use ($snapshots, $soalPeta, $itemPeta, $questionId): int {
             $sekarang = now();
             $diperbarui = 0;
+            $examIdsDiperbarui = [];
 
             foreach ($snapshots as $eq) {
                 $soal = $soalPeta->get((int) $eq->question_id);
@@ -384,7 +385,14 @@ class PembekuPaket
                     'dibekukan_pada' => $sekarang,
                 ])->save();
 
+                $examIdsDiperbarui[(int) $eq->exam_id] = true;
                 $diperbarui++;
+            }
+
+            if ($examIdsDiperbarui !== []) {
+                Exam::query()
+                    ->whereIn('id', array_keys($examIdsDiperbarui))
+                    ->update(['updated_at' => $sekarang]);
             }
 
             return $diperbarui;

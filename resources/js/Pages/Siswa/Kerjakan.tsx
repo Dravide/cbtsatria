@@ -90,6 +90,7 @@ type Props = {
     };
     butir: Butir[];
     progres: Progres;
+    soal_versi?: number;
     simpan_tiap_detik: number;
     /** Event mewajibkan layar penuh (`SchoolEvent::enforce_fullscreen`); ambang pelanggaran tetap di server. */
     wajib_layar_penuh: boolean;
@@ -130,6 +131,7 @@ export default function Kerjakan({
     attempt,
     butir,
     progres,
+    soal_versi = 0,
     simpan_tiap_detik,
     wajib_layar_penuh,
     tanda_air,
@@ -167,6 +169,31 @@ export default function Kerjakan({
     const sedangSyncRef = useRef(false);
 
     const [daftarTerbuka, setDaftarTerbuka] = useState(false);
+    const soalVersiRef = useRef<number>(soal_versi);
+    const [adaPembaruanSoal, setAdaPembaruanSoal] = useState(false);
+    const [menyegarkanSoal, setMenyegarkanSoal] = useState(false);
+
+    useEffect(() => {
+        soalVersiRef.current = soal_versi;
+        setAdaPembaruanSoal(false);
+    }, [soal_versi]);
+
+    const segarkanSoal = useCallback(() => {
+        if (pratinjau || menyegarkanSoal) {
+            return;
+        }
+
+        setMenyegarkanSoal(true);
+        router.reload({
+            only: ['butir', 'progres', 'soal_versi'],
+            onSuccess: () => {
+                setAdaPembaruanSoal(false);
+            },
+            onFinish: () => {
+                setMenyegarkanSoal(false);
+            },
+        });
+    }, [menyegarkanSoal, pratinjau]);
 
     // Simpan semua jawaban di state induk agar bertahan saat pindah butir, digabung dengan cadangan offline localStorage.
     const [jawaban, setJawaban] = useState<Record<number, Record<string, unknown>>>(() => ({
@@ -494,6 +521,7 @@ export default function Kerjakan({
                         sisa_detik?: number;
                         status?: string;
                         progres?: Progres;
+                        soal_versi?: number;
                     };
 
                     if (typeof h.sisa_detik === 'number') {
@@ -502,6 +530,14 @@ export default function Kerjakan({
 
                     if (h.progres) {
                         setRingkas(h.progres);
+                    }
+
+                    if (
+                        typeof h.soal_versi === 'number' &&
+                        soalVersiRef.current > 0 &&
+                        h.soal_versi > soalVersiRef.current
+                    ) {
+                        setAdaPembaruanSoal(true);
                     }
 
                     // Alihkan segera bila attempt sudah dikunci atau ditutup dari server/tab lain.
@@ -848,7 +884,31 @@ export default function Kerjakan({
                     Soal <b className="text-ink">{aktif?.nomor ?? '-'}</b> dari {butir.length}
                 </span>
             }
-            kanan={<Jam sisa={sisa} panas={sisa <= 300} />}
+            kanan={
+                <div className="flex items-center gap-1.5">
+                    {!pratinjau && (
+                        <button
+                            type="button"
+                            onClick={segarkanSoal}
+                            disabled={menyegarkanSoal}
+                            title="Muat ulang isi soal tanpa keluar dari layar ujian"
+                            className={
+                                'rounded-wf border px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ' +
+                                (adaPembaruanSoal
+                                    ? 'border-warn bg-warn-bg text-warn'
+                                    : 'border-line bg-surface-2 text-ink-2 hover:text-ink')
+                            }
+                        >
+                            {menyegarkanSoal
+                                ? 'Menyegarkan…'
+                                : adaPembaruanSoal
+                                  ? 'Perbarui soal!'
+                                  : 'Segarkan soal'}
+                        </button>
+                    )}
+                    <Jam sisa={sisa} panas={sisa <= 300} />
+                </div>
+            }
             aksiBawah={
                 <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
@@ -934,6 +994,23 @@ export default function Kerjakan({
                         {mode_pratinjau.kode ? ` (${mode_pratinjau.kode})` : ''} · Simulasi tampilan
                         asli siswa, jawaban tidak disimpan ke nilai ujian.
                     </p>
+                </div>
+            )}
+
+            {adaPembaruanSoal && !pratinjau && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-wf border border-warn/50 bg-warn-bg px-3 py-2 text-xs text-warn">
+                    <span>
+                        <b>Ada pembaruan soal dari panitia.</b> Klik tombol di samping untuk
+                        memuat soal terbaru tanpa keluar dari layar penuh.
+                    </span>
+                    <button
+                        type="button"
+                        onClick={segarkanSoal}
+                        disabled={menyegarkanSoal}
+                        className="rounded-wf border border-warn bg-surface px-2.5 py-1 text-[11px] font-medium text-warn hover:bg-surface-2 disabled:opacity-50"
+                    >
+                        {menyegarkanSoal ? 'Memuat ulang…' : 'Muat ulang soal'}
+                    </button>
                 </div>
             )}
 

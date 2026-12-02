@@ -9,6 +9,7 @@ use App\Domain\Attendance\Services\JawabanService;
 use App\Domain\Attendance\Services\MesinUjian;
 use App\Domain\Attendance\Services\PencatatPelanggaran;
 use App\Domain\Attendance\Services\PenerjemahSoalAi;
+use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Support\Ai\GalatPenyedia;
@@ -84,6 +85,7 @@ class KerjakanSiswaController extends SiswaDasar
             ],
             'butir' => $this->butirUntukSiswa($attempt, $peserta),
             'progres' => $this->jawaban->progres($attempt),
+            'soal_versi' => (int) ($peserta->exam?->updated_at?->getTimestamp() ?? 0),
             'simpan_tiap_detik' => $this->selangSimpan(),
 
             // Kirim ulang di sini karena laman bisa dibuka langsung tanpa melewati gerbang.
@@ -382,7 +384,18 @@ class KerjakanSiswaController extends SiswaDasar
         return response()->json([
             ...$hasil,
             'progres' => $progres,
+            'soal_versi' => $this->soalVersi($peserta),
         ]);
+    }
+
+    /** Timestamp pembaruan terakhir ujian untuk mendeteksi sinkronisasi snapshot soal. */
+    private function soalVersi(ExamParticipant $peserta): int
+    {
+        $diperbarui = Exam::query()
+            ->whereKey($peserta->exam_id)
+            ->value('updated_at');
+
+        return $diperbarui === null ? 0 : (int) strtotime((string) $diperbarui);
     }
 
     /**

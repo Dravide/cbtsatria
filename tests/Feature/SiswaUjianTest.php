@@ -12,8 +12,10 @@ use App\Domain\Attendance\Support\TanggaPelanggaran;
 use App\Domain\Event\Support\AmbangPelanggaran;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamQuestion;
+use App\Domain\Exam\Services\PembekuPaket;
 use App\Domain\Exam\Services\TokenSesi;
 use App\Domain\Identity\Models\User;
+use App\Domain\Question\Models\Question;
 use App\Domain\Question\Models\QuestionMedia;
 use App\Domain\Tenancy\Models\School;
 use App\Domain\Tenancy\Services\SchoolResolver;
@@ -1307,4 +1309,53 @@ it('tidak mengunci ulang setelah kunci dibuka saat siswa ganti perangkat dan mem
         ->assertJsonPath('dikunci', false);
 
     expect(attemptBerjalan($peserta)->dikunci())->toBeFalse();
+});
+
+it('mengirim soal_versi terbaru lewat denyut saat snapshot soal diperbarui dari bank soal', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $peserta = $data['peserta'][0];
+
+    verifikasiHadir($this, $data['pengawas'], $data['ruang'][0], $peserta);
+    mulaiAttempt($this, $data['siswa'][0], $peserta, $data['token']);
+
+    $propsAwal = masukUji($this, $data['siswa'][0])
+        ->get("/siswa/ujian/{$peserta->id}/kerjakan")
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    $versiAwal = $propsAwal['soal_versi'];
+
+    $this->travel(1)->minutes();
+
+    $snapshotPertama = ExamQuestion::query()
+        ->where('exam_id', $data['ujian']->id)
+        ->whereNotNull('question_id')
+        ->firstOrFail();
+
+    Question::query()
+        ->where('id', $snapshotPertama->question_id)
+        ->firstOrFail()
+        ->forceFill([
+            'title' => 'Judul Soal Diperbaiki',
+            'prompt_json' => ['teks' => '<p>Isi soal versi perbaikan</p>'],
+        ])
+        ->save();
+
+    app(PembekuPaket::class)->segarkanDariBank($data['event'], null, (int) $snapshotPertama->question_id);
+
+    $responDenyut = masukUji($this, $data['siswa'][0])
+        ->postJson("/siswa/ujian/{$peserta->id}/denyut", ['perangkat' => 'hp-siswa'])
+        ->assertOk();
+
+    expect($responDenyut->json('soal_versi'))->toBeGreaterThan($versiAwal);
+
+    $propsBaru = masukUji($this, $data['siswa'][0])
+        ->get("/siswa/ujian/{$peserta->id}/kerjakan")
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    $butirDiperbarui = collect($propsBaru['butir'])->firstWhere('soal_id', $snapshotPertama->id);
+
+    expect($propsBaru['soal_versi'])->toBe($responDenyut->json('soal_versi'))
+        ->and($butirDiperbarui['soal']['teks'])->toBe('<p>Isi soal versi perbaikan</p>');
 });

@@ -310,3 +310,157 @@ it('menyaring /guru/koreksi dan antrean ujian berdasarkan mata pelajaran dan kel
             ->where('baris.data.0.kelas', '8B')
         );
 });
+
+it('membatasi antrean koreksi guru kelas 9 hanya ke kelas yang diampu meski tanpa filter kelas', function () {
+    $sekolah = School::factory()->create();
+    $admin = User::factory()->admin()->untukSekolah($sekolah)->create(['username' => 'admin.tingkat']);
+    $guru9 = User::factory()->guru()->untukSekolah($sekolah)->create(['username' => 'guru.kelas9']);
+
+    $tahun = AcademicYear::factory()->untukSekolah($sekolah)->aktif()->create();
+    $semester = Semester::factory()->create([
+        'school_id' => $sekolah->id,
+        'academic_year_id' => $tahun->id,
+    ]);
+
+    $kelas7A = SchoolClass::factory()->create([
+        'school_id' => $sekolah->id,
+        'academic_year_id' => $tahun->id,
+        'name' => '7A',
+        'grade_level' => '7',
+    ]);
+    $kelas8A = SchoolClass::factory()->create([
+        'school_id' => $sekolah->id,
+        'academic_year_id' => $tahun->id,
+        'name' => '8A',
+        'grade_level' => '8',
+    ]);
+    $kelas9A = SchoolClass::factory()->create([
+        'school_id' => $sekolah->id,
+        'academic_year_id' => $tahun->id,
+        'name' => '9A',
+        'grade_level' => '9',
+    ]);
+
+    $mapel7 = Subject::factory()->create([
+        'school_id' => $sekolah->id,
+        'code' => 'IPA-7',
+        'name' => 'IPA',
+        'grade_level' => '7',
+    ]);
+    $mapel9 = Subject::factory()->create([
+        'school_id' => $sekolah->id,
+        'code' => 'IPA-9',
+        'name' => 'IPA',
+        'grade_level' => '9',
+    ]);
+
+    // Guru hanya mengampu IPA kelas 9A.
+    TeachingAssignment::create([
+        'school_id' => $sekolah->id,
+        'academic_year_id' => $tahun->id,
+        'teacher_id' => $guru9->id,
+        'subject_id' => $mapel9->id,
+        'class_id' => $kelas9A->id,
+    ]);
+
+    $event = app(EventRegistrar::class)->buat([
+        'academic_year_id' => $tahun->id,
+        'semester_id' => $semester->id,
+        'name' => 'PAS Lintas Tingkat',
+    ], $sekolah->id, $admin->id, []);
+
+    foreach ([$kelas7A, $kelas8A, $kelas9A] as $k) {
+        EventClass::create([
+            'school_id' => $sekolah->id,
+            'event_id' => $event->id,
+            'class_id' => $k->id,
+        ]);
+    }
+
+    foreach ([$mapel7, $mapel9] as $m) {
+        EventSubject::create([
+            'school_id' => $sekolah->id,
+            'event_id' => $event->id,
+            'subject_id' => $m->id,
+        ]);
+    }
+
+    $paket7 = paketUntukUjian($admin, $mapel7);
+    $paket9 = paketUntukUjian($admin, $mapel9);
+
+    // Ujian gabungan lintas tingkat: memakai subject_id 7, tetapi berisi snapshot soal tingkat 7 dan 9.
+    $ujian = app(ExamRegistrar::class)->buat($event, [
+        'subject_id' => $mapel7->id,
+        'question_package_id' => $paket7->id,
+        'title' => 'PAS IPA Gabungan',
+        'duration_minutes' => 60,
+        'class_id' => [],
+    ], $admin->id);
+
+    $uraian7 = ExamQuestion::query()
+        ->where('exam_id', $ujian->id)
+        ->where('jenis', JenisSoal::Uraian->value)
+        ->firstOrFail();
+    $uraian7->forceFill(['grade_level' => '7', 'judul' => 'Uraian IPA Kelas 7'])->save();
+
+    $uraian9 = ExamQuestion::create([
+        'school_id' => $sekolah->id,
+        'exam_id' => $ujian->id,
+        'question_package_id' => $paket9->id,
+        'grade_level' => '9',
+        'position' => 1,
+        'bobot' => 10,
+        'kode' => 'Q-IPA-9',
+        'jenis' => JenisSoal::Uraian,
+        'judul' => 'Uraian IPA Kelas 9',
+        'soal_json' => ['teks' => '<p>Soal uraian kelas 9</p>'],
+        'rubrik_json' => [['kriteria' => 'Benar', 'keterangan' => null, 'maks' => 10]],
+        'dibekukan_pada' => now(),
+    ]);
+
+    $jwb7 = buatSiswaDenganJawabanUraian($sekolah, $tahun, $kelas7A, $event, $ujian, $uraian7, 's.7a', 'Siswa 7A');
+    $jwb8 = buatSiswaDenganJawabanUraian($sekolah, $tahun, $kelas8A, $event, $ujian, $uraian7, 's.8a', 'Siswa 8A');
+    $jwb9 = buatSiswaDenganJawabanUraian($sekolah, $tahun, $kelas9A, $event, $ujian, $uraian9, 's.9a', 'Siswa 9A');
+
+    // 1. /guru/koreksi tanpa filter kelas: hanya menghitung 1 jawaban dari 9A (bukan 3).
+    masukUji($this, $guru9)
+        ->get('/guru/koreksi')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('ujian', 1)
+            ->where('ujian.0.total', 1)
+            ->where('ujian.0.sisa', 1)
+            ->where('jumlah.total', 1)
+            ->where('jumlah.sisa', 1)
+        );
+
+    // 2. /guru/koreksi/{ujian} tanpa filter kelas: hanya menampilkan baris & soal kelas 9A.
+    masukUji($this, $guru9)
+        ->get("/guru/koreksi/{$ujian->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('baris.data', 1)
+            ->where('baris.data.0.id', $jwb9->id)
+            ->where('baris.data.0.kelas', '9A')
+            ->where('baris.data.0.judul', 'Uraian IPA Kelas 9')
+            ->where('ringkas.total', 1)
+            ->where('ringkas.sisa', 1)
+            ->where('sisa_id', [$jwb9->id])
+        );
+
+    // 3. Laman koreksi satu jawaban kelas 9A: antrean berikutnya tidak melompat ke kelas 7A/8A.
+    masukUji($this, $guru9)
+        ->get("/guru/koreksi/jawaban/{$jwb9->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('berikutnya', null)
+        );
+
+    // 4. Mengakses langsung jawaban kelas 7A atau 8A ditolak 404.
+    masukUji($this, $guru9)
+        ->get("/guru/koreksi/jawaban/{$jwb7->id}")
+        ->assertNotFound();
+    masukUji($this, $guru9)
+        ->get("/guru/koreksi/jawaban/{$jwb8->id}")
+        ->assertNotFound();
+});
