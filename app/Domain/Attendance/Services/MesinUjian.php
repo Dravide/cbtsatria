@@ -15,6 +15,7 @@ use App\Domain\Tenancy\Models\School;
 use App\Domain\Tenancy\Support\PengaturanBawaan;
 use DomainException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -317,25 +318,53 @@ class MesinUjian
     }
 
     /**
-     * Ambil ringkasan butir soal langsung dari DB tanpa kolom JSON berat
-     * (`soal_json`, `kunci_json`, `rubrik_json`, `pembahasan_json`) agar
-     * pembuatan attempt tidak membebani PHP-FPM dan MySQL saat start massal.
+     * Ambil ringkasan butir soal dari cache Redis (fallback DB tanpa kolom JSON berat)
+     * agar pembuatan attempt tidak membebani PHP-FPM dan MySQL saat start massal.
      *
      * @return Collection<int, object>
      */
     private function daftarButirRingkas(int $schoolId, int $examId, bool $muatOpsi): Collection
     {
-        $kolom = ['id', 'question_package_id', 'grade_level', 'jenis', 'position'];
+        $kunci = ExamQuestion::kunciCacheRingkas($schoolId, $examId, $muatOpsi);
 
-        if ($muatOpsi) {
-            $kolom[] = 'opsi_json';
-        }
+        /** @var list<array<string, mixed>> $baris */
+        $baris = Cache::remember($kunci, 600, function () use ($schoolId, $examId, $muatOpsi): array {
+            $kolom = ['id', 'question_package_id', 'grade_level', 'jenis', 'position'];
 
-        return DB::table('exam_questions')
-            ->where('school_id', $schoolId)
-            ->where('exam_id', $examId)
-            ->orderBy('position')
-            ->get($kolom);
+            if ($muatOpsi) {
+                $kolom[] = 'opsi_json';
+            }
+
+            return DB::table('exam_questions')
+                ->where('school_id', $schoolId)
+                ->where('exam_id', $examId)
+                ->orderBy('position')
+                ->get($kolom)
+                ->map(function (object $r) use ($muatOpsi): array {
+                    $optionKeys = [];
+
+                    if ($muatOpsi && $r->opsi_json !== null) {
+                        $opsi = is_string($r->opsi_json) ? json_decode($r->opsi_json, true) : $r->opsi_json;
+                        $optionKeys = collect(is_array($opsi) ? $opsi : [])
+                            ->pluck('option_key')
+                            ->filter()
+                            ->values()
+                            ->all();
+                    }
+
+                    return [
+                        'id' => (int) $r->id,
+                        'question_package_id' => $r->question_package_id === null ? null : (int) $r->question_package_id,
+                        'grade_level' => $r->grade_level,
+                        'jenis' => (string) $r->jenis,
+                        'position' => (int) $r->position,
+                        'option_keys' => $optionKeys,
+                    ];
+                })
+                ->all();
+        });
+
+        return collect($baris)->map(fn (array $item): object => (object) $item);
     }
 
     /**
@@ -446,14 +475,17 @@ class MesinUjian
             return null;
         }
 
-        $opsiMentah = $butir->opsi_json ?? null;
-        $opsi = is_string($opsiMentah) ? json_decode($opsiMentah, true) : $opsiMentah;
+        $kunci = $butir->option_keys ?? null;
 
-        $kunci = collect(is_array($opsi) ? $opsi : [])
-            ->pluck('option_key')
-            ->filter()
-            ->values()
-            ->all();
+        if (! is_array($kunci)) {
+            $opsiMentah = $butir->opsi_json ?? null;
+            $opsi = is_string($opsiMentah) ? json_decode($opsiMentah, true) : $opsiMentah;
+            $kunci = collect(is_array($opsi) ? $opsi : [])
+                ->pluck('option_key')
+                ->filter()
+                ->values()
+                ->all();
+        }
 
         if ($kunci === []) {
             return null;
@@ -590,6 +622,21 @@ class MesinUjian
             ])
             ->orderBy('display_order')
             ->get();
+    }
+
+    /**
+     * Urutan butir attempt beserta jawaban siswa tanpa memuat relasi `exam_questions`
+     * ketika payload soal dibaca dari cache Redis.
+     *
+     * @return Collection<int, AttemptQuestion>
+     */
+    public function butirDenganJawaban(ExamAttempt $attempt): Collection
+    {
+        return AttemptQuestion::query()
+            ->where('exam_attempt_id', $attempt->id)
+            ->with('jawaban')
+            ->orderBy('display_order')
+            ->get(['id', 'exam_attempt_id', 'exam_question_id', 'display_order', 'option_order_json', 'item_order_json']);
     }
 
     /** Sisa detik sampai deadline. Tidak pernah negatif. */

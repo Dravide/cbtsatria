@@ -4,11 +4,12 @@ namespace App\Domain\Question\Http\Controllers;
 
 use App\Domain\Identity\Models\TeacherProfile;
 use App\Domain\Question\Enums\JenisSoal;
+use App\Domain\Question\Jobs\GenerateSoalAi;
 use App\Domain\Question\Models\Question;
 use App\Domain\Question\Services\AmpuanMapel;
 use App\Domain\Question\Services\BankSoalService;
 use App\Domain\Question\Services\PenulisSoalAi;
-use App\Support\Ai\GalatPenyedia;
+use App\Support\Ai\TugasAiCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,7 +70,7 @@ class SoalAiController
     /**
      * Susun soal, kembalikan sebagai pratinjau. TIDAK menulis apa pun.
      */
-    public function generate(Request $request, PenulisSoalAi $penulis, AmpuanMapel $ampuan): JsonResponse
+    public function generate(Request $request, AmpuanMapel $ampuan): JsonResponse
     {
         // Guru saja, dan itu bukan pembatasan baru: `QuestionPolicy::create()`
         // sudah menolak Admin (PRD §3.1 - Admin tidak mengubah isi bank soal).
@@ -171,43 +172,43 @@ class SoalAiController
             ], 422);
         }
 
-        try {
-            $daftar = $this->susunSemua($penulis, (int) $data['subject_id'], $jenis, $data['topik'], $data['tingkat'], $jumlah);
-        } catch (GalatPenyedia $e) {
-            // Bukan 500. Penyedia yang salah dikonfigurasi adalah keadaan
-            // yang bisa diperbaiki Admin dalam satu menit; 500 membuat Guru
-            // melapor "aplikasinya rusak" dan tidak ada yang mencarinya di
-            // tab Pengaturan.
-            return response()->json(['pesan' => $e->getMessage()], 422);
-        } catch (ValidationException $e) {
-            // SkemaJenisSoal menolak keluaran model. Pesan aslinya menyebut
-            // kolom internal ("kunci", "butir") yang tidak berarti apa-apa
-            // bagi Guru - yang ia butuhkan adalah "coba lagi atau susun
-            // manual", dan itu yang dikirim.
-            report($e);
+        $userId = (int) $request->user()->id;
+        $schoolId = (int) $request->user()->school_id;
+        $tugasId = TugasAiCache::buatId();
 
-            return response()->json([
-                'pesan' => 'AI mengembalikan soal yang bentuknya tidak sah, dan tidak disimpan. '
-                    .'Coba lagi, atau susun soalnya secara manual.',
-            ], 422);
-        }
+        TugasAiCache::antre($tugasId, $userId, $schoolId);
 
-        $profil->increment('ai_used', count($daftar));
-        $kuotaBaru = $profil->fresh()->ringkasKuotaAi();
+        GenerateSoalAi::dispatch(
+            $tugasId,
+            $userId,
+            $schoolId,
+            (int) $data['subject_id'],
+            $jenis,
+            (string) $data['topik'],
+            (string) $data['tingkat'],
+            $jumlah,
+        );
 
-        // ---------------------------------------------------------------
-        // Satu soal tetap berbentuk datar, seperti sejak awal
-        // ---------------------------------------------------------------
-        // Bukan kelonggaran: `Builder.tsx` versi mana pun, dan semua test
-        // yang sudah ada, membaca `{judul, opsi, kunci, ...}` langsung.
-        // Membungkusnya dalam `{soal:[...]}` hanya karena sekarang ada
-        // bentuk larik berarti seluruh pemanggil lama harus berubah untuk
-        // fitur yang tidak mengubah hasil mereka satu pun.
-        if (count($jenis) === 1 && $jumlah === 1) {
-            return response()->json($daftar[0] + ['kuota' => $kuotaBaru]);
-        }
+        return TugasAiCache::responsSetelahDispatch(
+            $tugasId,
+            $userId,
+            $schoolId,
+            route('guru.bank-soal.ai.status', ['tugas' => $tugasId], false),
+        );
+    }
 
-        return response()->json(['soal' => $daftar, 'kuota' => $kuotaBaru]);
+    /**
+     * Status polling draf soal AI yang dijalankan lewat antrean.
+     */
+    public function status(Request $request, string $tugas): JsonResponse
+    {
+        Gate::authorize('create', Question::class);
+
+        return TugasAiCache::responsStatus(
+            $tugas,
+            (int) $request->user()->id,
+            (int) $request->user()->school_id,
+        );
     }
 
     /**
@@ -292,54 +293,5 @@ class SoalAiController
             ->with('sukses', count($kode) === 1
                 ? 'Soal '.$kode[0].' dari AI tersimpan ke bank soal. Periksa kembali sebelum dipakai di paket.'
                 : count($kode).' soal dari AI tersimpan ke bank soal ('.implode(', ', $kode).'). Periksa kembali sebelum dipakai di paket.');
-    }
-
-    /* ------------------------------------------------------------- Pembantu */
-
-    /**
-     * Susun soal untuk satu jenis atau beberapa jenis sekaligus.
-     *
-     * =====================================================================
-     * Campuran = beberapa permintaan, dan itu keputusan sadar
-     * =====================================================================
-     * Satu permintaan berisi "buatlah 3 PG, 2 menjodohkan, dan 1 angka"
-     * menuntut skema yang lebih longgar di dalam satu jawaban: setiap unsur
-     * larik boleh berbentuk berbeda, dan model yang diberi pilihan bentuk
-     * lebih sering memilih bentuk yang salah. Skema yang satu jaminan per
-     * permintaan jauh lebih bisa dipercaya - dan sudah teruji.
-     *
-     * Harganya disebut apa adanya: tiga jenis berarti tiga panggilan
-     * penyedia. Jatah `throttle:ai-soal` dihitung per permintaan HTTP ke
-     * aplikasi ini, bukan per panggilan penyedia, sehingga satu klik campuran
-     * tetap satu jatah.
-     *
-     * @param  array<int, string>  $jenis
-     * @return array<int, array<string, mixed>>
-     */
-    private function susunSemua(PenulisSoalAi $penulis, int $subjectId, array $jenis, string $topik, string $tingkat, int $jumlah): array
-    {
-        $hasil = [];
-
-        // Pembagian rata dengan sisa ke jenis pertama: 7 soal untuk 3 jenis
-        // menjadi 3 + 2 + 2, bukan 2 + 2 + 2 dan satu soal yang hilang.
-        $dasar = intdiv($jumlah, count($jenis));
-        $sisa = $jumlah % count($jenis);
-
-        foreach ($jenis as $i => $satu) {
-            $bagian = max(1, $dasar + ($i < $sisa ? 1 : 0));
-
-            $hasil = [
-                ...$hasil,
-                ...$penulis->susun(
-                    $subjectId,
-                    JenisSoal::from($satu),
-                    $topik,
-                    $tingkat,
-                    $bagian,
-                ),
-            ];
-        }
-
-        return $hasil;
     }
 }

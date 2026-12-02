@@ -87,13 +87,20 @@ class StudentAnswer extends Model
      */
     public function terjawab(): bool
     {
-        $isi = $this->answer_json;
+        return self::isiTerjawab($this->answer_json);
+    }
 
-        if ($isi === null) {
+    public static function isiTerjawab(mixed $isi): bool
+    {
+        if (is_string($isi)) {
+            $isi = json_decode($isi, true);
+        }
+
+        if (! is_array($isi)) {
             return false;
         }
 
-        return $this->adaIsi($isi);
+        return self::adaIsi($isi);
     }
 
     /**
@@ -108,12 +115,12 @@ class StudentAnswer extends Model
      *
      * @param  array<string|int, mixed>  $isi
      */
-    private function adaIsi(array $isi): bool
+    private static function adaIsi(array $isi): bool
     {
         foreach ($isi as $nilai) {
             if (is_array($nilai)) {
                 // {"pasangan":{}} dan {"urutan":[]} sama-sama kosong.
-                if ($this->adaIsi($nilai)) {
+                if (self::adaIsi($nilai)) {
                     return true;
                 }
 

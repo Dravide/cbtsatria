@@ -111,6 +111,25 @@ class SchoolResolver
     }
 
     /**
+     * Jalankan callback dalam konteks satu sekolah tertentu, lalu pulihkan keadaan semula.
+     *
+     * Dipakai job antrean agar worker yang memproses banyak sekolah bergiliran
+     * selalu menjalankan kueri berscope tenant secara aman.
+     */
+    public function untukSekolah(int $schoolId, callable $callback): mixed
+    {
+        $sebelumnya = [$this->id, $this->resolved];
+
+        $this->tetapkan($schoolId);
+
+        try {
+            return $callback();
+        } finally {
+            [$this->id, $this->resolved] = $sebelumnya;
+        }
+    }
+
+    /**
      * Jalankan callback TANPA scope tenant.
      *
      * Ini satu-satunya pintu resmi untuk melewati isolasi: seeder, perintah

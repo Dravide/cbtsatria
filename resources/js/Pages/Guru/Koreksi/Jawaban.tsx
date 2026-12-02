@@ -4,6 +4,7 @@ import GuruLayout from '@/Layouts/GuruLayout';
 import { Chip, Field, Inbox, Peringatan, Tombol, kelasInput } from '@/Components/ui';
 import { Html } from '@/Components/PratinjauButir';
 import { formatPoin } from '@/Components/angka';
+import { selesaikanResponsAi } from '@/lib/pantauTugasAi';
 
 /**
  * Satu jawaban uraian - wireframe-peran.html plate 06.
@@ -133,19 +134,30 @@ export default function KoreksiJawaban({
         setGalatAi(null);
 
         try {
-            const jawab = await fetch(`/guru/koreksi/jawaban/${jawaban.id}/ai`, {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN':
-                        document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
-                            ?.content ?? '',
-                    Accept: 'application/json',
-                },
-            });
+            const jawab = await selesaikanResponsAi<{
+                usulan?: {
+                    kriteria: { kriteria: string; maks: number; poin: number }[];
+                    total: number;
+                    bobot: number;
+                    catatan: string | null;
+                };
+                pesan?: string;
+            }>(
+                await fetch(`/guru/koreksi/jawaban/${jawaban.id}/ai`, {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN':
+                            document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
+                                ?.content ?? '',
+                        Accept: 'application/json',
+                    },
+                }),
+                { batasTungguMs: 90_000 },
+            );
 
-            const isi = await jawab.json();
+            const isi = jawab.data;
 
-            if (!jawab.ok) {
+            if (!jawab.ok || !isi.usulan) {
                 setGalatAi(isi.pesan ?? 'Usulan AI tidak bisa diambil.');
                 return;
             }

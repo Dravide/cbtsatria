@@ -7,6 +7,7 @@ import { KotakPonsel } from '@/Components/ponsel';
 import { Html } from '@/Components/PratinjauButir';
 import { IkonZoom, ZoomGambar, type InfoZoomGambar } from '@/Components/ZoomGambar';
 import { renderRumusDalamHtml } from '@/lib/matematika';
+import { selesaikanResponsAi } from '@/lib/pantauTugasAi';
 import * as layar from '@/Components/layar';
 
 /**
@@ -276,19 +277,22 @@ export default function Kerjakan({
 
             try {
                 const cocok = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
-                const tanggapan = await fetch(
-                    `/siswa/ujian/${peserta.peserta_id}/butir/${butirId}/terjemahkan`,
-                    {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            Accept: 'application/json',
-                            'X-Requested-With': 'XMLHttpRequest',
-                            'X-XSRF-TOKEN': cocok ? decodeURIComponent(cocok[1]) : '',
+                const tanggapan = await selesaikanResponsAi<HasilTerjemahan & { pesan?: string }>(
+                    await fetch(
+                        `/siswa/ujian/${peserta.peserta_id}/butir/${butirId}/terjemahkan`,
+                        {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Accept: 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'X-XSRF-TOKEN': cocok ? decodeURIComponent(cocok[1]) : '',
+                            },
+                            body: JSON.stringify({}),
                         },
-                        body: JSON.stringify({}),
-                    },
+                    ),
+                    { intervalMs: 1000, batasTungguMs: 90_000 },
                 );
 
                 if (tanggapan.status === 419) {
@@ -297,11 +301,9 @@ export default function Kerjakan({
                     return;
                 }
 
-                const data = (await tanggapan.json().catch(() => null)) as
-                    | (HasilTerjemahan & { pesan?: string })
-                    | null;
+                const data = tanggapan.data;
 
-                if (!tanggapan.ok || !data || typeof data.soal !== 'string') {
+                if (!tanggapan.ok || typeof data.soal !== 'string') {
                     setGalatTerjemah(data?.pesan ?? 'Gagal menerjemahkan soal. Silakan coba lagi.');
 
                     return;

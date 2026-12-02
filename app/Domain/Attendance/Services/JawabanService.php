@@ -168,25 +168,71 @@ class JawabanService
      */
     public function progres(ExamAttempt $attempt): array
     {
-        $baris = StudentAnswer::query()
-            ->whereIn('attempt_question_id', function ($q) use ($attempt) {
-                $q->select('id')
-                    ->from('attempt_questions')
-                    ->where('exam_attempt_id', $attempt->id);
+        // JOIN eksplisit memakai indeks komposit `attempt_soal_indeks` (school_id, exam_attempt_id)
+        // dan `jawaban_unik` (school_id, attempt_question_id), menggantikan subquery IN tanpa school_id.
+        $baris = DB::table('attempt_questions')
+            ->leftJoin('student_answers', function ($join): void {
+                $join->on('student_answers.attempt_question_id', '=', 'attempt_questions.id')
+                    ->on('student_answers.school_id', '=', 'attempt_questions.school_id');
             })
-            ->get();
+            ->where('attempt_questions.school_id', $attempt->school_id)
+            ->where('attempt_questions.exam_attempt_id', $attempt->id)
+            ->get(['student_answers.answer_json', 'student_answers.ditandai']);
 
-        $total = AttemptQuestion::query()
-            ->where('exam_attempt_id', $attempt->id)
-            ->count();
+        $total = $baris->count();
+        $terjawab = 0;
+        $ditandai = 0;
 
-        $terjawab = $baris->filter(fn (StudentAnswer $b) => $b->terjawab())->count();
+        foreach ($baris as $b) {
+            if ($b->answer_json !== null && StudentAnswer::isiTerjawab($b->answer_json)) {
+                $terjawab++;
+            }
+
+            if ((bool) $b->ditandai) {
+                $ditandai++;
+            }
+        }
 
         return [
             'total' => $total,
             'terjawab' => $terjawab,
             'kosong' => max(0, $total - $terjawab),
-            'ditandai' => $baris->where('ditandai', true)->count(),
+            'ditandai' => $ditandai,
+            'ringkas' => $terjawab.' / '.$total.' terjawab',
+        ];
+    }
+
+    /**
+     * Hitung progres langsung dari koleksi butir+jawaban yang sudah dimuat halaman `Kerjakan`.
+     *
+     * @param  \Illuminate\Support\Collection<int, AttemptQuestion>  $butir
+     * @return array{total: int, terjawab: int, kosong: int, ditandai: int, ringkas: string}
+     */
+    public function progresDariKoleksi(\Illuminate\Support\Collection $butir): array
+    {
+        $total = $butir->count();
+        $terjawab = 0;
+        $ditandai = 0;
+
+        foreach ($butir as $b) {
+            $j = $b->jawaban;
+
+            if ($j !== null) {
+                if ($j->terjawab()) {
+                    $terjawab++;
+                }
+
+                if ((bool) $j->ditandai) {
+                    $ditandai++;
+                }
+            }
+        }
+
+        return [
+            'total' => $total,
+            'terjawab' => $terjawab,
+            'kosong' => max(0, $total - $terjawab),
+            'ditandai' => $ditandai,
             'ringkas' => $terjawab.' / '.$total.' terjawab',
         ];
     }

@@ -275,7 +275,9 @@ class PembekuPaket
                 }
             }
 
-        return $ditulis > 0
+            ExamQuestion::lupakanCacheUjian((int) $ujian->school_id, (int) $ujian->id);
+
+            return $ditulis > 0
                 ? $ditulis
                 : ExamQuestion::query()->where('exam_id', $ujian->id)->count();
         });
@@ -352,7 +354,7 @@ class PembekuPaket
                 ->get()
                 ->keyBy(fn (QuestionPackageItem $item) => $item->question_package_id.':'.$item->question_id);
 
-        return DB::transaction(function () use ($snapshots, $soalPeta, $itemPeta, $questionId): int {
+        return DB::transaction(function () use ($event, $snapshots, $soalPeta, $itemPeta, $questionId): int {
             $sekarang = now();
             $diperbarui = 0;
             $examIdsDiperbarui = [];
@@ -393,6 +395,10 @@ class PembekuPaket
                 Exam::query()
                     ->whereIn('id', array_keys($examIdsDiperbarui))
                     ->update(['updated_at' => $sekarang]);
+
+                foreach (array_keys($examIdsDiperbarui) as $examId) {
+                    ExamQuestion::lupakanCacheUjian((int) $event->school_id, (int) $examId);
+                }
             }
 
             return $diperbarui;

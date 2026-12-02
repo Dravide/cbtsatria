@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Snapshot satu butir soal di dalam sebuah ujian - PRD §16.6, blueprint `:312`.
@@ -114,6 +115,41 @@ class ExamQuestion extends Model
     public function ujian(): BelongsTo
     {
         return $this->belongsTo(Exam::class, 'exam_id');
+    }
+
+    protected static function booted(): void
+    {
+        $bersihkan = static function (self $soal): void {
+            if ($soal->exam_id !== null) {
+                static::lupakanCacheUjian((int) $soal->school_id, (int) $soal->exam_id);
+            }
+        };
+
+        static::saved($bersihkan);
+        static::deleted($bersihkan);
+    }
+
+    public static function kunciCacheRingkas(int $schoolId, int $examId, bool $muatOpsi): string
+    {
+        return "cbt:exam_q_ringkas:{$schoolId}:{$examId}:".($muatOpsi ? 'opsi' : 'polos');
+    }
+
+    public static function kunciCacheSiswa(int $schoolId, int $examId): string
+    {
+        return "cbt:exam_q_siswa:{$schoolId}:{$examId}";
+    }
+
+    public static function kunciCacheVersi(int $schoolId, int $examId): string
+    {
+        return "cbt:exam_versi:{$schoolId}:{$examId}";
+    }
+
+    public static function lupakanCacheUjian(int $schoolId, int $examId): void
+    {
+        Cache::forget(static::kunciCacheRingkas($schoolId, $examId, false));
+        Cache::forget(static::kunciCacheRingkas($schoolId, $examId, true));
+        Cache::forget(static::kunciCacheSiswa($schoolId, $examId));
+        Cache::forget(static::kunciCacheVersi($schoolId, $examId));
     }
 
     public function bobotBerlaku(): float

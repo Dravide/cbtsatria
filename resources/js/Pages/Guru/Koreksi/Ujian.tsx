@@ -13,6 +13,7 @@ import {
     pakaiFilter,
 } from '@/Components/ui';
 import { formatPoin } from '@/Components/angka';
+import { selesaikanResponsAi } from '@/lib/pantauTugasAi';
 
 /**
  * Antrean satu ujian - wireframe-peran.html plate 06, tanpa panel rubrik.
@@ -145,19 +146,25 @@ export default function KoreksiUjian({
             for (let i = 0; i < id.length; i += 10) {
                 const potong = id.slice(i, i + 10);
 
-                const jawab = await fetch(`/guru/koreksi/${ujian.id}/ai`, {
-                    method: 'POST',
-                    headers: {
-                        'X-CSRF-TOKEN':
-                            document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
-                                ?.content ?? '',
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                    },
-                    body: JSON.stringify({ jawaban: potong }),
-                });
+                const jawab = await selesaikanResponsAi<{
+                    hasil?: UsulanBaris[];
+                    pesan?: string;
+                }>(
+                    await fetch(`/guru/koreksi/${ujian.id}/ai`, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN':
+                                document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
+                                    ?.content ?? '',
+                            'Content-Type': 'application/json',
+                            Accept: 'application/json',
+                        },
+                        body: JSON.stringify({ jawaban: potong }),
+                    }),
+                    { batasTungguMs: 540_000 },
+                );
 
-                const isi = await jawab.json();
+                const isi = jawab.data;
 
                 if (!jawab.ok) {
                     setGalat(isi.pesan ?? 'Usulan AI tidak bisa diambil.');
@@ -169,7 +176,7 @@ export default function KoreksiUjian({
                     return;
                 }
 
-                kumpulan.push(...isi.hasil);
+                kumpulan.push(...(isi.hasil ?? []));
                 setKemajuan({ jadi: kumpulan.length, dari: id.length });
             }
 

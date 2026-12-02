@@ -41,6 +41,7 @@ type Props = {
 };
 
 const SELANG_MS = 15_000;
+const JITTER_MAKS_MS = 5_000;
 
 export default function Gerbang({
     peserta,
@@ -70,22 +71,39 @@ export default function Gerbang({
             return;
         }
 
-        const jam = window.setInterval(() => {
-            if (menyegar.current) {
-                return;
-            }
+        let aktif = true;
+        let timer = 0;
 
-            menyegar.current = true;
+        const jadwalkan = () => {
+            const tunda = SELANG_MS + Math.floor(Math.random() * JITTER_MAKS_MS);
+            timer = window.setTimeout(() => {
+                if (!aktif || menyegar.current) {
+                    if (aktif) {
+                        jadwalkan();
+                    }
+                    return;
+                }
 
-            router.reload({
-                only: ['layak', 'melanjutkan', 'sisa_detik', 'ber_token'],
-                onFinish: () => {
-                    menyegar.current = false;
-                },
-            });
-        }, SELANG_MS);
+                menyegar.current = true;
 
-        return () => window.clearInterval(jam);
+                router.reload({
+                    only: ['layak', 'melanjutkan', 'sisa_detik', 'ber_token'],
+                    onFinish: () => {
+                        menyegar.current = false;
+                        if (aktif) {
+                            jadwalkan();
+                        }
+                    },
+                });
+            }, tunda);
+        };
+
+        jadwalkan();
+
+        return () => {
+            aktif = false;
+            window.clearTimeout(timer);
+        };
     }, [menyegarSendiri]);
 
     const kirim = (e: React.FormEvent) => {

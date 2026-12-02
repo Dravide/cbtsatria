@@ -90,7 +90,10 @@ class ExamMediaSiswaController
         return Storage::disk('local')->response(
             $jalur,
             $media->nama_asli ?? basename($jalur),
-            ['Content-Type' => $media->mime_type ?? 'application/octet-stream'],
+            [
+                'Content-Type' => $media->mime_type ?? 'application/octet-stream',
+                'Cache-Control' => 'private, max-age=86400, immutable',
+            ],
         );
     }
 

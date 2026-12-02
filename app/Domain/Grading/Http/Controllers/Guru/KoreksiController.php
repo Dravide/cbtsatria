@@ -9,12 +9,12 @@ use App\Domain\Event\Models\EventClass;
 use App\Domain\Event\Models\EventTeacherAssignment;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamQuestion;
+use App\Domain\Grading\Jobs\UsulkanKoreksiAi;
 use App\Domain\Grading\Models\EssayGrading;
 use App\Domain\Grading\Services\PenilaiUraian;
-use App\Domain\Grading\Services\PenilaiUraianAi;
 use App\Domain\Grading\Support\UjianGuru;
 use App\Domain\Tenancy\Services\PengaturanAiSekolah;
-use App\Support\Ai\GalatPenyedia;
+use App\Support\Ai\TugasAiCache;
 use App\Support\TabelQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -367,7 +367,7 @@ class KoreksiController
      * jawaban membuat tiap permintaan tetap satu panggilan penyedia yang
      * bisa gagal sendiri-sendiri tanpa menggagalkan sisanya.
      */
-    public function ai(Request $request, StudentAnswer $jawaban, PenilaiUraianAi $ai): JsonResponse
+    public function ai(Request $request, StudentAnswer $jawaban): JsonResponse
     {
         Gate::authorize('koreksi');
 
@@ -391,15 +391,27 @@ class KoreksiController
             ], 422);
         }
 
-        try {
-            $usulan = $ai->usul($jawaban);
-        } catch (GalatPenyedia $e) {
-            // Bukan 500: penyedia yang salah dikonfigurasi adalah keadaan yang
-            // bisa diperbaiki Admin dalam satu menit. Sama dengan `SoalAiController`.
-            return response()->json(['pesan' => $e->getMessage()], 422);
-        }
+        $userId = (int) $request->user()->id;
+        $schoolId = (int) $request->user()->school_id;
+        $tugasId = TugasAiCache::buatId();
 
-        return response()->json(['usulan' => $usulan]);
+        TugasAiCache::antre($tugasId, $userId, $schoolId);
+
+        UsulkanKoreksiAi::dispatch(
+            $tugasId,
+            $userId,
+            $schoolId,
+            (int) $ujian->id,
+            [(int) $jawaban->id],
+            true,
+        );
+
+        return TugasAiCache::responsSetelahDispatch(
+            $tugasId,
+            $userId,
+            $schoolId,
+            route('guru.koreksi.ai.status', ['tugas' => $tugasId], false),
+        );
     }
 
     /**
@@ -411,12 +423,10 @@ class KoreksiController
      *
      * Batasnya `BATAS_AI` jawaban per permintaan, dan itu bukan hiasan: satu
      * jawaban berarti satu panggilan penyedia sampai 45 detik, sehingga
-     * "semua" pada ujian 300 siswa akan menggantung satu permintaan HTTP
-     * selama berjam-jam lalu timeout tanpa hasil. "Semua" karena itu berarti
-     * Guru mengirim batch demi batch - dan yang membatasinya adalah laman,
-     * bukan endpoint ini.
+     * pengiriman ribuan jawaban sekali jalan akan menghabiskan kuota batch.
+     * Pemanggilan penyedia dijalankan lewat queue worker agar PHP-FPM bebas.
      */
-    public function aiBatch(Request $request, Exam $ujian, PenilaiUraianAi $ai): JsonResponse
+    public function aiBatch(Request $request, Exam $ujian): JsonResponse
     {
         Gate::authorize('koreksi');
 
@@ -435,41 +445,52 @@ class KoreksiController
 
         $kelasDiampuIds = $this->kelasDiampuIdsUntukUjian((int) $request->user()->id, $ujian);
 
-        // Hanya jawaban uraian MILIK ujian dan kelas yang diampu guru ini, diurutkan seperti antreannya.
-        $daftar = $this->jawabanUraian($ujian, $kelasDiampuIds)
+        // Hanya id jawaban uraian MILIK ujian dan kelas yang diampu guru ini, terurut seperti antreannya.
+        $jawabanIds = $this->jawabanUraian($ujian, $kelasDiampuIds)
             ->whereIn('id', array_map('intval', $data['jawaban']))
-            ->get();
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
 
-        $hasil = [];
-
-        foreach ($daftar as $jawaban) {
-            $butir = $jawaban->butir;
-
-            try {
-                $usulan = $ai->usul($jawaban);
-
-                $hasil[] = [
-                    'jawaban_id' => $jawaban->id,
-                    'siswa' => $butir?->attempt?->penempatan?->pesertaEvent?->student?->name,
-                    'nomor' => $butir?->display_order,
-                    'usulan' => $usulan,
-                    'galat' => null,
-                ];
-            } catch (GalatPenyedia $e) {
-                // Satu jawaban yang gagal - mis. soalnya tanpa rubrik - tidak
-                // menggagalkan sisanya. Guru melihat barisnya bertanda galat dan
-                // mengoreksinya sendiri.
-                $hasil[] = [
-                    'jawaban_id' => $jawaban->id,
-                    'siswa' => $butir?->attempt?->penempatan?->pesertaEvent?->student?->name,
-                    'nomor' => $butir?->display_order,
-                    'usulan' => null,
-                    'galat' => $e->getMessage(),
-                ];
-            }
+        if ($jawabanIds === []) {
+            return response()->json(['hasil' => []]);
         }
 
-        return response()->json(['hasil' => $hasil]);
+        $userId = (int) $request->user()->id;
+        $schoolId = (int) $request->user()->school_id;
+        $tugasId = TugasAiCache::buatId();
+
+        TugasAiCache::antre($tugasId, $userId, $schoolId);
+
+        UsulkanKoreksiAi::dispatch(
+            $tugasId,
+            $userId,
+            $schoolId,
+            (int) $ujian->id,
+            $jawabanIds,
+            false,
+        );
+
+        return TugasAiCache::responsSetelahDispatch(
+            $tugasId,
+            $userId,
+            $schoolId,
+            route('guru.koreksi.ai.status', ['tugas' => $tugasId], false),
+        );
+    }
+
+    /**
+     * Status polling hasil usulan koreksi AI yang berjalan di antrean.
+     */
+    public function aiStatus(Request $request, string $tugas): JsonResponse
+    {
+        Gate::authorize('koreksi');
+
+        return TugasAiCache::responsStatus(
+            $tugas,
+            (int) $request->user()->id,
+            (int) $request->user()->school_id,
+        );
     }
 
     /**

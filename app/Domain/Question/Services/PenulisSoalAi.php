@@ -13,91 +13,13 @@ use App\Support\Ai\UrlPenyedia;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Menyusun satu soal dari model bahasa, dalam bentuk yang siap mengisi form
- * builder.
- *
- * =====================================================================
- * Yang dihasilkan adalah DRAF, bukan baris basis data
- * =====================================================================
- * Kelas ini tidak pernah menyimpan apa pun. Ia mengembalikan array yang
- * dipakai `Builder.tsx` untuk mengisi state formnya, dan Guru tetap harus
- * menekan Simpan seperti biasa.
- *
- * Itu keputusan, bukan kelalaian. Model bahasa menghasilkan jawaban yang
- * terdengar benar dan kadang salah - dan soal yang tersimpan tanpa ditinjau
- * adalah kunci jawaban salah yang dipakai 300 siswa, dengan nama Guru
- * tercetak sebagai penulisnya. Yang menanggung akibatnya di kelas adalah
- * Guru, bukan penyedia AI-nya.
- *
- * =====================================================================
- * Urutan: bersihkan, lalu validasi - sama dengan BankSoalService
- * =====================================================================
- * `SkemaJenisSoal` mengukur panjang teks, dan HTML dari model bisa saja
- * sangat panjang. Membersihkan lebih dulu berarti yang diukur adalah teks
- * yang benar-benar akan disimpan. Urutan sebaliknya akan meloloskan soal
- * yang setelah dibersihkan menjadi kosong.
- *
- * =====================================================================
- * Keluaran yang bentuknya salah BUKAN percobaan ulang
- * =====================================================================
- * Model yang mengembalikan dua jawaban benar untuk pilihan ganda akan
- * mengembalikan hal yang sama pada percobaan kedua, dengan biaya dua kali.
- * Yang gagal adalah keluarannya, bukan sambungannya. Kegagalan sesaat
- * (5xx, timeout, jaringan) tetap bisa diulang - oleh Guru, dengan klik
- * kedua yang ia lihat sendiri di layar.
- *
- * =====================================================================
- * Satu permintaan boleh memuat beberapa soal - dan semuanya divalidasi
- * =====================================================================
- * Meminta sepuluh soal lewat sepuluh permintaan berarti sepuluh kali biaya
- * penyambungan dan sepuluh kali menunggu di depan modal terbuka. Satu
- * permintaan yang meminta sepuluh soal adalah satu tagihan dengan keluaran
- * yang lebih panjang, dan model lebih mudah menjaga variasi antar soal
- * karena ia melihat seluruh paketnya sekaligus.
- *
- * Yang TIDAK berubah: satu soal cacat membatalkan SELURUH permintaan. Soal
- * yang lolos validasi saja lalu dikirim sebagian berarti Guru menerima
- * tujuh dari sepuluh tanpa tahu tiga yang mana yang gagal dan tanpa cara
- * mengambilnya kembali - padahal permintaannya sudah ditagih penuh. Lebih
- * jujur gagal seluruhnya dengan pesan yang bisa ia tindak lanjuti.
- *
- * =====================================================================
- * `bangun()` - jalur SIMPAN, dan mengapa ia ada di kelas ini
- * =====================================================================
- * Sejak 2026-11-10 hasil AI tidak lagi mengisi form builder satu per satu:
- * laman menampilkan pratinjau, Guru mencentang yang ia setujui, lalu yang
- * tercentang disimpan langsung ke bank soal (`POST /guru/bank-soal/ai/simpan`).
- *
- * Yang dikirim balik peramban adalah bentuk ringan yang juga dipakai
- * pratinjau - `{jenis, judul, pertanyaan, opsi, kunci, varian, ...}` - dan
- * `bangun()` yang mengubahnya menjadi payload `BankSoalService::buat()`.
- * Ia MEMAKAI ULANG `petakan()` dan `SkemaJenisSoal`, bukan aturan baru:
- * peramban bisa mengirim apa saja, dan satu-satunya cara memastikan bentuk
- * kunci yang tersimpan tetap sah adalah memetakan lalu memvalidasinya lagi
- * di sini, dengan kode yang sama yang memvalidasi keluaran model.
+ * Menyusun draf soal dari LLM untuk pratinjau/builder (tidak menyimpan ke DB); satu soal cacat membatalkan seluruh paket permintaan.
+ * HTML dibersihkan dulu sebelum validasi `SkemaJenisSoal`, dan `bangun()` memetakan serta memvalidasi ulang kiriman peramban sebelum disimpan lewat `BankSoalService::buat()`.
  */
 class PenulisSoalAi
 {
     /**
-     * Jenis yang boleh dihasilkan AI.
-     *
-     * SEMBILAN, sejak 2026-11-10. Sebelumnya empat, dengan alasan yang
-     * masuk akal saat itu: menjodohkan, mengurutkan, dan angka punya kunci
-     * yang lebih mudah salah dihasilkan.
-     *
-     * Yang membuat alasan itu tidak lagi berlaku bukan model yang menjadi
-     * lebih pintar, melainkan pemeriksaan yang sekarang ada di tempatnya:
-     * `SkemaJenisSoal` menolak pasangan jodoh yang menggantung, permutasi
-     * urut yang tidak lengkap, dan angka tanpa nilai; dan sejak hasil AI
-     * lewat pratinjau + centang, soal cacat tidak bisa masuk bank soal tanpa
-     * dibaca Guru lebih dulu. Menolak jenisnya di sini hanya berarti Guru
-     * mengetik ulang secara manual soal yang bentuknya paling merepotkan.
-     *
-     * `Media` tetap TIDAK ada di sini, dan itu bukan kelalaian: soal media
-     * adalah soal yang stimulusnya berupa BERKAS - gambar, audio, video -
-     * dan model bahasa tidak bisa menghasilkan berkas. Soal media yang
-     * dikarang di sini akan tersimpan tanpa stimulusnya, yaitu soal biasa
-     * yang salah label.
+     * Jenis soal yang boleh dihasilkan AI (`Media` dikecualikan karena butuh berkas stimulus).
      *
      * @var array<int, string>
      */
@@ -113,30 +35,12 @@ class PenulisSoalAi
         JenisSoal::Uraian->value,
     ];
 
-    /**
-     * Jumlah soal terbanyak dalam satu permintaan.
-     *
-     * Sepuluh, bukan tiga puluh. Yang membatasi bukan kesabaran Guru melainkan
-     * dua hal: `max_tokens` penyedia yang paling umum (4096) habis untuk
-     * keluaran yang lebih panjang, dan keluaran panjang itulah yang paling
-     * sering berakhir terpotong di tengah objek JSON - lalu seluruh permintaan
-     * gagal setelah ditagih penuh. Sepuluh soal masih satu permintaan utuh;
-     * di atas itu Guru lebih baik meminta dua kali.
-     */
+    /** Batas soal per permintaan agar keluaran JSON tidak terpotong `max_tokens` penyedia. */
     public const BATAS_JUMLAH = 10;
 
-    /** Huruf opsi untuk pilihan ganda. Empat, sesuai bentuk biasa soal sekolah. */
     private const HURUF_OPSI = ['a', 'b', 'c', 'd'];
 
-    /**
-     * Anggaran token per soal tambahan.
-     *
-     * Batas token di Pengaturan diisi Admin untuk SATU soal. Sepuluh soal
-     * yang dijanjikan 1500 token akan terpotong di soal keempat, dan JSON
-     * yang terpotong adalah JSON yang tidak bisa diurai - bukan soal yang
-     * kurang. Batasnya dikalikan, lalu dipatok supaya penyedia pulalah yang
-     * menolak lebih dulu, bukan permintaan yang menggantung.
-     */
+    /** Batas atas anggaran token saat batas per-soal di pengaturan dikalikan jumlah soal. */
     private const BATAS_TOKEN_MAKS = 16000;
 
     /** Tambahan waktu tunggu per soal setelah yang pertama, detik. */
@@ -153,12 +57,7 @@ class PenulisSoalAi
     ) {}
 
     /**
-     * Susun satu soal - atau beberapa, dalam satu permintaan.
-     *
-     * Pemanggil dengan `$jumlah` = 1 mendapat tepat satu soal, dan itu jalur
-     * yang dipakai sejak awal. `$jumlah` > 1 meminta model membalas satu
-     * larik, lalu SETIAP soalnya divalidasi sendiri-sendiri; satu yang cacat
-     * membatalkan seluruh permintaan (lihat docblock kelas).
+     * Susun satu atau beberapa soal dalam satu permintaan; satu soal cacat membatalkan seluruh hasil.
      *
      * @return array<int, array{
      *     judul: string,
@@ -183,19 +82,14 @@ class PenulisSoalAi
      */
     public function susun(int $subjectId, JenisSoal $jenis, string $topik, string $tingkat, int $jumlah = 1): array
     {
-        // Dipatok di sini, bukan hanya di controller: pemanggil lain - perintah
-        // artisan, test, job - tidak boleh bisa meminta lima ratus soal dan
-        // menghabiskan anggaran sekolah lewat satu jalur yang lupa membatasi.
+        // Patok batas di service agar pemanggil non-controller (artisan/job) tidak bisa meminta berlebihan.
         $jumlah = max(1, min(self::BATAS_JUMLAH, $jumlah));
 
         $konfigurasi = $this->konfigurasi($jumlah);
 
         $mapel = Subject::query()->find($subjectId);
 
-        // `UrlPenyedia::pastikan` dipanggil lagi di sini meski sudah dipanggil
-        // saat menyimpan: nilai di basis data bisa berubah lewat seeder, perintah
-        // artisan, atau baris yang disunting langsung. Pemeriksaan yang hanya
-        // hidup di satu jalur masuk adalah pemeriksaan yang dilewati jalur lain.
+        // Validasi ulang URL penyedia (SSRF guard) karena nilai di DB bisa berubah di luar jalur simpan UI.
         UrlPenyedia::pastikan((string) $konfigurasi['base_url']);
 
         $mentah = $this->klien->kirim($konfigurasi, [
@@ -208,13 +102,7 @@ class PenulisSoalAi
         foreach ($this->daftarSoal($mentah, $jumlah) as $satu) {
             $peta = $this->petakan($jenis, $satu);
 
-            // -----------------------------------------------------------
-            // Validasi di SERVER, sebelum respons pulang
-            // -----------------------------------------------------------
-            // Kalau keluaran model yang tidak sah dibiarkan lewat, Guru
-            // menerima form yang tampak wajar lalu galat saat menekan Simpan -
-            // setelah ia mungkin menyuntingnya sepuluh menit. Yang gagal harus
-            // permintaan ini, sekarang, dengan pesan yang bisa ia tindak lanjuti.
+            // Validasi keluaran model di server sebelum dikembalikan agar draf cacat tidak lolos ke form.
             $this->skema->validasi(
                 $jenis,
                 $peta['kunci_mentah'],
@@ -223,10 +111,7 @@ class PenulisSoalAi
                 $peta['butir_mentah'],
                 $peta['rubrik_mentah'],
                 ['bobot' => $peta['bobot']],
-                // Rumpang membutuhkan teks soalnya: jumlah penanda `{{n}}` di
-                // dalamnya harus sama dengan jumlah kuncinya. Tanpa teks ini
-                // pemeriksaan itu dilewati, dan soal dengan empat penanda dan
-                // dua kunci tersimpan rapi.
+                // Sertakan teks pertanyaan agar jumlah penanda rumpang `{{n}}` ikut divalidasi.
                 $peta['kiriman']['pertanyaan'],
             );
 
@@ -237,25 +122,41 @@ class PenulisSoalAi
     }
 
     /**
-     * Ubah satu soal hasil AI - dalam bentuk yang dikirim ke peramban - menjadi
-     * payload `BankSoalService::buat()`.
+     * Susun satu jenis atau campuran beberapa jenis soal, membagi rata `$jumlah` ke seluruh jenis.
      *
-     * =====================================================================
-     * Mengapa peramban tidak mengirim payload simpan secara langsung
-     * =====================================================================
-     * Karena yang dikirim balik adalah bentuk RINGAN yang juga dipakai
-     * pratinjau, bukan kolom-kolom basis data. Guru mencentang soal yang ia
-     * setujui di layar pratinjau, dan yang tercentang dikirim balik apa
-     * adanya. Kalau peramban yang menyusun `answer_key_json` sendiri, aturan
-     * bentuk kunci akan hidup di dua tempat - TypeScript dan PHP - dan yang
-     * satu tidak pernah diuji.
+     * @param  array<int, string>  $jenis
+     * @return array<int, array<string, mixed>>
      *
-     * Di sini bentuk itu dipetakan ULANG lewat `petakan()`, lalu divalidasi
-     * `SkemaJenisSoal` dengan aturan yang sama seperti keluaran model. Yang
-     * tidak sah ditolak dengan 422 di depan Guru, sebelum satu baris tersimpan.
-     *
-     * `kode` sengaja null: kode dibangkitkan `BankSoalService` di dalam
-     * transaksi yang sama, dan soal AI tidak punya alasan memilih kodenya.
+     * @throws GalatPenyedia
+     * @throws ValidationException
+     */
+    public function susunCampuran(int $subjectId, array $jenis, string $topik, string $tingkat, int $jumlah): array
+    {
+        $hasil = [];
+        $dasar = intdiv($jumlah, count($jenis));
+        $sisa = $jumlah % count($jenis);
+
+        foreach ($jenis as $i => $satu) {
+            $bagian = max(1, $dasar + ($i < $sisa ? 1 : 0));
+
+            $hasil = [
+                ...$hasil,
+                ...$this->susun(
+                    $subjectId,
+                    JenisSoal::from($satu),
+                    $topik,
+                    $tingkat,
+                    $bagian,
+                ),
+            ];
+        }
+
+        return $hasil;
+    }
+
+    /**
+     * Ubah payload pratinjau dari peramban menjadi payload `BankSoalService::buat()` dengan validasi ulang `SkemaJenisSoal`.
+     * `code` dibiarkan null agar dibangkitkan `BankSoalService` di dalam transaksi simpan.
      *
      * @param  array<string, mixed>  $soal
      * @return array<string, mixed>
@@ -272,11 +173,7 @@ class PenulisSoalAi
             ]);
         }
 
-        // Bentuk ringan -> bentuk MENTAH yang dipahami `petakan()`. Dua tingkat
-        // ini disengaja: `petakan()` membaca keluaran model (teks kunci bebas,
-        // huruf opsi yang bisa salah, angka di posisi nol), dan merawat satu
-        // jalur normalisasi untuk kedua asal berarti tidak ada jalur yang
-        // benar-benar teruji.
+        // Konversi ke bentuk mentah agar seluruh normalisasi dan validasi tetap lewat satu jalur `petakan()`.
         $mentah = $this->mentahDariKiriman($jenis, $soal);
         $peta = $this->petakan($jenis, $mentah);
 
@@ -303,9 +200,7 @@ class PenulisSoalAi
             'prompt_json' => ['teks' => $k['pertanyaan']],
             'explanation_json' => $k['pembahasan'] === null ? null : ['teks' => $k['pembahasan']],
             'answer_key_json' => $peta['kunci_mentah'],
-            // Bobot dari `petakan()`, bukan 1 tetap: uraian berbobot jumlah
-            // rubriknya, dan `SkemaJenisSoal` menolak rubrik yang totalnya
-            // berbeda dari bobotnya.
+            // Uraian memakai total skor rubrik sebagai bobot sesuai syarat `SkemaJenisSoal`.
             'scoring_config_json' => ['bobot' => $peta['bobot']],
             'opsi' => $peta['opsi_mentah'],
             'butir' => $peta['butir_mentah'],
@@ -319,15 +214,7 @@ class PenulisSoalAi
     }
 
     /**
-     * Bentuk kiriman peramban -> bentuk mentah yang dibaca `petakan()`.
-     *
-     * =====================================================================
-     * Mengapa pemetaan yang sebenarnya TIDAK diulang di sini
-     * =====================================================================
-     * Seluruh normalisasi - huruf opsi dipaksa a,b,c,d, kunci "benar" menjadi
-     * `b`, kunci angka dipetakan dari posisi - tinggal di `petakan()`. Yang
-     * dikerjakan method ini hanya memberi NAMA yang `petakan()` harapkan pada
-     * nilai yang sudah tersusun.
+     * Ubah bentuk kiriman peramban menjadi struktur mentah untuk diproses `petakan()`.
      *
      * @param  array<string, mixed>  $soal
      * @return array<string, mixed>
@@ -379,12 +266,7 @@ class PenulisSoalAi
     }
 
     /**
-     * Konfigurasi yang siap dipakai `KlienAi`.
-     *
-     * `batas_token` dan `batas_waktu` diskalakan menurut jumlah soal. Batas
-     * token di Pengaturan adalah anggaran satu soal, dan Admin tidak bisa
-     * diminta menebak berapa yang dibutuhkan sepuluh soal - ia tidak tahu
-     * Guru akan meminta berapa.
+     * Susun konfigurasi `KlienAi` dengan `batas_token` dan `batas_waktu` diskalakan menurut jumlah soal.
      *
      * @return array{base_url:string, model:string, api_key:string, batas_token:int, batas_waktu:int}
      */
@@ -396,9 +278,7 @@ class PenulisSoalAi
             throw GalatPenyedia::belumDiatur();
         }
 
-        // `kunciApi()` bisa null meski `siap()` benar: ciphertext yang rusak
-        // (APP_KEY diganti) membuat dekripsi gagal. Itu juga berarti "belum
-        // diatur" bagi Guru, bukan 500.
+        // `kunciApi()` bisa null jika dekripsi gagal (mis. APP_KEY berubah); perlakukan sebagai belum diatur.
         $kunci = $pengaturan->kunciApi();
 
         if (blank($kunci)) {
@@ -421,18 +301,7 @@ class PenulisSoalAi
     }
 
     /**
-     * Instruksi sistem, DITULIS PER JENIS.
-     *
-     * Satu skema umum dengan field opsional adalah godaan yang salah: model
-     * yang diberi pilihan bentuk memilih bentuk yang salah kira-kira separuh
-     * waktu. Skema yang menyebut persis bentuk yang diharapkan menghasilkan
-     * keluaran yang bisa divalidasi, dan validasinya bermakna.
-     *
-     * Untuk `$jumlah` > 1, bentuk satu soal yang sama dibungkus dalam larik
-     * `{"soal":[...]}`. Pembungkusnya disebut sebagai KUNCI bernama, bukan
-     * larik telanjang, karena `KlienAi::urai()` menuntut objek JSON - dan
-     * model yang membalas `[...]` langsung akan ditolak sebagai "bukan objek
-     * JSON" meski isinya benar.
+     * Susun instruksi sistem per jenis soal; untuk `$jumlah > 1` dibungkus `{"soal":[...]}` karena `KlienAi::urai()` mewajibkan objek JSON.
      */
     private function instruksi(JenisSoal $jenis, int $jumlah = 1): string
     {
@@ -555,9 +424,6 @@ class PenulisSoalAi
             .$bentuk;
     }
 
-    /**
-     * Pesan pengguna: mapel, topik, tingkat, dan berapa soal.
-     */
     private function permintaan(string $mapel, string $topik, string $tingkat, int $jumlah = 1): string
     {
         $peta = [
@@ -579,18 +445,8 @@ class PenulisSoalAi
     }
 
     /**
-     * Ambil daftar soal dari keluaran model.
-     *
-     * Satu soal dibalas sebagai objek langsung (bentuk lama); beberapa soal
-     * dibalas sebagai `{"soal":[...]}`. Model yang tetap membalas objek
-     * tunggal meski diminta sepuluh tidak boleh dianggap sepuluh soal kosong -
-     * satu soal benar masih berguna, jadi ia diterima apa adanya, dan sisanya
-     * memang tidak ada.
-     *
-     * Yang ditolak adalah jumlah yang MELEBIHI permintaan: model yang
-     * membalas dua belas soal saat diminta sepuluh berarti ia tidak mengikuti
-     * skema, dan biaya tokennya sudah terlanjur dibayar - tetapi memotongnya
-     * tanpa pesan berarti Guru menyimpan soal yang tidak ia minta.
+     * Ambil daftar soal dari keluaran model (objek tunggal untuk `$jumlah === 1` atau larik `{"soal":[...]}`).
+     * Menolak jika jumlah soal melebihi permintaan agar soal berlebih tidak lolos diam-diam.
      *
      * @param  array<string, mixed>  $mentah
      * @return array<int, array<string, mixed>>
@@ -621,22 +477,8 @@ class PenulisSoalAi
     }
 
     /**
-     * Petakan keluaran model ke bentuk yang dipakai builder.
-     *
-     * Tiga keluaran sekaligus: `kiriman` (untuk peramban), `opsi_mentah` dan
-     * `rubrik_mentah` (untuk `SkemaJenisSoal`, yang bentuknya mengikuti
-     * `BankSoalService`), dan `kunci_mentah`.
-     *
-     * ---------------------------------------------------------------------
-     * `bobot` uraian diambil dari RUBRIKNYA, bukan ditulis 1
-     * ---------------------------------------------------------------------
-     * `SkemaJenisSoal` menuntut jumlah skor rubrik sama dengan bobot butir -
-     * rubrik 2+3 pada butir berbobot 1 adalah butir yang tidak akan pernah
-     * bisa dikoreksi. Instruksi ke model sudah menyebut bahwa jumlah
-     * `skor_maks` adalah nilai penuh soal, jadi angka itulah bobotnya. Menulis
-     * `1` di sini berarti setiap soal uraian hasil AI ditolak validasinya
-     * sendiri, dan Guru melihat "AI mengembalikan soal yang bentuknya tidak
-     * sah" untuk keluaran yang sebenarnya benar.
+     * Petakan keluaran model ke format builder (`kiriman`) dan format `SkemaJenisSoal`/`BankSoalService`.
+     * Bobot uraian diambil dari total `skor_maks` rubrik agar lolos validasi `SkemaJenisSoal`.
      *
      * @param  array<string, mixed>  $mentah
      * @return array{bobot: float, kiriman: array<string, mixed>, opsi_mentah: array<int, array<string, mixed>>, butir_mentah: array<int, array<string, mixed>>, rubrik_mentah: array<int, array<string, mixed>>, kunci_mentah: array<string, mixed>|null}
@@ -647,10 +489,7 @@ class PenulisSoalAi
         $pertanyaan = $this->bersihkanSatu($mentah['pertanyaan'] ?? null);
         $pembahasan = $this->bersihkanSatu($mentah['pembahasan'] ?? null);
 
-        // "judul" tidak wajib dipakai builder (kolom Judul ada di form, tetapi
-        // boleh kosong). Model yang tidak mengirimnya bukan kegagalan, jadi
-        // potongan pertama pertanyaan dipakai - dan itu yang paling berguna,
-        // sebab Guru harus mengetiknya sendiri kalau kosong.
+        // Pakai potongan awal pertanyaan jika model mengosongkan judul.
         if ($judul === '') {
             $judul = mb_substr(trim(strip_tags($pertanyaan)), 0, 120);
         }
@@ -678,17 +517,11 @@ class PenulisSoalAi
         $rubrikMentah = [];
         $kunciMentah = null;
 
-        // Bobot butir. Satu untuk semua jenis kecuali uraian, yang bobotnya
-        // adalah jumlah rubriknya - lihat catatan docblock method ini.
         $bobot = 1.0;
 
         switch ($jenis) {
             case JenisSoal::PilihanGanda:
-                // Hurufnya DIPAKSA a,b,c,d berurutan, bukan dipakai apa
-                // adanya dari model: model kadang membalas `"kunci":"0"` atau
-                // mengacak huruf, dan opsi yang urutannya berbeda dari
-                // tampilannya membuat kunci menunjuk jawaban yang salah di
-                // layar tanpa satu pun galat.
+                // Paksa huruf opsi berurutan a..d agar tidak rusak saat model mengembalikan indeks angka atau huruf acak.
                 [$opsiMentah, $kiriman['opsi']] = $this->opsiTerurut(
                     $mentah['opsi'] ?? [],
                     self::HURUF_OPSI,
@@ -699,9 +532,7 @@ class PenulisSoalAi
                 break;
 
             case JenisSoal::JawabanGanda:
-                // Sama seperti pilihan ganda, tetapi jumlah opsi mengikuti apa
-                // yang dikirim: empat huruf biasa, dan huruf kelima hanya bila
-                // model benar-benar membalas opsi kelima.
+                // Terima 4 opsi, atau 5 (a..e) jika model menyertakan opsi kelima.
                 [$opsiMentah, $kiriman['opsi']] = $this->opsiTerurut(
                     $mentah['opsi'] ?? [],
                     [...self::HURUF_OPSI, 'e'],
@@ -717,11 +548,7 @@ class PenulisSoalAi
                     ['b', 's'],
                 );
 
-                // Nilai "true"/"benar"/"B" dinormalkan ke `b`/`s`. Ini satu-
-                // satunya jenis di mana model paling sering keluar dari
-                // bentuk, dan `SkemaJenisSoal` menolak apa pun selain b/s -
-                // penolakan yang benar, tetapi tidak berguna bila asalnya cuma
-                // beda kapitalisasi.
+                // Normalkan variasi label (true/benar/B) ke `b`/`s` sesuai syarat `SkemaJenisSoal`.
                 $kunciMentah = ['opsi' => [$this->normalisasiBenarSalah($mentah['kunci'] ?? [])]];
                 $kiriman['kunci'] = $kunciMentah['opsi'];
                 break;
@@ -734,19 +561,12 @@ class PenulisSoalAi
                 break;
 
             case JenisSoal::IsianRumpang:
-                // Bentuk kuncinya array-dari-array, dan jumlahnya harus sama
-                // dengan jumlah penanda di teks. `SkemaJenisSoal` yang
-                // memeriksa kesamaan itu - di sini yang dikerjakan hanya
-                // merapikan bentuk: tiap lubang menjadi daftar varian, satu
-                // varian tetap menjadi daftar satu unsur.
                 $rumpang = [];
 
                 foreach (is_array($mentah['rumpang'] ?? null) ? $mentah['rumpang'] : [] as $lubang) {
                     $varianLubang = $this->daftarTeks($lubang);
 
-                    // Lubang kosong TETAP dimasukkan supaya nomornya tidak
-                    // bergeser - kegagalan yang akan menunjuk lubang yang
-                    // salah di pesan galatnya.
+                    // Pertahankan lubang kosong agar indeks penanda tidak bergeser pada pesan galat.
                     $rumpang[] = $varianLubang;
                 }
 
@@ -771,9 +591,7 @@ class PenulisSoalAi
             case JenisSoal::Angka:
                 $nilai = $mentah['nilai'] ?? $mentah['kunci']['nilai'] ?? null;
 
-                // Koma desimal dirapikan: "3,14" adalah cara Guru dan model
-                // menulis di Indonesia, dan `is_numeric('3,14')` bernilai
-                // false - sehingga soal yang sebenarnya benar ditolak.
+                // Normalkan koma desimal lokal (mis. "3,14") sebelum cek `is_numeric`.
                 if (is_string($nilai)) {
                     $nilai = str_replace(',', '.', trim($nilai));
                 }
@@ -787,10 +605,7 @@ class PenulisSoalAi
                 $satuan = $this->bersihkanSatu($mentah['satuan'] ?? $mentah['kunci']['satuan'] ?? null);
 
                 $kunciMentah = [
-                    // Diteruskan apa adanya bila bukan bilangan: `SkemaJenisSoal`
-                    // yang menolaknya dengan pesan yang benar. Menebak di sini
-                    // berarti menyimpan nilai yang mungkin kebalikan dari maksud
-                    // model.
+                    // Teruskan nilai non-numerik apa adanya agar ditolak `SkemaJenisSoal` dengan pesan yang tepat.
                     'nilai' => is_numeric($nilai) ? (float) $nilai : $nilai,
                     'toleransi' => is_numeric($toleransi) ? (float) $toleransi : 0.0,
                     ...($satuan !== '' ? ['satuan' => $satuan] : []),
@@ -808,14 +623,12 @@ class PenulisSoalAi
                     'skor_maks' => $r['max_score'],
                 ], $rubrikMentah);
 
-                // Bobot = jumlah rubrik. Rubrik kosong tetap bernilai 1 supaya
-                // yang ditolak adalah "uraian butuh rubrik", bukan "bobot nol".
+                // Rubrik kosong tetap berbobot 1.0 agar galat yang muncul adalah "rubrik wajib", bukan "bobot nol".
                 $bobot = $rubrikMentah === []
                     ? 1.0
                     : array_sum(array_column($rubrikMentah, 'max_score'));
 
-                // Kunci uraian WAJIB null: `SkemaJenisSoal` menolak kunci
-                // berisi untuk jenis ini, karena soal uraian dinilai manual.
+                // `SkemaJenisSoal` mewajibkan kunci uraian null.
                 $kunciMentah = null;
                 break;
 
@@ -834,24 +647,8 @@ class PenulisSoalAi
     }
 
     /**
-     * Item menjodohkan, sisi kirinya, sisi kanannya, dan pasangannya.
-     *
-     * =====================================================================
-     * Kunci kanan DIBANGKITKAN, dan itu bukan pilihan gaya
-     * =====================================================================
-     * Model bisa membalas kunci kanan berupa apa saja - "n1", "jakarta",
-     * "B". Semua bentuk itu sah selama `pasangan` menunjuk kunci yang sama,
-     * dan justru itulah masalahnya: dua keluaran yang sama-sama benar akan
-     * tersimpan dengan bentuk yang berbeda, dan yang membaca tabel nanti harus
-     * menebak konvensinya.
-     *
-     * Yang dipakai: kunci kanan menjadi `p{nomor urut kanan}` - pendek, unik,
-     * di bawah batas 16 karakter `question_items.item_key`, dan sama untuk
-     * setiap soal. Kunci KIRI dibiarkan apa adanya dari model, karena ia yang
-     * disebut `pasangan`.
-     *
-     * Kalau model membalas bentuk lama (satu larik `butir` bergrup
-     * kiri/kanan), bentuk itu dipakai lewat `jodohDariButir()`.
+     * Petakan item menjodohkan dan pasangannya; kunci kanan dibangkitkan menjadi `p1..pN` agar konsisten dan di bawah batas 16 karakter `question_items.item_key`.
+     * Fallback ke `jodohDariButir()` jika model mengirim format lama satu larik `butir`.
      *
      * @param  array<string, mixed>  $mentah
      * @return array{0: array<int, array<string, mixed>>, 1: array<int, array{kunci: string, grup: string, teks: string, pasangan: string|null}>, 2: array<string, string>}
@@ -861,8 +658,6 @@ class PenulisSoalAi
         $kiri = $this->daftarItem($mentah['kiri'] ?? []);
         $kanan = $this->daftarItem($mentah['kanan'] ?? []);
 
-        // Bentuk lama: `butir` berisi grup kiri/kanan. Dipakai bila `kiri`
-        // dan `kanan` tidak ada sama sekali.
         if ($kiri === [] || $kanan === []) {
             return $this->jodohDariButir($mentah);
         }
@@ -876,7 +671,6 @@ class PenulisSoalAi
             $nomorKanan[$item['kunci']] = $i;
         }
 
-        // Kunci kanan yang baru, per indeks. `p1`, `p2`, ...
         $kunciKananBaru = fn (int $i): string => 'p'.($i + 1);
 
         $butirMentah = [];
@@ -894,10 +688,7 @@ class PenulisSoalAi
                 'position' => count($butirMentah),
             ];
 
-            // Pasangan yang tidak menunjuk item kanan mana pun DILEWATKAN di
-            // sini, bukan diganti tebakan: `SkemaJenisSoal` menolak item kiri
-            // tanpa pasangan dengan pesan yang menyebut arti kegagalannya.
-            // Menebak berarti memasangkan dua hal yang tidak dimaksud model.
+            // Lewati pasangan yang target kanannya tidak valid agar ditolak `SkemaJenisSoal` tanpa menebak.
             $tujuan = $pasanganMentah[$kunciKiri] ?? null;
 
             if (is_string($tujuan) && isset($nomorKanan[$tujuan])) {
@@ -920,8 +711,7 @@ class PenulisSoalAi
                 'kunci' => $b['item_key'],
                 'grup' => $b['item_group'],
                 'teks' => $b['content_json']['teks'],
-                // Hanya sisi kiri yang punya pasangan; sisi kanan tampil
-                // sebagai pilihan, bukan sebagai jawaban.
+                // Hanya sisi kiri yang menyimpan pasangan.
                 'pasangan' => $b['item_group'] === 'kiri' ? ($pasangan[$b['item_key']] ?? null) : null,
             ];
         }
@@ -978,14 +768,7 @@ class PenulisSoalAi
     }
 
     /**
-     * Item mengurutkan dan urutan benarnya.
-     *
-     * Kuncinya TIDAK dibangkitkan ulang menjadi `u1..uN`, berbeda dari
-     * menjodohkan. Alasannya: di sini urutan itu SENDIRI adalah jawabannya,
-     * dan membangkitkan kunci baru berarti menerjemahkan permutasi dari kunci
-     * lama ke kunci baru - satu peta tambahan yang bisa salah tanpa suara.
-     * Kunci model yang unik dan tidak kosong sudah cukup, dan `SkemaJenisSoal`
-     * memeriksa kelengkapan serta keunikannya.
+     * Petakan item mengurutkan dan urutan benarnya; kunci model dipertahankan agar permutasi `urutan` tidak perlu diterjemahkan ulang.
      *
      * @param  array<string, mixed>  $mentah
      * @return array{0: array<int, array<string, mixed>>, 1: array<int, array{kunci: string, grup: string, teks: string, pasangan: string|null}>, 2: array<int, string>}
@@ -1102,11 +885,7 @@ class PenulisSoalAi
     }
 
     /**
-     * Kunci pilihan ganda sebagai huruf.
-     *
-     * Menerima `["a"]`, `"a"`, `["A"]`, dan `["0"]`. Angka dipetakan ke huruf
-     * lewat posisinya, karena model yang menghitung dari nol adalah kekeliruan
-     * yang paling sering muncul dan paling mudah dirapikan.
+     * Normalkan kunci pilihan ganda ke huruf (`"a"`, `["A"]`, atau indeks berbasis 0 seperti `["0"]`).
      *
      * @param  array<int, string>  $huruf  Huruf yang boleh dipakai jenis ini.
      * @return array<int, string>
@@ -1127,9 +906,6 @@ class PenulisSoalAi
                 $teks = $huruf[(int) $teks] ?? $teks;
             }
 
-            // Hanya huruf yang benar-benar ada di form yang diteruskan;
-            // `SkemaJenisSoal` yang akan menolak bila hasil akhirnya bukan
-            // tepat satu.
             if (in_array($teks, $huruf, true)) {
                 $hasil[] = $teks;
             }
@@ -1146,9 +922,7 @@ class PenulisSoalAi
         return match ($teks) {
             'b', 'benar', 'true', '1', 'ya' => 'b',
             's', 'salah', 'false', '0', 'tidak' => 's',
-            // Diteruskan apa adanya supaya `SkemaJenisSoal` yang menolaknya
-            // dengan pesan yang benar - menebak di sini berarti menyimpan
-            // kunci yang mungkin kebalikan dari maksud model.
+            // Teruskan nilai tak dikenal apa adanya agar ditolak `SkemaJenisSoal`.
             default => $teks,
         };
     }

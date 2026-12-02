@@ -166,7 +166,7 @@ class PantauPublik
         $attempt = ExamAttempt::withoutGlobalScopes()
             ->whereIn('exam_participant_id', $idPeserta)
             ->orderBy('attempt_number')
-            ->get()
+            ->get(['id', 'exam_participant_id', 'attempt_number', 'status', 'last_heartbeat_at', 'locked_at', 'lock_reason', 'violation_count', 'guard_flags_json'])
             ->groupBy('exam_participant_id')
             ->map(fn ($baris) => $baris->last());
 
@@ -324,7 +324,7 @@ class PantauPublik
         $attempt = ExamAttempt::withoutGlobalScopes()
             ->whereIn('exam_participant_id', $idPeserta)
             ->orderBy('attempt_number')
-            ->get()
+            ->get(['id', 'exam_participant_id', 'attempt_number', 'status', 'last_heartbeat_at', 'locked_at'])
             ->groupBy('exam_participant_id')
             ->map(fn ($baris) => $baris->last());
 

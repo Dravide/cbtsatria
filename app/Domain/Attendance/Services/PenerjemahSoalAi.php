@@ -68,6 +68,36 @@ class PenerjemahSoalAi
     }
 
     /**
+     * Periksa apakah terjemahan sudah tersedia di cache tanpa menghubungi penyedia AI.
+     *
+     * Tetap memvalidasi konfigurasi AI sekolah agar sekolah yang belum aktif
+     * langsung gagal sebelum masuk antrean.
+     *
+     * @return array{bahasa: string, rtl: bool, soal: string, opsi: array<string, string>, butir: array<string, string>}|null
+     *
+     * @throws GalatPenyedia
+     */
+    public function dariCache(ExamQuestion $soal, string $kodeBahasa, ?int $schoolId = null): ?array
+    {
+        $infoBahasa = StudentProfile::BAHASA_TERJEMAHAN[$kodeBahasa] ?? null;
+
+        if ($infoBahasa === null) {
+            throw new GalatPenyedia('Bahasa terjemahan tidak dikenali.');
+        }
+
+        $konfigurasi = $this->konfigurasi($schoolId);
+        UrlPenyedia::pastikan((string) $konfigurasi['base_url']);
+
+        $sumber = $this->ekstrakTeks($soal);
+        $kunciCache = $this->kunciCache($soal->id, $kodeBahasa, $sumber);
+
+        /** @var array{bahasa: string, rtl: bool, soal: string, opsi: array<string, string>, butir: array<string, string>}|null $tersimpan */
+        $tersimpan = Cache::get($kunciCache);
+
+        return is_array($tersimpan) ? $tersimpan : null;
+    }
+
+    /**
      * @return array{soal: string, opsi: array<string, string>, butir: array<string, string>}
      */
     private function ekstrakTeks(ExamQuestion $soal): array

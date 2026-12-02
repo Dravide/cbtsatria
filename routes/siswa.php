@@ -32,6 +32,8 @@ Route::middleware(['auth', 'siswa'])->prefix('siswa')->name('siswa.')->group(fun
     Route::post('/ujian/{peserta}/butir/{butir}/terjemahkan', [KerjakanSiswaController::class, 'terjemahkan'])
         ->middleware('throttle:30,1')
         ->name('butir.terjemahkan');
+    Route::get('/ujian/{peserta}/terjemahkan/status/{tugas}', [KerjakanSiswaController::class, 'terjemahanStatus'])
+        ->name('butir.terjemahkan.status');
     Route::post('/ujian/{peserta}/denyut', [KerjakanSiswaController::class, 'denyut'])->name('denyut');
 
     Route::post('/ujian/{peserta}/lapor', [KerjakanSiswaController::class, 'laporkan'])

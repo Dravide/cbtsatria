@@ -7,6 +7,7 @@ use App\Domain\Event\Models\EventRoom;
 use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Models\ExamEventShuffle;
 use App\Domain\Exam\Models\ExamParticipant;
+use App\Domain\Exam\Models\ExamSessionRoom;
 use Illuminate\Support\Collection;
 
 /**
@@ -574,7 +575,17 @@ final class PetaKursiEvent
      */
     private function baris(int $eventRoomId): Collection
     {
-        return $this->barisRuangCache[$eventRoomId] ??= $this->kueriPenghuniRuang($eventRoomId)
+        if (isset($this->barisRuangCache[$eventRoomId])) {
+            return $this->barisRuangCache[$eventRoomId];
+        }
+
+        $kueri = $this->kueriPenghuniRuang($eventRoomId);
+
+        if ($kueri === null) {
+            return $this->barisRuangCache[$eventRoomId] = collect();
+        }
+
+        return $this->barisRuangCache[$eventRoomId] = $kueri
             ->with([
                 'student:id,name',
                 'student.studentProfile:id,user_id,nis',
@@ -594,23 +605,42 @@ final class PetaKursiEvent
             return $this->barisRuangCache[$eventRoomId];
         }
 
-        return $this->barisRingkasCache[$eventRoomId] ??= $this->kueriPenghuniRuang($eventRoomId)
+        if (isset($this->barisRingkasCache[$eventRoomId])) {
+            return $this->barisRingkasCache[$eventRoomId];
+        }
+
+        $kueri = $this->kueriPenghuniRuang($eventRoomId);
+
+        if ($kueri === null) {
+            return $this->barisRingkasCache[$eventRoomId] = collect();
+        }
+
+        return $this->barisRingkasCache[$eventRoomId] = $kueri
             ->with('student:id,name')
             ->get(['id', 'student_id', 'status']);
     }
 
     /**
-     * Gunakan ruang asal (`emergency_origin_room_id`) bila peserta dipindahkan darurat ke ruang lab
-     * agar susunan & nomor kursi ruang asal maupun ruang lab tidak bergeser.
+     * Selesaikan ID ruang sesi milik ruang event lebih dulu agar kueri `exam_participants`
+     * memakai indeks FK langsung alih-alih subquery `EXISTS` berkorelasi lintas seluruh sekolah.
      */
-    private function kueriPenghuniRuang(int $eventRoomId): \Illuminate\Database\Eloquent\Builder
+    private function kueriPenghuniRuang(int $eventRoomId): ?\Illuminate\Database\Eloquent\Builder
     {
+        $sessionRoomIds = ExamSessionRoom::query()
+            ->where('event_room_id', $eventRoomId)
+            ->pluck('id')
+            ->all();
+
+        if ($sessionRoomIds === []) {
+            return null;
+        }
+
         return ExamParticipant::query()
-            ->where(function ($q) use ($eventRoomId): void {
-                $q->whereHas('originRoom', fn ($o) => $o->where('event_room_id', $eventRoomId))
-                    ->orWhere(function ($r) use ($eventRoomId): void {
+            ->where(function ($q) use ($sessionRoomIds): void {
+                $q->whereIn('emergency_origin_room_id', $sessionRoomIds)
+                    ->orWhere(function ($r) use ($sessionRoomIds): void {
                         $r->whereNull('emergency_origin_room_id')
-                            ->whereHas('room', fn ($rr) => $rr->where('event_room_id', $eventRoomId));
+                            ->whereIn('exam_session_room_id', $sessionRoomIds);
                     });
             });
     }

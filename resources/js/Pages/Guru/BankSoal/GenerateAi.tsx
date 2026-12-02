@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Field, Modal, Peringatan, Tombol, kelasInput } from '@/Components/ui';
 import { PratinjauSoalAi, SoalAi } from '@/Components/PratinjauAi';
+import { selesaikanResponsAi } from '@/lib/pantauTugasAi';
 
 /**
  * Generate soal dengan AI - dipindahkan dari builder ke DAFTAR bank soal
@@ -92,23 +93,34 @@ export function GenerateAi({
         try {
             const cocok = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
 
-            const jawab = await fetch('/guru/bank-soal/ai', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-XSRF-TOKEN': cocok ? decodeURIComponent(cocok[1]) : '',
-                },
-                body: JSON.stringify({
-                    subject_id: idMapel,
-                    jenis: jenisPilih,
-                    topik,
-                    tingkat,
-                    jumlah: Number.parseInt(jumlah, 10) || 1,
+            const jawab = await selesaikanResponsAi<
+                Partial<SoalAi> & {
+                    soal?: SoalAi[];
+                    kuota?: KuotaAi;
+                    pesan?: string;
+                    message?: string;
+                    errors?: Record<string, string[]>;
+                }
+            >(
+                await fetch('/guru/bank-soal/ai', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-XSRF-TOKEN': cocok ? decodeURIComponent(cocok[1]) : '',
+                    },
+                    body: JSON.stringify({
+                        subject_id: idMapel,
+                        jenis: jenisPilih,
+                        topik,
+                        tingkat,
+                        jumlah: Number.parseInt(jumlah, 10) || 1,
+                    }),
                 }),
-            });
+                { batasTungguMs: 360_000 },
+            );
 
             // 419 = sesi CSRF kedaluwarsa, yang berarti laman ini sudah
             // terlalu lama terbuka. Muat ulang memulihkan tokennya.
@@ -118,13 +130,7 @@ export function GenerateAi({
                 return;
             }
 
-            const isi = (await jawab.json().catch(() => ({}))) as Partial<SoalAi> & {
-                soal?: SoalAi[];
-                kuota?: KuotaAi;
-                pesan?: string;
-                message?: string;
-                errors?: Record<string, string[]>;
-            };
+            const isi = jawab.data;
 
             if (isi.kuota && padaKuotaBerubah) {
                 padaKuotaBerubah(isi.kuota);

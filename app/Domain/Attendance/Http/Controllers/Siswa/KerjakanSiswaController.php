@@ -2,6 +2,7 @@
 
 namespace App\Domain\Attendance\Http\Controllers\Siswa;
 
+use App\Domain\Attendance\Jobs\TerjemahkanSoalAi;
 use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Services\DenyutService;
@@ -13,9 +14,12 @@ use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Support\Ai\GalatPenyedia;
+use App\Support\Ai\TugasAiCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -73,6 +77,8 @@ class KerjakanSiswaController extends SiswaDasar
             'room.eventRoom.room:id,code,name',
         ]);
 
+        $butirAttempt = $this->mesin->butirDenganJawaban($attempt);
+
         return Inertia::render('Siswa/Kerjakan', [
             'peserta' => $this->ringkasPeserta($peserta),
             'attempt' => [
@@ -83,8 +89,8 @@ class KerjakanSiswaController extends SiswaDasar
                 'deadline' => $attempt->deadline_at?->toIso8601String(),
                 'boleh_mundur' => (bool) ($peserta->exam?->allow_back_navigation ?? true),
             ],
-            'butir' => $this->butirUntukSiswa($attempt, $peserta),
-            'progres' => $this->jawaban->progres($attempt),
+            'butir' => $this->butirUntukSiswa($butirAttempt, $peserta),
+            'progres' => $this->jawaban->progresDariKoleksi($butirAttempt),
             'soal_versi' => (int) ($peserta->exam?->updated_at?->getTimestamp() ?? 0),
             'simpan_tiap_detik' => $this->selangSimpan(),
 
@@ -120,15 +126,19 @@ class KerjakanSiswaController extends SiswaDasar
 
     /**
      * Susun daftar butir untuk siswa tanpa kunci, rubrik, atau pembahasan.
+     * Payload soal dasar dibaca dari cache Redis per `(school_id, exam_id)` agar
+     * ribuan siswa tidak men-decode ratusan ribu kolom JSON dari MySQL secara serentak.
      *
+     * @param  \Illuminate\Support\Collection<int, AttemptQuestion>  $butir
      * @return array<int, array<string, mixed>>
      */
-    private function butirUntukSiswa(ExamAttempt $attempt, ExamParticipant $peserta): array
+    private function butirUntukSiswa(\Illuminate\Support\Collection $butir, ExamParticipant $peserta): array
     {
-        $butir = $this->mesin->butir($attempt);
+        $petaSoal = $this->petaSoalUntukSiswa((int) $peserta->school_id, (int) $peserta->exam_id);
 
-        return $butir->map(function (AttemptQuestion $b) use ($peserta) {
-            $soal = $b->soal;
+        return $butir->map(function (AttemptQuestion $b) use ($peserta, $petaSoal) {
+            $soalId = (int) $b->exam_question_id;
+            $soal = $petaSoal[$soalId] ?? null;
 
             if ($soal === null) {
                 // Tetap kirim placeholder jika snapshot hilang agar nomor urut butir berikutnya tidak bergeser.
@@ -149,16 +159,16 @@ class KerjakanSiswaController extends SiswaDasar
             }
 
             return [
-                ...$soal->untukSiswa(),
+                ...$soal['dasar'],
                 'id' => $b->id,
                 'nomor' => $b->display_order,
-                'soal_id' => $soal->id,
+                'soal_id' => $soalId,
                 // Null berarti memakai urutan asli snapshot.
                 'urutan_opsi' => $b->option_order_json,
                 'urutan_butir' => $b->item_order_json,
                 // Susun URL berkas dinamis dengan ID peserta, soal, dan media agar tidak bisa ditebak lintas ujian.
-                'media' => $this->mediaUntukSiswa($soal, $peserta->id),
-                'opsi' => $this->opsiUntukSiswa($soal, $peserta->id),
+                'media' => $this->sisipkanUrlMedia($soal['media'], $peserta->id, $soalId),
+                'opsi' => $this->opsiDenganUrlMedia($soal['opsi'], $peserta->id, $soalId),
                 'jawaban' => $b->jawaban === null ? null : [
                     'isi' => $b->jawaban->answer_json,
                     'versi' => $b->jawaban->version,
@@ -171,37 +181,79 @@ class KerjakanSiswaController extends SiswaDasar
     }
 
     /**
-     * Sisipkan URL berkas dinamis pada media tiap opsi; kembalikan null jika opsi tidak memiliki media.
+     * Muat dan cache peta butir soal siswa-aman (tanpa kunci/rubrik/pembahasan) per ujian.
      *
-     * @return array<int, array<string, mixed>>|null
+     * @return array<int, array{dasar: array<string, mixed>, media: array<int, array<string, mixed>>, opsi: array<int, mixed>|null}>
      */
-    private function opsiUntukSiswa(ExamQuestion $soal, int $pesertaId): ?array
+    private function petaSoalUntukSiswa(int $schoolId, int $examId): array
     {
-        $opsi = $soal->opsi_json;
+        return Cache::remember(
+            ExamQuestion::kunciCacheSiswa($schoolId, $examId),
+            600,
+            function () use ($schoolId, $examId): array {
+                $daftar = ExamQuestion::query()
+                    ->where('school_id', $schoolId)
+                    ->where('exam_id', $examId)
+                    ->get([
+                        'id',
+                        'position',
+                        'bobot',
+                        'jenis',
+                        'judul',
+                        'soal_json',
+                        'opsi_json',
+                        'butir_json',
+                        'skor_json',
+                        'media_json',
+                    ]);
 
+                $peta = [];
+
+                foreach ($daftar as $soal) {
+                    $peta[(int) $soal->id] = [
+                        'dasar' => $soal->untukSiswa(),
+                        'media' => $this->normalisasiMedia($soal->media_json ?? []),
+                        'opsi' => $this->normalisasiOpsi($soal->opsi_json),
+                    ];
+                }
+
+                return $peta;
+            },
+        );
+    }
+
+    /**
+     * @param  array<int, mixed>  $daftar
+     * @return array<int, array<string, mixed>>
+     */
+    private function normalisasiMedia(array $daftar): array
+    {
+        return collect($daftar)
+            ->filter(fn ($m) => is_array($m) && isset($m['id']))
+            ->map(fn (array $m) => [
+                ...$m,
+                'gambar' => str_starts_with((string) ($m['mime'] ?? ''), 'image/'),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, mixed>|null
+     */
+    private function normalisasiOpsi(mixed $opsi): ?array
+    {
         if (! is_array($opsi)) {
             return null;
         }
 
         return collect($opsi)
-            ->map(function ($o) use ($soal, $pesertaId) {
+            ->map(function ($o) {
                 if (! is_array($o)) {
                     return $o;
                 }
 
-                $media = collect($o['media'] ?? [])
-                    ->filter(fn ($m) => is_array($m) && isset($m['id']))
-                    ->map(fn (array $m) => [
-                        ...$m,
-                        'url' => route('siswa.berkas', [
-                            'peserta' => $pesertaId,
-                            'soal' => $soal->id,
-                            'media' => $m['id'],
-                        ]),
-                        'gambar' => str_starts_with((string) ($m['mime'] ?? ''), 'image/'),
-                    ])
-                    ->values()
-                    ->all();
+                $media = $this->normalisasiMedia($o['media'] ?? []);
 
                 return [
                     ...$o,
@@ -212,25 +264,44 @@ class KerjakanSiswaController extends SiswaDasar
     }
 
     /**
-     * Susun penunjuk media butir dengan URL dinamis dan flag gambar dari MIME.
-     *
+     * @param  array<int, array<string, mixed>>  $daftarMedia
      * @return array<int, array<string, mixed>>
      */
-    private function mediaUntukSiswa(ExamQuestion $soal, int $pesertaId): array
+    private function sisipkanUrlMedia(array $daftarMedia, int $pesertaId, int $soalId): array
     {
-        return collect($soal->media_json ?? [])
-            ->filter(fn ($m) => is_array($m) && isset($m['id']))
-            ->map(fn (array $m) => [
+        return array_map(
+            fn (array $m) => [
                 ...$m,
                 'url' => route('siswa.berkas', [
                     'peserta' => $pesertaId,
-                    'soal' => $soal->id,
+                    'soal' => $soalId,
                     'media' => $m['id'],
                 ]),
-                'gambar' => str_starts_with((string) ($m['mime'] ?? ''), 'image/'),
-            ])
-            ->values()
-            ->all();
+            ],
+            $daftarMedia,
+        );
+    }
+
+    /**
+     * @param  array<int, mixed>|null  $opsi
+     * @return array<int, mixed>|null
+     */
+    private function opsiDenganUrlMedia(?array $opsi, int $pesertaId, int $soalId): ?array
+    {
+        if ($opsi === null) {
+            return null;
+        }
+
+        return array_map(function ($o) use ($pesertaId, $soalId) {
+            if (! is_array($o) || empty($o['media'])) {
+                return $o;
+            }
+
+            return [
+                ...$o,
+                'media' => $this->sisipkanUrlMedia($o['media'], $pesertaId, $soalId),
+            ];
+        }, $opsi);
     }
 
     /**
@@ -273,7 +344,7 @@ class KerjakanSiswaController extends SiswaDasar
             'terjawab' => $tersimpan->terjawab(),
             'ditandai' => (bool) $tersimpan->ditandai,
             'progres' => $this->jawaban->progres($attempt),
-            'status' => $attempt->fresh()?->status,
+            'status' => ExamAttempt::query()->whereKey($attempt->id)->value('status'),
         ]);
     }
 
@@ -336,12 +407,49 @@ class KerjakanSiswaController extends SiswaDasar
         }
 
         try {
-            $hasil = $penerjemah->terjemahkan($soal, $infoBahasa['kode'], (int) $peserta->school_id);
+            $tersimpan = $penerjemah->dariCache($soal, $infoBahasa['kode'], (int) $peserta->school_id);
         } catch (GalatPenyedia $e) {
             return response()->json(['pesan' => $e->getMessage()], 422);
         }
 
-        return response()->json($hasil);
+        if ($tersimpan !== null) {
+            return response()->json($tersimpan);
+        }
+
+        $userId = (int) $request->user()->id;
+        $schoolId = (int) $peserta->school_id;
+        $tugasId = TugasAiCache::buatId();
+
+        TugasAiCache::antre($tugasId, $userId, $schoolId);
+
+        TerjemahkanSoalAi::dispatch(
+            $tugasId,
+            $userId,
+            $schoolId,
+            (int) $soal->id,
+            $infoBahasa['kode'],
+        );
+
+        return TugasAiCache::responsSetelahDispatch(
+            $tugasId,
+            $userId,
+            $schoolId,
+            route('siswa.butir.terjemahkan.status', ['peserta' => $peserta->id, 'tugas' => $tugasId], false),
+        );
+    }
+
+    /**
+     * Status polling hasil terjemahan soal yang dijalankan di antrean.
+     */
+    public function terjemahanStatus(Request $request, ExamParticipant $peserta, string $tugas): JsonResponse
+    {
+        $peserta = $this->milikSaya($peserta);
+
+        return TugasAiCache::responsStatus(
+            $tugas,
+            (int) $request->user()->id,
+            (int) $peserta->school_id,
+        );
     }
 
     /**
@@ -388,14 +496,20 @@ class KerjakanSiswaController extends SiswaDasar
         ]);
     }
 
-    /** Timestamp pembaruan terakhir ujian untuk mendeteksi sinkronisasi snapshot soal. */
+    /** Timestamp pembaruan terakhir ujian dari cache Redis untuk mendeteksi sinkronisasi snapshot soal. */
     private function soalVersi(ExamParticipant $peserta): int
     {
-        $diperbarui = Exam::query()
-            ->whereKey($peserta->exam_id)
-            ->value('updated_at');
+        return (int) Cache::remember(
+            ExamQuestion::kunciCacheVersi((int) $peserta->school_id, (int) $peserta->exam_id),
+            600,
+            function () use ($peserta): int {
+                $diperbarui = Exam::query()
+                    ->whereKey($peserta->exam_id)
+                    ->value('updated_at');
 
-        return $diperbarui === null ? 0 : (int) strtotime((string) $diperbarui);
+                return $diperbarui === null ? 0 : (int) strtotime((string) $diperbarui);
+            },
+        );
     }
 
     /**
@@ -427,10 +541,14 @@ class KerjakanSiswaController extends SiswaDasar
             $valid['durasi_ms'] ?? null,
         );
 
+        $terbaru = ExamAttempt::query()
+            ->whereKey($attempt->id)
+            ->first(['id', 'violation_count', 'status']);
+
         return response()->json([
             ...$tindakan->toArray(),
-            'jumlah' => $attempt->fresh()?->violation_count,
-            'status' => $attempt->fresh()?->status,
+            'jumlah' => $terbaru?->violation_count,
+            'status' => $terbaru?->status,
         ]);
     }
 
@@ -445,24 +563,57 @@ class KerjakanSiswaController extends SiswaDasar
     }
 
     /**
-     * Tambahkan delta detik aktif pada butir milik attempt ini.
+     * Tambahkan delta detik aktif pada butir milik attempt ini dalam satu kueri bila > 1 butir.
      *
      * @param  array<int|string, mixed>  $delta
      */
     private function catatDurasiButir(ExamAttempt $attempt, array $delta): void
     {
+        $bersih = [];
+
         foreach ($delta as $butirId => $detik) {
             $id = (int) $butirId;
             $nilai = (int) $detik;
 
-            if ($id <= 0 || $nilai <= 0) {
-                continue;
+            if ($id > 0 && $nilai > 0) {
+                $bersih[$id] = min(3600, $nilai);
             }
+        }
+
+        if ($bersih === []) {
+            return;
+        }
+
+        if (count($bersih) === 1) {
+            $id = array_key_first($bersih);
 
             AttemptQuestion::query()
                 ->where('id', $id)
                 ->where('exam_attempt_id', $attempt->id)
-                ->increment('durasi_detik', min(3600, $nilai));
+                ->increment('durasi_detik', $bersih[$id]);
+
+            return;
         }
+
+        $cases = [];
+        $bindings = [];
+
+        foreach ($bersih as $id => $nilai) {
+            $cases[] = 'WHEN ? THEN ?';
+            $bindings[] = $id;
+            $bindings[] = $nilai;
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($bersih), '?'));
+        $bindings[] = (int) $attempt->school_id;
+        $bindings[] = (int) $attempt->id;
+        array_push($bindings, ...array_keys($bersih));
+
+        $caseSql = implode(' ', $cases);
+
+        DB::update(
+            "UPDATE attempt_questions SET durasi_detik = COALESCE(durasi_detik, 0) + CASE id {$caseSql} ELSE 0 END WHERE school_id = ? AND exam_attempt_id = ? AND id IN ({$placeholders})",
+            $bindings,
+        );
     }
 }
