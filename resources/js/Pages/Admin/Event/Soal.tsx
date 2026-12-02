@@ -40,6 +40,7 @@ import { Chip, Inbox, Kotak, Peringatan, kelasInput } from '@/Components/ui';
  */
 
 type Baris = {
+    question_id: number | null;
     nomor: number;
     kode: string | null;
     judul: string | null;
@@ -130,6 +131,27 @@ export default function EventSoal({
     pilihan,
 }: Props) {
     const [terbuka, setTerbuka] = useState<number | null>(kelompok[0]?.mapel.id ?? null);
+    const [sedangSegarkan, setSedangSegarkan] = useState(false);
+
+    const segarkan = (subjectId?: number | null, questionId?: number | null) => {
+        if (sedangSegarkan) {
+            return;
+        }
+
+        const payload: Record<string, number> = {};
+        if (subjectId) {
+            payload.subject_id = subjectId;
+        }
+        if (questionId) {
+            payload.question_id = questionId;
+        }
+
+        setSedangSegarkan(true);
+        router.post(`/admin/events/${event.id}/mapel/soal/segarkan`, payload, {
+            preserveScroll: true,
+            onFinish: () => setSedangSegarkan(false),
+        });
+    };
 
     // `Partial<Saringan>`, bukan `Partial<Props['filter']>`: di berkas .tsx
     // tanda `<` sesudah sebuah nama dibaca parser sebagai awal elemen JSX,
@@ -204,6 +226,23 @@ export default function EventSoal({
                     nada={angka.diarsipkan + angka.basi > 0 ? 'warn' : undefined}
                 />
             </div>
+
+            {angka.basi > 0 && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-wf border border-warn/40 bg-warn-bg px-3 py-2 text-xs text-warn">
+                    <span>
+                        <b>{angka.basi} butir</b> di bank soal berubah sesudah dibekukan. Siswa
+                        masih melihat salinan lama sampai diperbarui.
+                    </span>
+                    <button
+                        type="button"
+                        disabled={sedangSegarkan}
+                        onClick={() => segarkan()}
+                        className="rounded-wf border border-warn bg-surface px-2.5 py-1 text-xs font-medium text-warn hover:bg-surface-2 disabled:opacity-50"
+                    >
+                        {sedangSegarkan ? 'Memperbarui…' : `Perbarui semua (${angka.basi})`}
+                    </button>
+                </div>
+            )}
 
             {/*
              * Chip penyaring MAPEL - ditambahkan 2026-11-14.
@@ -311,6 +350,8 @@ export default function EventSoal({
                             kelompok={k}
                             idEvent={event.id}
                             terbuka={terbuka === k.mapel.id}
+                            sedangSegarkan={sedangSegarkan}
+                            padaSegarkan={segarkan}
                             padaBuka={() =>
                                 setTerbuka(terbuka === k.mapel.id ? null : k.mapel.id)
                             }
@@ -386,11 +427,15 @@ function KelompokMapel({
     kelompok,
     idEvent,
     terbuka,
+    sedangSegarkan,
+    padaSegarkan,
     padaBuka,
 }: {
     kelompok: Kelompok;
     idEvent: number;
     terbuka: boolean;
+    sedangSegarkan: boolean;
+    padaSegarkan: (subjectId?: number | null, questionId?: number | null) => void;
     padaBuka: () => void;
 }) {
     const k = kelompok;
@@ -488,6 +533,23 @@ function KelompokMapel({
                         </div>
                     )}
 
+                    {k.keadaan === 'terpasang' && k.basi > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-warn-bg/50 px-3 py-2 text-xs text-warn">
+                            <span>
+                                {k.basi} butir mapel ini sudah diedit di bank soal setelah
+                                dibekukan.
+                            </span>
+                            <button
+                                type="button"
+                                disabled={sedangSegarkan}
+                                onClick={() => padaSegarkan(k.mapel.id)}
+                                className="rounded-wf border border-warn/60 bg-surface px-2 py-0.5 text-[11px] font-medium text-warn hover:bg-surface-2 disabled:opacity-50"
+                            >
+                                {sedangSegarkan ? 'Memperbarui…' : 'Perbarui mapel ini'}
+                            </button>
+                        </div>
+                    )}
+
                     {k.baris.length > 0 && (
                         <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs">
@@ -534,7 +596,26 @@ function KelompokMapel({
                                                 {formatPoin(b.poin)}
                                             </td>
                                             <td className="px-2 py-1.5">
-                                                <Keterangan baris={b} />
+                                                <div className="flex items-center gap-1.5">
+                                                    <Keterangan baris={b} />
+                                                    {k.keadaan === 'terpasang' &&
+                                                        b.basi &&
+                                                        b.question_id !== null && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={sedangSegarkan}
+                                                                onClick={() =>
+                                                                    padaSegarkan(
+                                                                        k.mapel.id,
+                                                                        b.question_id,
+                                                                    )
+                                                                }
+                                                                className="rounded-wf border border-warn/60 bg-surface px-1.5 py-0.5 text-[10px] font-medium text-warn hover:bg-warn-bg disabled:opacity-50"
+                                                            >
+                                                                Perbarui
+                                                            </button>
+                                                        )}
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}

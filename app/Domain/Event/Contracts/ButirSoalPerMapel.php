@@ -72,4 +72,12 @@ interface ButirSoalPerMapel
      * }
      */
     public function susun(SchoolEvent $event): array;
+
+    /**
+     * Sinkronkan salinan snapshot (`exam_questions`) dengan isi terbaru di bank soal.
+     *
+     * Memperbarui kolom isi di tempat tanpa menghapus baris snapshot agar
+     * `attempt_questions` dan jawaban siswa yang sedang berjalan tetap utuh.
+     */
+    public function segarkanDariBank(SchoolEvent $event, ?int $subjectId = null, ?int $questionId = null): int;
 }

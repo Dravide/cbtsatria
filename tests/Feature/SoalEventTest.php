@@ -2,9 +2,14 @@
 
 use App\Domain\Academic\Models\AcademicYear;
 use App\Domain\Academic\Models\Subject;
+use App\Domain\Attendance\Models\AttemptQuestion;
+use App\Domain\Attendance\Models\ExamAttempt;
+use App\Domain\Event\Models\EventParticipant;
 use App\Domain\Event\Models\EventSubject;
 use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Models\Exam;
+use App\Domain\Exam\Models\ExamParticipant;
+use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Exam\Services\PembekuPaket;
 use App\Domain\Identity\Models\User;
 use App\Domain\Question\Enums\JenisSoal;
@@ -421,4 +426,121 @@ it('membawa keadaan dan jumlah butir di chip mapel', function () {
     expect($chip['butir'])->toBe(2)
         ->and($chip['keadaan'])->toBe('belum_dibekukan')
         ->and($chip['perlu_diperiksa'])->toBe(1);
+});
+
+/* ==================================================== Segarkan dari bank soal */
+
+it('menyegarkan snapshot yang basi tanpa menghapus id snapshot yang dipakai attempt berjalan', function () {
+    $paket = paketDuaButir($this->guru, $this->mapel);
+    $this->baris->forceFill(['question_package_id' => $paket->id])->save();
+
+    $ujian = Exam::factory()->untukEvent($this->event)->create([
+        'subject_id' => $this->mapel->id,
+        'question_package_id' => $paket->id,
+    ]);
+
+    app(PembekuPaket::class)->bekukan($ujian);
+
+    $snapshotPg = ExamQuestion::query()
+        ->where('exam_id', $ujian->id)
+        ->where('kode', 'Q-PG-1')
+        ->sole();
+
+    $siswa = User::factory()->siswa()->untukSekolah($this->sekolah)->create();
+    $pesertaEvent = EventParticipant::factory()->create([
+        'school_id' => $this->sekolah->id,
+        'event_id' => $this->event->id,
+        'student_id' => $siswa->id,
+    ]);
+    $peserta = ExamParticipant::factory()->create([
+        'school_id' => $this->sekolah->id,
+        'exam_id' => $ujian->id,
+        'event_participant_id' => $pesertaEvent->id,
+        'student_id' => $siswa->id,
+    ]);
+    $attempt = ExamAttempt::create([
+        'school_id' => $this->sekolah->id,
+        'exam_participant_id' => $peserta->id,
+        'attempt_number' => 1,
+        'started_at' => now(),
+        'deadline_at' => now()->addHour(),
+        'status' => ExamAttempt::STATUS_BERJALAN,
+    ]);
+    $butirAttempt = AttemptQuestion::create([
+        'school_id' => $this->sekolah->id,
+        'exam_attempt_id' => $attempt->id,
+        'exam_question_id' => $snapshotPg->id,
+        'display_order' => 1,
+    ]);
+
+    $this->travel(1)->minutes();
+
+    $soalAsli = Question::query()->where('code', 'Q-PG-1')->sole();
+    $soalAsli->forceFill([
+        'title' => 'Konversi 173 ke Biner (Revisi)',
+        'prompt_json' => ['teks' => '<p>Teks soal yang sudah diperbaiki guru</p>'],
+        'answer_key_json' => ['opsi' => ['B']],
+    ])->save();
+
+    masukSoal($this, $this->admin)
+        ->post("/admin/events/{$this->event->id}/mapel/soal/segarkan", [
+            'subject_id' => $this->mapel->id,
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    $snapshotPg->refresh();
+    $butirAttempt->refresh();
+
+    // ID snapshot tetap sama agar attempt_questions yang sedang berjalan tetap valid.
+    expect($butirAttempt->exam_question_id)->toBe($snapshotPg->id)
+        ->and($snapshotPg->judul)->toBe('Konversi 173 ke Biner (Revisi)')
+        ->and($snapshotPg->soal_json)->toBe(['teks' => '<p>Teks soal yang sudah diperbaiki guru</p>'])
+        ->and($snapshotPg->kunci_json)->toBe(['opsi' => ['B']]);
+
+    $props = masukSoal($this, $this->admin)
+        ->get("/admin/events/{$this->event->id}/mapel/soal")
+        ->viewData('page')['props'];
+
+    expect($props['angka']['basi'])->toBe(0)
+        ->and($props['kelompok'][0]['baris'][0]['basi'])->toBeFalse();
+});
+
+it('dapat menyegarkan satu butir tertentu tanpa menyentuh butir lain', function () {
+    $paket = paketDuaButir($this->guru, $this->mapel);
+    $this->baris->forceFill(['question_package_id' => $paket->id])->save();
+
+    $ujian = Exam::factory()->untukEvent($this->event)->create([
+        'subject_id' => $this->mapel->id,
+        'question_package_id' => $paket->id,
+    ]);
+
+    app(PembekuPaket::class)->bekukan($ujian);
+
+    $this->travel(1)->minutes();
+
+    $pg = Question::query()->where('code', 'Q-PG-1')->sole();
+    $uraian = Question::query()->where('code', 'Q-UR-1')->sole();
+
+    $pg->forceFill(['title' => 'Judul PG Baru'])->save();
+    $uraian->forceFill(['title' => 'Judul Uraian Baru'])->save();
+
+    masukSoal($this, $this->admin)
+        ->post("/admin/events/{$this->event->id}/mapel/soal/segarkan", [
+            'subject_id' => $this->mapel->id,
+            'question_id' => $pg->id,
+        ])
+        ->assertRedirect();
+
+    $snapPg = ExamQuestion::query()->where('exam_id', $ujian->id)->where('kode', 'Q-PG-1')->sole();
+    $snapUr = ExamQuestion::query()->where('exam_id', $ujian->id)->where('kode', 'Q-UR-1')->sole();
+
+    expect($snapPg->judul)->toBe('Judul PG Baru')
+        ->and($snapUr->judul)->toBe('Analisis Two Complement');
+});
+
+it('menolak peran selain Admin untuk menyegarkan snapshot soal', function () {
+    masukSoal($this, $this->guru)
+        ->post("/admin/events/{$this->event->id}/mapel/soal/segarkan")
+        ->assertForbidden();
 });

@@ -4,6 +4,7 @@ namespace App\Domain\Event\Http\Controllers;
 
 use App\Domain\Event\Contracts\ButirSoalPerMapel;
 use App\Domain\Event\Models\SchoolEvent;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -152,5 +153,33 @@ class EventSoalController
                 'tingkat' => $semua->pluck('tingkat')->filter()->unique()->sort()->values()->all(),
             ],
         ]);
+    }
+
+    /**
+     * Sinkronkan salinan snapshot ujian dari isi terbaru di bank soal.
+     */
+    public function segarkan(Request $request, SchoolEvent $event, ButirSoalPerMapel $soal): RedirectResponse
+    {
+        Gate::authorize('update', $event);
+
+        $valid = $request->validate([
+            'subject_id' => ['nullable', 'integer', 'min:1'],
+            'question_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $jumlah = $soal->segarkanDariBank(
+            $event,
+            isset($valid['subject_id']) ? (int) $valid['subject_id'] : null,
+            isset($valid['question_id']) ? (int) $valid['question_id'] : null,
+        );
+
+        if ($jumlah === 0) {
+            return back()->with('sukses', 'Snapshot soal sudah sama dengan versi terbaru di bank soal.');
+        }
+
+        return back()->with(
+            'sukses',
+            "{$jumlah} butir snapshot soal diperbarui dari bank soal. Minta siswa menyegarkan (refresh) halaman ujian bila soal sudah terbuka.",
+        );
     }
 }

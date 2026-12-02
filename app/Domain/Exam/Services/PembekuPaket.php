@@ -2,12 +2,14 @@
 
 namespace App\Domain\Exam\Services;
 
+use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Question\Enums\JenisSoal;
 use App\Domain\Question\Models\Question;
 use App\Domain\Question\Models\QuestionOption;
 use App\Domain\Question\Models\QuestionPackage;
+use App\Domain\Question\Models\QuestionPackageItem;
 use App\Domain\Tenancy\Scopes\SchoolScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -264,29 +266,151 @@ class PembekuPaket
                         'question_package_id' => $paketId,
                         'grade_level' => $gradeLevel,
                         'position' => $baris->position ?? $nomor,
-                        'bobot' => $baris->bobotBerlaku(),
                         'question_id' => $soal->id,
                         'kode' => $soal->code,
                         'jenis' => $soal->question_type,
-                        'tingkat' => $soal->difficulty,
-                        'judul' => $soal->title,
-                        'soal_json' => $soal->prompt_json,
-                        'opsi_json' => $this->opsi($soal),
-                        'butir_json' => $this->butir($soal),
-                        'kunci_json' => $soal->answer_key_json,
-                        'rubrik_json' => $this->rubrik($soal),
-                        'skor_json' => $soal->scoring_config_json,
-                        'pembahasan_json' => $soal->explanation_json,
-                        'media_json' => $this->media($soal),
+                        ...$this->muatanSnapshot($soal, $baris->bobotBerlaku()),
                         'dibekukan_pada' => now(),
                     ]);
                 }
             }
 
-            return $ditulis > 0
+        return $ditulis > 0
                 ? $ditulis
                 : ExamQuestion::query()->where('exam_id', $ujian->id)->count();
         });
+    }
+
+    /**
+     * Perbarui salinan snapshot (`exam_questions`) yang sudah dibekukan dari isi terbaru di bank soal.
+     *
+     * Pembaruan dilakukan di tempat (UPDATE, bukan DELETE+INSERT) agar ID snapshot yang sudah
+     * terikat ke `attempt_questions` dan `student_answers` siswa tidak berubah saat ujian berjalan.
+     */
+    public function segarkanDariBank(SchoolEvent $event, ?int $subjectId = null, ?int $questionId = null): int
+    {
+        $eventExamIds = Exam::query()
+            ->where('event_id', $event->id)
+            ->pluck('id');
+
+        if ($eventExamIds->isEmpty()) {
+            return 0;
+        }
+
+        $paketId = $subjectId === null
+            ? null
+            : DB::table('event_subjects')
+                ->where('event_id', $event->id)
+                ->where('subject_id', $subjectId)
+                ->value('question_package_id');
+
+        $examIdsMapel = $subjectId === null
+            ? collect()
+            : Exam::query()
+                ->where('event_id', $event->id)
+                ->where('subject_id', $subjectId)
+                ->pluck('id');
+
+        if ($subjectId !== null && $paketId === null && $examIdsMapel->isEmpty()) {
+            return 0;
+        }
+
+        $snapshots = ExamQuestion::query()
+            ->whereIn('exam_id', $eventExamIds)
+            ->whereNotNull('question_id')
+            ->when($questionId !== null, fn ($q) => $q->where('question_id', $questionId))
+            ->when($subjectId !== null, function ($q) use ($paketId, $examIdsMapel): void {
+                $q->where(function ($sub) use ($paketId, $examIdsMapel): void {
+                    if ($paketId !== null) {
+                        $sub->where('question_package_id', (int) $paketId);
+                    }
+                    if ($examIdsMapel->isNotEmpty()) {
+                        $sub->orWhereIn('exam_id', $examIdsMapel);
+                    }
+                });
+            })
+            ->get();
+
+        if ($snapshots->isEmpty()) {
+            return 0;
+        }
+
+        $soalPeta = Question::query()
+            ->withoutGlobalScope(SchoolScope::class)
+            ->whereIn('id', $snapshots->pluck('question_id')->unique())
+            ->with(['options.media', 'items', 'rubrik', 'media'])
+            ->get()
+            ->keyBy('id');
+
+        $paketIds = $snapshots->pluck('question_package_id')->filter()->unique();
+        $itemPeta = $paketIds->isEmpty()
+            ? collect()
+            : QuestionPackageItem::query()
+                ->withoutGlobalScope(SchoolScope::class)
+                ->whereIn('question_package_id', $paketIds)
+                ->whereIn('question_id', $snapshots->pluck('question_id')->unique())
+                ->get()
+                ->keyBy(fn (QuestionPackageItem $item) => $item->question_package_id.':'.$item->question_id);
+
+        return DB::transaction(function () use ($snapshots, $soalPeta, $itemPeta, $questionId): int {
+            $sekarang = now();
+            $diperbarui = 0;
+
+            foreach ($snapshots as $eq) {
+                $soal = $soalPeta->get((int) $eq->question_id);
+
+                if ($soal === null) {
+                    continue;
+                }
+
+                // Pada penyegaran massal, hanya perbarui butir yang benar-benar lebih baru di bank soal.
+                if (
+                    $questionId === null
+                    && $eq->dibekukan_pada !== null
+                    && $soal->updated_at !== null
+                    && $soal->updated_at->getTimestamp() <= $eq->dibekukan_pada->getTimestamp()
+                ) {
+                    continue;
+                }
+
+                $item = $eq->question_package_id !== null
+                    ? $itemPeta->get($eq->question_package_id.':'.$soal->id)
+                    : null;
+
+                $bobot = $item?->bobotBerlaku() ?? (float) $eq->bobot;
+
+                $eq->forceFill([
+                    ...$this->muatanSnapshot($soal, $bobot),
+                    'dibekukan_pada' => $sekarang,
+                ])->save();
+
+                $diperbarui++;
+            }
+
+            return $diperbarui;
+        });
+    }
+
+    /**
+     * Kolom isi snapshot yang disalin dari bank soal ke `exam_questions`.
+     *
+     * @return array<string, mixed>
+     */
+    private function muatanSnapshot(Question $soal, float $bobot): array
+    {
+        return [
+            'bobot' => $bobot,
+            'tingkat' => $soal->difficulty,
+            'judul' => $soal->title,
+            'soal_json' => $soal->prompt_json,
+            'opsi_json' => $this->opsi($soal),
+            'butir_json' => $this->butir($soal),
+            'kunci_json' => $soal->answer_key_json,
+            'rubrik_json' => $this->rubrik($soal),
+            'skor_json' => $soal->scoring_config_json,
+            'pembahasan_json' => $soal->explanation_json,
+            'media_json' => $this->media($soal),
+        ];
     }
 
     /**

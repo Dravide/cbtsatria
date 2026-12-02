@@ -93,6 +93,11 @@ class ButirSoalEvent implements ButirSoalPerMapel
         ];
     }
 
+    public function segarkanDariBank(SchoolEvent $event, ?int $subjectId = null, ?int $questionId = null): int
+    {
+        return app(PembekuPaket::class)->segarkanDariBank($event, $subjectId, $questionId);
+    }
+
     /**
      * Satu mapel - dan seluruh percabangannya.
      *
@@ -160,6 +165,7 @@ class ButirSoalEvent implements ButirSoalPerMapel
         $jenis = $soal->jenis;
 
         return $this->bentuk($nomor, [
+            'question_id' => $soal->question_id,
             'kode' => $soal->kode,
             'judul' => $soal->judul,
             'jenis' => $jenis,
@@ -235,6 +241,7 @@ class ButirSoalEvent implements ButirSoalPerMapel
         $jenis = $nilai['jenis'];
 
         return [
+            'question_id' => $nilai['question_id'] ?? null,
             'nomor' => $nomor,
             'kode' => $nilai['kode'],
             'judul' => $nilai['judul'],

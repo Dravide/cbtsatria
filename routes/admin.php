@@ -245,6 +245,8 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     // Harus sebelum /mapel/{mapel}/paket agar "soal" tidak di-bind sebagai {mapel}.
     Route::get('/events/{event}/mapel/soal', [EventSoalController::class, 'index'])
         ->name('events.soal');
+    Route::post('/events/{event}/mapel/soal/segarkan', [EventSoalController::class, 'segarkan'])
+        ->name('events.soal.segarkan');
 
     Route::put('/events/{event}/mapel/paket', [PemasanganPaketController::class, 'simpan'])
         ->name('events.mapel.paket');
