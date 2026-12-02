@@ -68,6 +68,8 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/log', [ActivityLogController::class, 'index'])->name('log');
 
     Route::get('/unduhan', [UnduhanController::class, 'index'])->name('unduhan');
+    Route::get('/unduhan/daftar-hadir-pengawas/pdf', [UnduhanController::class, 'daftarHadirPengawas'])
+        ->name('unduhan.daftar-hadir-pengawas');
     Route::get('/unduhan/{jenis}/pdf', [UnduhanController::class, 'pdf'])->name('unduhan.pdf');
 
     Route::patch('/papan', [PengaturanPapanController::class, 'update'])->name('papan');
