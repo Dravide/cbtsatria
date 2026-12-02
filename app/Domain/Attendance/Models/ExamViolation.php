@@ -121,10 +121,13 @@ class ExamViolation extends Model
         // riwayat tidak lagi bisa membedakan penguncian oleh tangga
         // pelanggaran dari keputusan orang.
         'diblokir_admin' => 'Diblokir Admin',
+
+        // Pengerjaan diselesaikan paksa oleh Admin dari papan pemantauan.
+        'diselesaikan_admin' => 'Diselesaikan oleh Admin',
     ];
 
-    /** Jenis yang merupakan tindakan pengawas, bukan perbuatan siswa. */
-    public const JENIS_PENGAWAS = ['kunci_dibuka', 'diblokir_admin'];
+    /** Jenis yang merupakan tindakan pengawas/Admin, bukan perbuatan siswa. */
+    public const JENIS_PENGAWAS = ['kunci_dibuka', 'diblokir_admin', 'diselesaikan_admin'];
 
     protected function casts(): array
     {

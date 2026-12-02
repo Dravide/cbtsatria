@@ -168,38 +168,79 @@ class JawabanService
      */
     public function progres(ExamAttempt $attempt): array
     {
+        $stat = $this->progresMassal((int) $attempt->school_id, [(int) $attempt->id])[(int) $attempt->id] ?? [
+            'total' => 0,
+            'terjawab' => 0,
+            'kosong' => 0,
+            'ditandai' => 0,
+        ];
+
+        return [
+            ...$stat,
+            'ringkas' => $stat['terjawab'].' / '.$stat['total'].' terjawab',
+        ];
+    }
+
+    /**
+     * Hitung progres soal masuk secara massal untuk daftar attempt sekaligus dalam satu query.
+     *
+     * @param  array<int, int>  $attemptIds
+     * @return array<int, array{total: int, terjawab: int, kosong: int, ditandai: int}>
+     */
+    public function progresMassal(int $schoolId, array $attemptIds): array
+    {
+        if ($attemptIds === []) {
+            return [];
+        }
+
+        $hasil = [];
+        foreach ($attemptIds as $id) {
+            $hasil[(int) $id] = [
+                'total' => 0,
+                'terjawab' => 0,
+                'kosong' => 0,
+                'ditandai' => 0,
+            ];
+        }
+
         // JOIN eksplisit memakai indeks komposit `attempt_soal_indeks` (school_id, exam_attempt_id)
-        // dan `jawaban_unik` (school_id, attempt_question_id), menggantikan subquery IN tanpa school_id.
+        // dan `jawaban_unik` (school_id, attempt_question_id).
         $baris = DB::table('attempt_questions')
             ->leftJoin('student_answers', function ($join): void {
                 $join->on('student_answers.attempt_question_id', '=', 'attempt_questions.id')
                     ->on('student_answers.school_id', '=', 'attempt_questions.school_id');
             })
-            ->where('attempt_questions.school_id', $attempt->school_id)
-            ->where('attempt_questions.exam_attempt_id', $attempt->id)
-            ->get(['student_answers.answer_json', 'student_answers.ditandai']);
-
-        $total = $baris->count();
-        $terjawab = 0;
-        $ditandai = 0;
+            ->where('attempt_questions.school_id', $schoolId)
+            ->whereIn('attempt_questions.exam_attempt_id', $attemptIds)
+            ->get([
+                'attempt_questions.exam_attempt_id',
+                'student_answers.answer_json',
+                'student_answers.ditandai',
+            ]);
 
         foreach ($baris as $b) {
+            $aid = (int) $b->exam_attempt_id;
+
+            if (! isset($hasil[$aid])) {
+                continue;
+            }
+
+            $hasil[$aid]['total']++;
+
             if ($b->answer_json !== null && StudentAnswer::isiTerjawab($b->answer_json)) {
-                $terjawab++;
+                $hasil[$aid]['terjawab']++;
             }
 
             if ((bool) $b->ditandai) {
-                $ditandai++;
+                $hasil[$aid]['ditandai']++;
             }
         }
 
-        return [
-            'total' => $total,
-            'terjawab' => $terjawab,
-            'kosong' => max(0, $total - $terjawab),
-            'ditandai' => $ditandai,
-            'ringkas' => $terjawab.' / '.$total.' terjawab',
-        ];
+        foreach ($hasil as $aid => $stat) {
+            $hasil[$aid]['kosong'] = max(0, $stat['total'] - $stat['terjawab']);
+        }
+
+        return $hasil;
     }
 
     /**

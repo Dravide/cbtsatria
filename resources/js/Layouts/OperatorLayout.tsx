@@ -43,6 +43,7 @@ export default function OperatorLayout({ judul, breadcrumb, aksi, children }: Pr
             judul: 'Operasional Hari-H',
             item: [
                 { label: 'Beranda', href: '/operator', awalan: false, ikon: 'dashboard' },
+                { label: 'Pengerjaan Siswa', href: '/admin/pengerjaan', awalan: false, ikon: 'denyut' },
                 { label: 'Kontrol Sesi & Token', ...butuhEvent('token'), awalan: false, ikon: 'kunci' },
                 { label: 'Pantau Semua Ruang', ...butuhEvent('monitoring'), awalan: false, ikon: 'denyut' },
                 {

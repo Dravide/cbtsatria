@@ -20,6 +20,7 @@ use App\Domain\Admin\Http\Controllers\UserExportController;
 use App\Domain\Admin\Http\Controllers\UserImportController;
 use App\Domain\Attendance\Http\Controllers\PantauPublikController;
 use App\Domain\Attendance\Http\Controllers\PemantauanEventController;
+use App\Domain\Attendance\Http\Controllers\PengerjaanAdminController;
 use App\Domain\Attendance\Http\Controllers\SinyalRuangAdminController;
 use App\Domain\Event\Http\Controllers\EventAnnouncementController;
 use App\Domain\Event\Http\Controllers\EventCommitteeController;
@@ -406,6 +407,12 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/laporan', [LaporanController::class, 'index'])->name('laporan');
     Route::post('/laporan', [LaporanController::class, 'mintaEkspor'])->name('laporan.ekspor');
     Route::get('/laporan/berkas/{ekspor}', [LaporanController::class, 'unduh'])->name('laporan.unduh');
+
+    Route::get('/pengerjaan', [PengerjaanAdminController::class, 'index'])->name('pengerjaan');
+    Route::post('/pengerjaan/{attempt}/reset', [PengerjaanAdminController::class, 'reset'])->name('pengerjaan.reset');
+    Route::post('/pengerjaan/{attempt}/hentikan', [PengerjaanAdminController::class, 'hentikan'])->name('pengerjaan.hentikan');
+    Route::post('/pengerjaan/{attempt}/buka', [PengerjaanAdminController::class, 'bukaKunci'])->name('pengerjaan.buka');
+    Route::post('/pengerjaan/{attempt}/selesaikan', [PengerjaanAdminController::class, 'selesaikan'])->name('pengerjaan.selesaikan');
 
     Route::get('/', DashboardController::class)->name('dashboard');
 });

@@ -240,6 +240,7 @@ export default function Dashboard({
 
                             <div className="flex flex-wrap gap-1.5 pt-1">
                                 {[
+                                    ['Pengerjaan Siswa', '/admin/pengerjaan'],
                                     ['Monitoring', `/admin/events/${eventAktif.id}/monitoring`],
                                     ['Siswa Terkunci', `/admin/events/${eventAktif.id}/monitoring/terkunci`],
                                     ['Jadwal & Sesi', `/admin/events/${eventAktif.id}/jadwal`],

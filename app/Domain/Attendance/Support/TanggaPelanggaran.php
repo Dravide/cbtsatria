@@ -86,11 +86,12 @@ final class TanggaPelanggaran
      */
     public const TINGKAT = [
         'klik_kanan' => 0,
-        // Dua tindakan ORANG, bukan perbuatan siswa - lihat
-        // ExamViolation::JENIS_PENGAWAS. Tingkatnya 0 supaya keduanya tidak
+        // Tiga tindakan ORANG, bukan perbuatan siswa - lihat
+        // ExamViolation::JENIS_PENGAWAS. Tingkatnya 0 supaya ketiganya tidak
         // pernah menggeser tangga milik anaknya.
         'kunci_dibuka' => 0,
         'diblokir_admin' => 0,
+        'diselesaikan_admin' => 0,
         'pindah_tab' => 1,
         'keluar_layar_penuh' => 1,
         'jaringan' => 1,

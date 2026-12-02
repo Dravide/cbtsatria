@@ -3,6 +3,7 @@
 namespace App\Domain\Attendance\Services;
 
 use App\Domain\Attendance\Contracts\PenghapusHasil;
+use App\Domain\Attendance\Contracts\PenilaiPengerjaan;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Models\ExamViolation;
 use App\Domain\Attendance\Support\TanggaPelanggaran;
@@ -47,7 +48,10 @@ use RuntimeException;
  */
 class PengendaliPengerjaan
 {
-    public function __construct(private readonly PenghapusHasil $penghapus) {}
+    public function __construct(
+        private readonly PenghapusHasil $penghapus,
+        private readonly PenilaiPengerjaan $penilai,
+    ) {}
 
     /**
      * Batalkan satu pengerjaan supaya pesertanya mengulang dari awal.
@@ -121,6 +125,48 @@ class PengendaliPengerjaan
                 'pesan' => $pesan,
             ], $pelakuId);
         });
+    }
+
+    /**
+     * Selesaikan pengerjaan siswa oleh Admin (melewati batas waktu minimal) lalu hitung nilainya.
+     *
+     * Berlaku untuk attempt yang masih `berjalan` maupun yang sedang `dikunci`.
+     */
+    public function selesaikan(ExamAttempt $attempt, string $alasan, string $pelaku, ?int $pelakuId): ExamAttempt
+    {
+        if (! in_array($attempt->status, [ExamAttempt::STATUS_BERJALAN, ExamAttempt::STATUS_DIKUNCI], true)) {
+            throw new RuntimeException('Hanya pengerjaan yang sedang berjalan atau terkunci yang dapat diselesaikan Admin.');
+        }
+
+        $selesai = DB::transaction(function () use ($attempt, $alasan, $pelaku, $pelakuId): ExamAttempt {
+            $terkunci = ExamAttempt::query()
+                ->whereKey($attempt->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! in_array($terkunci->status, [ExamAttempt::STATUS_BERJALAN, ExamAttempt::STATUS_DIKUNCI], true)) {
+                throw new RuntimeException('Hanya pengerjaan yang sedang berjalan atau terkunci yang dapat diselesaikan Admin.');
+            }
+
+            $terkunci->forceFill([
+                'status' => ExamAttempt::STATUS_DIKIRIM,
+                'submitted_at' => now(),
+                'lock_reason' => null,
+                'locked_at' => null,
+            ])->save();
+
+            $this->catatTindakan($terkunci, 'diselesaikan_admin', $pelaku, [
+                'tindakan' => 'selesaikan',
+                'alasan' => $alasan,
+            ], $pelakuId);
+
+            return $terkunci;
+        });
+
+        // Hitung nilai setelah status `dikirim` tersimpan dan transaksi selesai.
+        $this->penilai->nilai($selesai);
+
+        return $selesai;
     }
 
     /**

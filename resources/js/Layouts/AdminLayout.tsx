@@ -142,6 +142,12 @@ export default function AdminLayout({ judul, breadcrumb, aksi, children }: Props
                     awalan: false,
                     ikon: 'bendera',
                 },
+                {
+                    label: 'Pengerjaan Siswa',
+                    href: '/admin/pengerjaan',
+                    awalan: false,
+                    ikon: 'denyut',
+                },
             ],
         },
     ];
