@@ -5,6 +5,7 @@ use App\Domain\Academic\Models\Semester;
 use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Models\ExamViolation;
+use App\Domain\Exam\Enums\StatusSesi;
 use App\Domain\Grading\Models\ExamResult;
 use App\Domain\Identity\Models\User;
 use App\Domain\Question\Enums\JenisSoal;
@@ -92,7 +93,7 @@ it('menampilkan satu sesi aktif secara bawaan agar tidak menumpuk dan bisa berpi
     mulaiAttempt($this, $siswa1, $peserta1, $paket1['token']);
 
     $sesi1 = $paket1['sesi'];
-    $sesi1->forceFill(['status' => \App\Domain\Exam\Enums\StatusSesi::Selesai])->save();
+    $sesi1->forceFill(['status' => StatusSesi::Selesai])->save();
     attemptBerjalan($peserta1)->forceFill([
         'status' => ExamAttempt::STATUS_DIKIRIM,
         'submitted_at' => now(),
@@ -266,4 +267,65 @@ it('menolak non-admin dan mengembalikan 404 untuk sekolah lain', function () {
     $this->actingAs($adminLain)
         ->post("/admin/pengerjaan/{$attempt->id}/selesaikan", ['alasan' => 'Lintas sekolah'])
         ->assertNotFound();
+});
+
+it('mendukung filter gabungan dan partial reload tanpa memuat ulang opsi sesi', function () {
+    $paket = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin, [], 2);
+    [$siswa1, $siswa2] = $paket['siswa'];
+    [$peserta1, $peserta2] = $paket['peserta'];
+
+    verifikasiHadir($this, $paket['pengawas'], $paket['ruang'][0], $peserta1);
+    verifikasiHadir($this, $paket['pengawas'], $paket['ruang'][0], $peserta2);
+
+    mulaiAttempt($this, $siswa1, $peserta1, $paket['token']);
+    mulaiAttempt($this, $siswa2, $peserta2, $paket['token']);
+
+    $attempt1 = attemptBerjalan($peserta1);
+    $butirPg = AttemptQuestion::query()
+        ->where('exam_attempt_id', $attempt1->id)
+        ->whereHas('soal', fn ($q) => $q->where('jenis', JenisSoal::PilihanGanda->value))
+        ->firstOrFail();
+
+    app(SchoolResolver::class)->forget();
+    $this->actingAs($siswa1)
+        ->postJson("/siswa/ujian/{$peserta1->id}/butir/{$butirPg->id}", [
+            'isi' => ['opsi' => ['a']],
+        ])
+        ->assertOk();
+
+    // Uji filter gabungan event_id + ruang_id + sesi_id + status + cari (pastikan tidak ada ambiguitas kolom JOIN).
+    app(SchoolResolver::class)->forget();
+    $query = http_build_query([
+        'event_id' => $paket['event']->id,
+        'ruang_id' => $paket['ruang'][0]->id,
+        'sesi_id' => $paket['sesi']->id,
+        'status' => ExamAttempt::STATUS_BERJALAN,
+        'cari' => $siswa1->name,
+    ]);
+
+    $awal = $this->actingAs($this->admin)
+        ->get('/admin/pengerjaan?'.$query)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Admin/Pengerjaan/Index')
+            ->has('opsi.sesi', 1)
+            ->has('pengerjaan.data', 1)
+            ->where('pengerjaan.data.0.nama', $siswa1->name)
+            ->where('pengerjaan.data.0.soal_masuk', 1));
+
+    $versi = (string) ($awal->viewData('page')['version'] ?? '');
+
+    // Uji partial reload auto-refresh (only: pengerjaan, angka, sesi_aktif) tanpa menghitung opsi.
+    $this->actingAs($this->admin)
+        ->get('/admin/pengerjaan?sesi_id='.$paket['sesi']->id, [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => $versi,
+            'X-Inertia-Partial-Component' => 'Admin/Pengerjaan/Index',
+            'X-Inertia-Partial-Data' => 'pengerjaan,angka,sesi_aktif',
+        ])
+        ->assertOk()
+        ->assertJsonMissingPath('props.opsi')
+        ->assertJsonPath('props.sesi_aktif.id', $paket['sesi']->id)
+        ->assertJsonPath('props.angka.total', 2)
+        ->assertJsonCount(2, 'props.pengerjaan.data');
 });

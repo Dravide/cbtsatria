@@ -169,7 +169,7 @@ export default function PengerjaanIndex({ pengerjaan, sesi_aktif, angka, filters
         setMenyegarkan(true);
 
         router.reload({
-            only: ['pengerjaan', 'angka', 'sesi_aktif', 'opsi'],
+            only: ['pengerjaan', 'angka', 'sesi_aktif'],
             onSuccess: () => {
                 setDiperbaruiPada(
                     new Date().toLocaleTimeString('id-ID', {

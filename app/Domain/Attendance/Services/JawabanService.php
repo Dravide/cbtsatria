@@ -5,6 +5,7 @@ namespace App\Domain\Attendance\Services;
 use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Models\StudentAnswer;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -203,10 +204,23 @@ class JawabanService
             ];
         }
 
-        // JOIN eksplisit memakai indeks komposit `attempt_soal_indeks` (school_id, exam_attempt_id)
-        // dan `jawaban_unik` (school_id, attempt_question_id).
+        // Hitung total butir per attempt langsung di SQL (maks 1 baris per attempt).
+        $totalPerAttempt = DB::table('attempt_questions')
+            ->where('school_id', $schoolId)
+            ->whereIn('exam_attempt_id', $attemptIds)
+            ->groupBy('exam_attempt_id')
+            ->selectRaw('exam_attempt_id, COUNT(*) as total')
+            ->pluck('total', 'exam_attempt_id');
+
+        foreach ($totalPerAttempt as $aid => $total) {
+            if (isset($hasil[(int) $aid])) {
+                $hasil[(int) $aid]['total'] = (int) $total;
+            }
+        }
+
+        // INNER JOIN agar butir yang belum pernah disentuh siswa tidak ikut ditransfer.
         $baris = DB::table('attempt_questions')
-            ->leftJoin('student_answers', function ($join): void {
+            ->join('student_answers', function ($join): void {
                 $join->on('student_answers.attempt_question_id', '=', 'attempt_questions.id')
                     ->on('student_answers.school_id', '=', 'attempt_questions.school_id');
             })
@@ -224,8 +238,6 @@ class JawabanService
             if (! isset($hasil[$aid])) {
                 continue;
             }
-
-            $hasil[$aid]['total']++;
 
             if ($b->answer_json !== null && StudentAnswer::isiTerjawab($b->answer_json)) {
                 $hasil[$aid]['terjawab']++;
@@ -246,10 +258,10 @@ class JawabanService
     /**
      * Hitung progres langsung dari koleksi butir+jawaban yang sudah dimuat halaman `Kerjakan`.
      *
-     * @param  \Illuminate\Support\Collection<int, AttemptQuestion>  $butir
+     * @param  Collection<int, AttemptQuestion>  $butir
      * @return array{total: int, terjawab: int, kosong: int, ditandai: int, ringkas: string}
      */
-    public function progresDariKoleksi(\Illuminate\Support\Collection $butir): array
+    public function progresDariKoleksi(Collection $butir): array
     {
         $total = $butir->count();
         $terjawab = 0;
