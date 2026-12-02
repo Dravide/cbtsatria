@@ -3,15 +3,13 @@
 namespace App\Domain\Grading\Http\Controllers\Guru;
 
 use App\Domain\Academic\Models\SchoolClass;
-use App\Domain\Academic\Models\TeachingAssignment;
 use App\Domain\Attendance\Models\StudentAnswer;
-use App\Domain\Event\Models\EventClass;
-use App\Domain\Event\Models\EventTeacherAssignment;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Grading\Jobs\UsulkanKoreksiAi;
 use App\Domain\Grading\Models\EssayGrading;
 use App\Domain\Grading\Services\PenilaiUraian;
+use App\Domain\Grading\Support\AmpuanKelasGuru;
 use App\Domain\Grading\Support\UjianGuru;
 use App\Domain\Tenancy\Services\PengaturanAiSekolah;
 use App\Support\Ai\TugasAiCache;
@@ -85,8 +83,8 @@ class KoreksiController
         $kelasParam = trim((string) $request->query('kelas', ''));
         $kelasId = ctype_digit($kelasParam) && (int) $kelasParam > 0 ? (int) $kelasParam : null;
 
-        $ampuan = $this->ampuanGuru((int) $user->id);
-        $kelasDiampuIds = $this->idKelasDariAmpuan($ampuan, $mapel !== '' ? $mapel : null);
+        $ampuan = AmpuanKelasGuru::daftar((int) $user->id);
+        $kelasDiampuIds = AmpuanKelasGuru::idKelasDari($ampuan, $mapel !== '' ? $mapel : null);
         $kelasTidakDiampu = $kelasId !== null && ! in_array($kelasId, $kelasDiampuIds, true);
 
         $daftar = UjianGuru::untuk($user->id)->orderByDesc('id')->get();
@@ -97,28 +95,7 @@ class KoreksiController
                 ->values();
         }
 
-        $daftar->loadMissing('classes:id,exam_id,class_id');
-        $eventClasses = EventClass::query()
-            ->whereIn('event_id', $daftar->pluck('event_id')->filter()->unique()->all())
-            ->get(['event_id', 'class_id'])
-            ->groupBy('event_id');
-
-        $kelasPerUjian = [];
-
-        foreach ($daftar as $satu) {
-            $eventIds = ($eventClasses->get($satu->event_id) ?? collect())
-                ->pluck('class_id')
-                ->map(fn ($id) => (int) $id)
-                ->all();
-
-            $idsUjian = $this->kelasDiampuIdsUntukUjian((int) $user->id, $satu, $ampuan, $eventIds);
-
-            if ($kelasId !== null) {
-                $kelasPerUjian[$satu->id] = in_array($kelasId, $idsUjian, true) ? [$kelasId] : [];
-            } else {
-                $kelasPerUjian[$satu->id] = $idsUjian;
-            }
-        }
+        $kelasPerUjian = AmpuanKelasGuru::petaUntukUjianBanyak((int) $user->id, $daftar, $ampuan, $kelasId);
 
         // Ringkasannya dihitung untuk SELURUH ujian Guru ini dalam tiga
         // kueri, bukan tiga kueri per ujian. Dengan dua belas ujian, versi
@@ -835,122 +812,13 @@ class KoreksiController
     }
 
     /**
-     * Mata pelajaran dan kelas yang diampu guru, dikelompokkan per nama mapel.
-     *
-     * @return array<int, array{mapel: string, kelas: array<int, array{id: string, label: string}>}>
-     */
-    private function ampuanGuru(int $guruId): array
-    {
-        $kelompok = [];
-
-        $tambah = function (?string $namaMapel, ?SchoolClass $kelas) use (&$kelompok): void {
-            $nama = trim((string) $namaMapel);
-
-            if ($nama === '') {
-                return;
-            }
-
-            if (! isset($kelompok[$nama])) {
-                $kelompok[$nama] = [];
-            }
-
-            if ($kelas !== null) {
-                $kelompok[$nama][(int) $kelas->id] = [
-                    'id' => (string) $kelas->id,
-                    'label' => $kelas->name,
-                ];
-            }
-        };
-
-        TeachingAssignment::query()
-            ->where('teacher_id', $guruId)
-            ->with(['subject:id,name', 'kelas:id,name'])
-            ->get()
-            ->each(fn (TeachingAssignment $t) => $tambah($t->subject?->name, $t->kelas));
-
-        EventTeacherAssignment::query()
-            ->where('teacher_id', $guruId)
-            ->with(['subject:id,name', 'kelas:id,name'])
-            ->get()
-            ->each(fn (EventTeacherAssignment $e) => $tambah($e->subject?->name, $e->kelas));
-
-        ksort($kelompok, SORT_NATURAL | SORT_FLAG_CASE);
-
-        $hasil = [];
-
-        foreach ($kelompok as $mapel => $daftarKelas) {
-            $kelas = array_values($daftarKelas);
-            usort($kelas, fn (array $a, array $b) => strnatcasecmp($a['label'], $b['label']));
-
-            $hasil[] = [
-                'mapel' => $mapel,
-                'kelas' => $kelas,
-            ];
-        }
-
-        return $hasil;
-    }
-
-    /**
-     * @param  array<int, array{mapel: string, kelas: array<int, array{id: string, label: string}>}>  $ampuan
-     * @return array<int, int>
-     */
-    private function idKelasDariAmpuan(array $ampuan, ?string $mapel): array
-    {
-        $ids = [];
-
-        foreach ($ampuan as $satu) {
-            if ($mapel !== null && $satu['mapel'] !== $mapel) {
-                continue;
-            }
-
-            foreach ($satu['kelas'] as $k) {
-                $ids[] = (int) $k['id'];
-            }
-        }
-
-        return array_values(array_unique($ids));
-    }
-
-    /**
      * Daftar ID kelas diampu guru untuk satu ujian.
      *
-     * @param  array<int, array{mapel: string, kelas: array<int, array{id: string, label: string}>}>|null  $ampuan
-     * @param  array<int, int>|null  $eventClassIds
      * @return array<int, int>
      */
-    private function kelasDiampuIdsUntukUjian(
-        int $guruId,
-        Exam $ujian,
-        ?array $ampuan = null,
-        ?array $eventClassIds = null,
-    ): array {
-        $namaMapel = $ujian->subject?->name;
-        $ampuan ??= $this->ampuanGuru($guruId);
-        $ids = $namaMapel !== null ? $this->idKelasDariAmpuan($ampuan, $namaMapel) : [];
-
-        $ujian->loadMissing('classes:id,exam_id,class_id');
-        $examClassIds = $ujian->classes
-            ->pluck('class_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        $cakupanKelasUjian = $examClassIds !== []
-            ? $examClassIds
-            : ($eventClassIds ?? EventClass::query()
-                ->where('event_id', $ujian->event_id)
-                ->pluck('class_id')
-                ->map(fn ($id) => (int) $id)
-                ->all());
-
-        if ($ids !== []) {
-            return $cakupanKelasUjian !== []
-                ? array_values(array_intersect($ids, $cakupanKelasUjian))
-                : $ids;
-        }
-
-        // Cadangan bila penugasan hanya lewat EventTeacherAssignment tanpa class_id.
-        return $cakupanKelasUjian;
+    private function kelasDiampuIdsUntukUjian(int $guruId, Exam $ujian): array
+    {
+        return AmpuanKelasGuru::untukUjianIds($guruId, $ujian);
     }
 
     /**
@@ -960,21 +828,7 @@ class KoreksiController
      */
     private function kelasDiampuUntukUjian(int $guruId, Exam $ujian): array
     {
-        $terpakai = $this->kelasDiampuIdsUntukUjian($guruId, $ujian);
-
-        if ($terpakai === []) {
-            return [];
-        }
-
-        $kelas = SchoolClass::query()
-            ->whereIn('id', $terpakai)
-            ->get(['id', 'name'])
-            ->map(fn (SchoolClass $k) => ['id' => (string) $k->id, 'label' => $k->name])
-            ->all();
-
-        usort($kelas, fn (array $a, array $b) => strnatcasecmp($a['label'], $b['label']));
-
-        return $kelas;
+        return AmpuanKelasGuru::opsiKelasUjian($guruId, $ujian);
     }
 
     /**

@@ -2,15 +2,14 @@
 
 namespace App\Domain\Grading\Http\Controllers\Guru;
 
-use App\Domain\Academic\Models\SchoolClass;
 use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Support\RingkasJawaban;
-use App\Domain\Event\Models\EventClass;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Grading\Models\ExamResult;
 use App\Domain\Grading\Services\EksporNilai;
+use App\Domain\Grading\Support\AmpuanKelasGuru;
 use App\Domain\Grading\Support\UjianGuru;
 use App\Domain\Tenancy\Support\PengaturanBawaan;
 use App\Support\TabelQuery;
@@ -63,8 +62,9 @@ class NilaiController
 
         $user = $request->user();
         $daftar = UjianGuru::untuk($user->id)->orderByDesc('id')->get();
+        $kelasPerUjian = AmpuanKelasGuru::petaUntukUjianBanyak((int) $user->id, $daftar);
 
-        $ringkas = $this->ringkasBanyak($daftar->pluck('id')->all());
+        $ringkas = $this->ringkasBanyak($daftar->pluck('id')->all(), $kelasPerUjian);
         $kkm = $this->kkm();
 
         $ujian = $daftar
@@ -92,6 +92,7 @@ class NilaiController
 
         $guru = $request->user();
         $ujian = UjianGuru::satu($guru->id, $ujian->id);
+        $kelasDiampuIds = AmpuanKelasGuru::untukUjianIds((int) $guru->id, $ujian);
 
         $kkm = $this->kkm();
 
@@ -119,10 +120,6 @@ class NilaiController
         // halaman berisi tiga baris dari lima puluh.
         $kelas = $request->query('kelas');
 
-        if ($kelas !== null && $kelas !== '') {
-            $hasil->whereHas('pengerjaan.penempatan.pesertaEvent', fn ($q) => $q->where('class_id', $kelas));
-        }
-
         // ------------------------------------------------------------------
         // Pengurutan menurut nama dan kelas menuntut JOIN, bukan subkueri
         // ------------------------------------------------------------------
@@ -141,6 +138,9 @@ class NilaiController
             ->leftJoin('event_participants as evp', 'evp.id', '=', 'ep.event_participant_id')
             ->leftJoin('users as s', 's.id', '=', 'evp.student_id')
             ->leftJoin('classes as k', 'k.id', '=', 'evp.class_id')
+            // Batasi hanya ke kelas yang benar-benar diampu guru ini (bukan lintas tingkat/kelas lain).
+            ->whereIn('evp.class_id', $kelasDiampuIds)
+            ->when($kelas !== null && $kelas !== '', fn ($q) => $q->where('evp.class_id', $kelas))
             ->select('exam_results.*');
 
         $halaman = TabelQuery::buat(
@@ -162,7 +162,7 @@ class NilaiController
             kunciStabil: 'exam_results.id',
         );
 
-        $ringkas = $this->ringkasBanyak([$ujian->id])[$ujian->id];
+        $ringkas = $this->ringkasBanyak([$ujian->id], [$ujian->id => $kelasDiampuIds])[$ujian->id];
 
         return Inertia::render('Guru/Nilai/Ujian', [
             'ujian' => [
@@ -217,18 +217,8 @@ class NilaiController
                 'urut' => (string) $request->query('urut', 'exam_results.id'),
                 'arah' => strtolower((string) $request->query('arah', 'asc')) === 'desc' ? 'desc' : 'asc',
             ],
-            // Kelas yang memang peserta event ini - bukan seluruh kelas
-            // sekolah. Penyaring yang menawarkan kelas yang tidak ikut event
-            // akan selalu menghasilkan daftar kosong, dan Guru yang memilihnya
-            // akan mengira nilainya hilang.
-            'kelas' => SchoolClass::query()
-                ->whereIn('id', EventClass::query()
-                    ->where('event_id', $ujian->event_id)
-                    ->select('class_id'))
-                ->orderBy('name')
-                ->get(['id', 'name'])
-                ->map(fn (SchoolClass $k) => ['id' => (string) $k->id, 'label' => $k->name])
-                ->all(),
+            // Hanya kelas yang diampu guru pada ujian ini.
+            'kelas' => AmpuanKelasGuru::opsiKelasUjian((int) $guru->id, $ujian),
         ]);
     }
 
@@ -263,6 +253,7 @@ class NilaiController
 
         $guru = $request->user();
         $ujian = UjianGuru::satu($guru->id, $ujian->id);
+        $kelasDiampuIds = AmpuanKelasGuru::untukUjianIds((int) $guru->id, $ujian);
 
         $kelas = $request->query('kelas');
         $kelas = is_string($kelas) && $kelas !== '' ? $kelas : null;
@@ -278,6 +269,10 @@ class NilaiController
                 'pengerjaan.penempatan.pesertaEvent.student:id,name,username',
                 'pengerjaan.penempatan.pesertaEvent.kelas:id,name',
             ])
+            ->whereHas(
+                'pengerjaan.penempatan.pesertaEvent',
+                fn ($s) => $s->whereIn('class_id', $kelasDiampuIds),
+            )
             ->when($kelas !== null, fn ($q) => $q->whereHas(
                 'pengerjaan.penempatan.pesertaEvent',
                 fn ($s) => $s->where('class_id', $kelas),
@@ -372,6 +367,13 @@ class NilaiController
             'pesertaEvent:id,student_id,class_id',
             'pesertaEvent.kelas:id,name',
         ]);
+
+        $kelasDiampuIds = AmpuanKelasGuru::untukUjianIds((int) $guru->id, $ujian);
+        $kelasSiswa = $peserta->pesertaEvent?->class_id;
+
+        if ($kelasSiswa === null ? $kelasDiampuIds === [] : ! in_array((int) $kelasSiswa, $kelasDiampuIds, true)) {
+            abort(404);
+        }
 
         $attempt = ExamAttempt::query()
             ->where('exam_participant_id', $peserta->id)
@@ -656,17 +658,13 @@ class NilaiController
     /* ------------------------------------------------------------ Pembantu */
 
     /**
-     * Ringkasan hasil untuk sekumpulan ujian - empat KPI plate 07.
-     *
-     * Rata-rata, tertinggi, dan jumlah remedial dihitung dari baris yang
-     * SUDAH FINAL saja. Mamasukkan hasil yang masih menunggu koreksi ke
-     * rata-rata berarti rata-rata kelas berubah setiap kali satu uraian
-     * dikoreksi - dan Guru yang membacanya akan mengira kelasnya memburuk.
+     * Ringkasan hasil untuk sekumpulan ujian - empat KPI plate 07, disaring ke kelas diampu.
      *
      * @param  array<int, int>  $ujianIds
-     * @return array<int, array{siapa: int, hasil: int, rata_rata: float|null, tertinggi: float|null, remedial: int, belum_final: int}>
+     * @param  array<int, array<int, int>>  $kelasPerUjian  [exam_id => class_id[]]
+     * @return array<int, array{hasil: int, rata_rata: float|null, tertinggi: float|null, remedial: int, belum_final: int}>
      */
-    private function ringkasBanyak(array $ujianIds): array
+    private function ringkasBanyak(array $ujianIds, array $kelasPerUjian = []): array
     {
         if ($ujianIds === []) {
             return [];
@@ -674,17 +672,46 @@ class NilaiController
 
         $kkm = $this->kkm();
 
-        $seluruh = ExamResult::query()
-            ->join('exam_attempts', 'exam_attempts.id', '=', 'exam_results.exam_attempt_id')
-            ->join('exam_participants', 'exam_participants.id', '=', 'exam_attempts.exam_participant_id')
-            ->join('exams', 'exams.id', '=', 'exam_participants.exam_id')
-            ->whereIn('exams.id', $ujianIds)
-            ->selectRaw('exams.id as ujian_id, exam_results.final_percentage, exam_results.pending_essays')
-            ->get();
-
         $hasil = [];
 
         foreach ($ujianIds as $id) {
+            $hasil[$id] = [
+                'hasil' => 0,
+                'rata_rata' => null,
+                'tertinggi' => null,
+                'remedial' => 0,
+                'belum_final' => 0,
+            ];
+        }
+
+        $ujianAktif = array_values(array_filter(
+            $ujianIds,
+            fn (int $id) => ($kelasPerUjian[$id] ?? []) !== [],
+        ));
+
+        if ($ujianAktif === []) {
+            return $hasil;
+        }
+
+        $seluruh = ExamResult::query()
+            ->join('exam_attempts', 'exam_attempts.id', '=', 'exam_results.exam_attempt_id')
+            ->join('exam_participants', 'exam_participants.id', '=', 'exam_attempts.exam_participant_id')
+            ->join('event_participants', 'event_participants.id', '=', 'exam_participants.event_participant_id')
+            ->join('exams', 'exams.id', '=', 'exam_participants.exam_id')
+            ->where(function ($w) use ($ujianAktif, $kelasPerUjian): void {
+                foreach ($ujianAktif as $examId) {
+                    $classIds = $kelasPerUjian[$examId] ?? [];
+
+                    $w->orWhere(function ($sub) use ($examId, $classIds): void {
+                        $sub->where('exams.id', $examId)
+                            ->whereIn('event_participants.class_id', $classIds);
+                    });
+                }
+            })
+            ->selectRaw('exams.id as ujian_id, exam_results.final_percentage, exam_results.pending_essays')
+            ->get();
+
+        foreach ($ujianAktif as $id) {
             $baris = $seluruh->where('ujian_id', $id);
             $final = $baris->where('pending_essays', 0);
 
