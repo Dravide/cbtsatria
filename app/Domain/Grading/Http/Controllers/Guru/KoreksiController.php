@@ -839,7 +839,8 @@ class KoreksiController
     private function pastikanKelasDiampu(int $guruId, Exam $ujian, StudentAnswer $jawaban): array
     {
         $kelasDiampuIds = $this->kelasDiampuIdsUntukUjian($guruId, $ujian);
-        $jawaban->loadMissing('butir.attempt.penempatan.pesertaEvent:id,class_id');
+        // `student_id` wajib ikut terpilih agar `loadMissing('...pesertaEvent.student:id,name')` di `jawaban()` tidak kehilangan nama siswa.
+        $jawaban->loadMissing('butir.attempt.penempatan.pesertaEvent:id,student_id,class_id');
         $kelasSiswa = $jawaban->butir?->attempt?->penempatan?->pesertaEvent?->class_id;
 
         if ($kelasSiswa !== null && ! in_array((int) $kelasSiswa, $kelasDiampuIds, true)) {

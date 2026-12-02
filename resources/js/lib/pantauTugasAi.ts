@@ -7,10 +7,12 @@ export async function selesaikanResponsAi<T extends Record<string, unknown>>(
     opsi?: {
         intervalMs?: number;
         batasTungguMs?: number;
+        signal?: AbortSignal;
     },
 ): Promise<{ status: number; ok: boolean; data: T }> {
     const intervalMs = opsi?.intervalMs ?? 1200;
     const batasTungguMs = opsi?.batasTungguMs ?? 300_000;
+    const signal = opsi?.signal;
 
     let respons = awal;
     let data = (await respons.json().catch(() => ({}))) as T & {
@@ -22,6 +24,7 @@ export async function selesaikanResponsAi<T extends Record<string, unknown>>(
     const mulai = Date.now();
 
     while (
+        !signal?.aborted &&
         respons.status === 202 &&
         typeof data.poll_url === 'string' &&
         data.poll_url !== ''
@@ -37,12 +40,21 @@ export async function selesaikanResponsAi<T extends Record<string, unknown>>(
         }
 
         await new Promise<void>((resolve) => {
-            window.setTimeout(resolve, intervalMs);
+            const id = window.setTimeout(resolve, intervalMs);
+            signal?.addEventListener('abort', () => {
+                window.clearTimeout(id);
+                resolve();
+            }, { once: true });
         });
+
+        if (signal?.aborted) {
+            break;
+        }
 
         respons = await fetch(data.poll_url, {
             method: 'GET',
             credentials: 'same-origin',
+            signal,
             headers: {
                 Accept: 'application/json',
                 'X-Requested-With': 'XMLHttpRequest',

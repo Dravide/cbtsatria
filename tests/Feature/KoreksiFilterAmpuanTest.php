@@ -448,11 +448,12 @@ it('membatasi antrean koreksi guru kelas 9 hanya ke kelas yang diampu meski tanp
             ->where('sisa_id', [$jwb9->id])
         );
 
-    // 3. Laman koreksi satu jawaban kelas 9A: antrean berikutnya tidak melompat ke kelas 7A/8A.
+    // 3. Laman koreksi satu jawaban kelas 9A: nama siswa tampil dan antrean berikutnya tidak melompat ke kelas 7A/8A.
     masukUji($this, $guru9)
         ->get("/guru/koreksi/jawaban/{$jwb9->id}")
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('siswa.nama', 'Siswa 9A')
             ->where('berikutnya', null)
         );
 

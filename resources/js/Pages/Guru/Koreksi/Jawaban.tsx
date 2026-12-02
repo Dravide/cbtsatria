@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import GuruLayout from '@/Layouts/GuruLayout';
 import { Chip, Field, Inbox, Peringatan, Tombol, kelasInput } from '@/Components/ui';
 import { Html } from '@/Components/PratinjauButir';
@@ -62,7 +62,14 @@ type Props = {
     berikutnya: number | null;
 };
 
-export default function KoreksiJawaban({
+export default function KoreksiJawaban(props: Props) {
+    // `key={props.jawaban.id}` memastikan seluruh state rubrik, catatan, dan
+    // pratinjau usulan AI di-reset bersih saat berpindah antar jawaban siswa
+    // lewat "Simpan & lanjut" maupun "Lewati" pada komponen Inertia yang sama.
+    return <KoreksiJawabanForm key={props.jawaban.id} {...props} />;
+}
+
+function KoreksiJawabanForm({
     ujian,
     siswa,
     soal,
@@ -124,11 +131,22 @@ export default function KoreksiJawaban({
     const [galatAi, setGalatAi] = useState<string | null>(null);
     // Indeks kriteria yang poinnya berasal dari usulan AI - untuk penandanya.
     const [dariAi, setDariAi] = useState<number[]>([]);
+    const abortAiRef = useRef<AbortController | null>(null);
+
+    useEffect(() => {
+        return () => {
+            abortAiRef.current?.abort();
+        };
+    }, []);
 
     const mintaUsulan = async () => {
         if (mintaAi || terkunci) {
             return;
         }
+
+        abortAiRef.current?.abort();
+        const ctrl = new AbortController();
+        abortAiRef.current = ctrl;
 
         setMintaAi(true);
         setGalatAi(null);
@@ -145,6 +163,7 @@ export default function KoreksiJawaban({
             }>(
                 await fetch(`/guru/koreksi/jawaban/${jawaban.id}/ai`, {
                     method: 'POST',
+                    signal: ctrl.signal,
                     headers: {
                         'X-CSRF-TOKEN':
                             document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')
@@ -152,8 +171,12 @@ export default function KoreksiJawaban({
                         Accept: 'application/json',
                     },
                 }),
-                { batasTungguMs: 90_000 },
+                { batasTungguMs: 90_000, signal: ctrl.signal },
             );
+
+            if (ctrl.signal.aborted) {
+                return;
+            }
 
             const isi = jawab.data;
 
@@ -165,9 +188,13 @@ export default function KoreksiJawaban({
             setUsulan(isi.usulan);
             setDariAi([]);
         } catch {
-            setGalatAi('Tidak bisa menghubungi server. Periksa sambungan, lalu coba lagi.');
+            if (!ctrl.signal.aborted) {
+                setGalatAi('Tidak bisa menghubungi server. Periksa sambungan, lalu coba lagi.');
+            }
         } finally {
-            setMintaAi(false);
+            if (!ctrl.signal.aborted) {
+                setMintaAi(false);
+            }
         }
     };
 
