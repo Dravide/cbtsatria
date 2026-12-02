@@ -43,6 +43,7 @@ import { GenerateAi, JenisAi, KuotaAi, Mapel } from './GenerateAi';
  */
 type Baris = {
     id: number;
+    nomor: number;
     kode: string;
     judul: string;
     cuplikan: string;
@@ -283,6 +284,13 @@ export default function BankSoalIndex({
                                 aria-label={`Pilih soal ${b.kode}`}
                                 className="align-middle"
                             />
+                        ),
+                    },
+                    {
+                        judul: 'No',
+                        kelas: 'w-12',
+                        render: (b) => (
+                            <span className="font-mono text-xs text-ink-2">{b.nomor}</span>
                         ),
                     },
                     {

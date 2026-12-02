@@ -201,6 +201,57 @@ it('menampilkan seluruh bank soal sekolah kepada Admin', function () {
         ->assertInertia(fn (AssertableInertia $halaman) => $halaman->has('baris.data', 2));
 });
 
+it('menomori urutan soal dari bawah ke atas lintas halaman', function () {
+    $soal = Question::factory()->oleh($this->guruA, $this->mapel)->count(52)->create();
+    $terbaru = $soal->last();
+    $terlama = $soal->first();
+
+    masukBank($this, $this->guruA)
+        ->get('/guru/bank-soal')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $halaman) => $halaman
+            ->has('baris.data', 50)
+            ->where('baris.data.0.id', $terbaru->id)
+            ->where('baris.data.0.nomor', 52)
+            ->where('baris.data.49.nomor', 3)
+        );
+
+    masukBank($this, $this->guruA)
+        ->get('/guru/bank-soal?page=2')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $halaman) => $halaman
+            ->has('baris.data', 2)
+            ->where('baris.data.0.nomor', 2)
+            ->where('baris.data.1.id', $terlama->id)
+            ->where('baris.data.1.nomor', 1)
+        );
+});
+
+it('mengirim nomor soal berikutnya di laman buat soal baru', function () {
+    Question::factory()->oleh($this->guruA, $this->mapel)->count(2)->create();
+    Question::factory()->oleh($this->guruA, $this->mapelLain)->count(1)->create();
+
+    masukBank($this, $this->guruA)
+        ->get('/guru/bank-soal/baru')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $halaman) => $halaman
+            ->component('Guru/BankSoal/Builder')
+            ->where('nomorBerikutnya', 4)
+            ->where("jumlahPerMapel.{$this->mapel->id}", 2)
+            ->where("jumlahPerMapel.{$this->mapelLain->id}", 1)
+        );
+
+    // Guru B hanya mengampu Matematika (2 soal), sehingga nomor berikutnya 3.
+    masukBank($this, $this->guruB)
+        ->get('/guru/bank-soal/baru')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $halaman) => $halaman
+            ->component('Guru/BankSoal/Builder')
+            ->where('nomorBerikutnya', 3)
+            ->where("jumlahPerMapel.{$this->mapel->id}", 2)
+        );
+});
+
 /* ============================================================ Simpan */
 
 it('menyimpan soal baru beserta pilihan jawabannya', function () {

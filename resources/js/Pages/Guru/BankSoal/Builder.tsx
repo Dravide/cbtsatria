@@ -87,6 +87,8 @@ type Props = {
     mapel: Mapel[];
     jenis: { nilai: string; label: string; pendek: string }[];
     paketTujuan: number | null;
+    nomorBerikutnya?: number | null;
+    jumlahPerMapel?: Record<number, number>;
 };
 
 /**
@@ -121,7 +123,15 @@ const BENAR_SALAH: BarisOpsi[] = [
     { option_key: 's', teks: 'Salah' },
 ];
 
-export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTujuan }: Props) {
+export default function Builder({
+    soal,
+    bolehUbah = true,
+    mapel,
+    jenis,
+    paketTujuan,
+    nomorBerikutnya = null,
+    jumlahPerMapel = {},
+}: Props) {
     const baru = soal === null;
     const kunciAwal = (soal?.kunci ?? {}) as Record<string, unknown>;
 
@@ -462,6 +472,14 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
     // terkirim, ditolak, dan alasannya memang ada di layar.
     const adaGalat = Object.keys(form.errors).length > 0;
 
+    const mapelTerpilihId = idMapel(mapelId);
+    const nomorMapelBerikutnya =
+        baru && mapelTerpilihId !== null ? (jumlahPerMapel[mapelTerpilihId] ?? 0) + 1 : null;
+    const namaMapelTerpilih =
+        mapelTerpilihId !== null
+            ? (mapel.find((m) => m.id === mapelTerpilihId)?.nama ?? null)
+            : null;
+
     // ------------------------------------------------------------ Render
     return (
         <GuruLayout
@@ -469,6 +487,22 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
             breadcrumb={`/guru/bank-soal${baru ? ' / baru' : ' / ' + soal.kode}`}
             aksi={
                 <>
+                    {baru && nomorBerikutnya !== null && (
+                        <span
+                            className="inline-flex items-center rounded-wf border border-accent/25 bg-accent-soft px-2.5 py-1 font-mono text-xs font-medium text-accent"
+                            title={
+                                mapel.length > 1 && nomorMapelBerikutnya !== null && namaMapelTerpilih
+                                    ? `Soal ke-${nomorBerikutnya} di bank soal (ke-${nomorMapelBerikutnya} untuk ${namaMapelTerpilih})`
+                                    : `Soal nomor ${nomorBerikutnya} yang sedang dibuat`
+                            }
+                        >
+                            Soal ke-{nomorBerikutnya}
+                            {mapel.length > 1 &&
+                                nomorMapelBerikutnya !== null &&
+                                namaMapelTerpilih &&
+                                ` · ${namaMapelTerpilih} ke-${nomorMapelBerikutnya}`}
+                        </span>
+                    )}
                     <Link
                         href="/guru/bank-soal"
                         className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
@@ -923,8 +957,17 @@ export default function Builder({ soal, bolehUbah = true, mapel, jenis, paketTuj
                         </Field>
                     </div>
 
-                    <div className="mt-3 flex items-center gap-2 text-[11px] text-ink-3">
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
                         <Chip nada="info">{jenis.find((j) => j.nilai === tab)?.label}</Chip>
+                        {baru && nomorBerikutnya !== null && (
+                            <Chip nada="mute">
+                                Soal nomor {nomorBerikutnya}
+                                {mapel.length > 1 &&
+                                    nomorMapelBerikutnya !== null &&
+                                    namaMapelTerpilih &&
+                                    ` (${namaMapelTerpilih} ke-${nomorMapelBerikutnya})`}
+                            </Chip>
+                        )}
                         <span>
                             {tab === 'uraian'
                                 ? 'Dinilai manual. Rubrik wajib diisi.'

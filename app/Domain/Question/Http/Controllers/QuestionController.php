@@ -86,24 +86,29 @@ class QuestionController
             arahBawaan: 'desc',
         );
 
+        $urutan = $halaman->total() - (($halaman->firstItem() ?? 1) - 1);
+
         return Inertia::render('Guru/BankSoal/Index', [
-            'baris' => $halaman->through(fn (Question $soal) => [
-                'id' => $soal->id,
-                'kode' => $soal->code,
-                'judul' => $soal->title,
-                // Cuplikan teks soal: dibersihkan dari markup supaya kolom
-                // "Soal" menampilkan kalimatnya, bukan tag-nya.
-                'cuplikan' => $this->cuplikan($soal),
-                'jenis' => $soal->question_type->value,
-                'jenis_label' => $soal->question_type->label(),
-                'jenis_pendek' => $soal->question_type->pendek(),
-                'tingkat' => $soal->difficulty,
-                'mapel' => $soal->subject?->name,
-                'penulis' => $soal->penulis?->name,
-                'dipakai' => (int) $soal->pemakaian_count,
-                'status' => $soal->status,
-                'milik_saya' => (int) $soal->created_by === (int) $user->id,
-            ]),
+            'baris' => $halaman->through(function (Question $soal) use ($user, &$urutan) {
+                return [
+                    'id' => $soal->id,
+                    'nomor' => $urutan--,
+                    'kode' => $soal->code,
+                    'judul' => $soal->title,
+                    // Cuplikan teks soal: dibersihkan dari markup supaya kolom
+                    // "Soal" menampilkan kalimatnya, bukan tag-nya.
+                    'cuplikan' => $this->cuplikan($soal),
+                    'jenis' => $soal->question_type->value,
+                    'jenis_label' => $soal->question_type->label(),
+                    'jenis_pendek' => $soal->question_type->pendek(),
+                    'tingkat' => $soal->difficulty,
+                    'mapel' => $soal->subject?->name,
+                    'penulis' => $soal->penulis?->name,
+                    'dipakai' => (int) $soal->pemakaian_count,
+                    'status' => $soal->status,
+                    'milik_saya' => (int) $soal->created_by === (int) $user->id,
+                ];
+            }),
             'filter' => [
                 'cari' => $request->query('cari', ''),
                 'mapel' => $request->query('mapel', ''),
@@ -151,11 +156,24 @@ class QuestionController
         Gate::authorize('create', Question::class);
 
         $user = $request->user();
+        $mapelDiampu = $this->mapelDiampu($user);
+
+        $jumlahPerMapel = Question::query()
+            ->when(! $user->role->isAdmin(), fn ($q) => $q->whereIn('subject_id', $mapelDiampu))
+            ->selectRaw('subject_id, COUNT(*) as jumlah')
+            ->groupBy('subject_id')
+            ->pluck('jumlah', 'subject_id')
+            ->map(fn ($jumlah) => (int) $jumlah)
+            ->all();
+
+        $jumlahSoal = array_sum($jumlahPerMapel);
 
         return Inertia::render('Guru/BankSoal/Builder', [
             'soal' => null,
             'mapel' => $this->pilihanMapel($user),
             'jenis' => JenisSoal::untukTab(),
+            'nomorBerikutnya' => $jumlahSoal + 1,
+            'jumlahPerMapel' => $jumlahPerMapel,
             // Paket tujuan, bila builder dibuka dari laman paket (plate 03:
             // tombol "Simpan & tambah ke paket" hanya muncul di sini).
             'paketTujuan' => $request->integer('paket') ?: null,
