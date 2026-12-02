@@ -608,3 +608,56 @@ it('memisahkan hitungan butir objektif dan uraian', function () {
             ->where('ringkasan.uraian', 1)
         );
 });
+
+it('mengirim detail soal lengkap untuk daftar butir dan modal bank soal', function () {
+    $paket = paketA($this->guruA, $this->mapel);
+
+    $dalamPaket = Question::factory()->oleh($this->guruA, $this->mapel)->siap()->create([
+        'title' => 'Butir di paket',
+        'difficulty' => 'sulit',
+        'prompt_json' => ['teks' => '<p>Hitung akar dari 144</p>'],
+        'explanation_json' => ['teks' => '12 x 12 = 144'],
+    ]);
+    $dalamPaket->options()->createMany([
+        ['school_id' => $this->sekolah->id, 'option_key' => 'a', 'content_json' => ['teks' => '11'], 'is_correct' => false, 'position' => 0],
+        ['school_id' => $this->sekolah->id, 'option_key' => 'b', 'content_json' => ['teks' => '12'], 'is_correct' => true, 'position' => 1],
+    ]);
+
+    QuestionPackageItem::factory()->create([
+        'school_id' => $this->sekolah->id,
+        'question_package_id' => $paket->id,
+        'question_id' => $dalamPaket->id,
+    ]);
+
+    $diBank = Question::factory()->oleh($this->guruB, $this->mapel)->create([
+        'title' => 'Soal di modal bank',
+        'difficulty' => 'mudah',
+        'status' => 'draft',
+        'prompt_json' => ['teks' => '<p>Berapa hasil 6 x 7?</p>'],
+    ]);
+    $diBank->options()->create([
+        'school_id' => $this->sekolah->id,
+        'option_key' => 'a',
+        'content_json' => ['teks' => '42'],
+        'is_correct' => true,
+        'position' => 0,
+    ]);
+
+    masukPaket($this, $this->guruA)->get("/guru/paket/{$paket->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $halaman) => $halaman
+            ->where('butir.0.teks', 'Hitung akar dari 144')
+            ->where('butir.0.tingkat', 'sulit')
+            ->where('butir.0.status', 'siap')
+            ->where('butir.0.ada_pembahasan', true)
+            ->has('butir.0.opsi', 2)
+            ->where('butir.0.opsi.1.kunci', 'B')
+            ->where('butir.0.opsi.1.benar', true)
+            ->where('bank.0.teks', 'Berapa hasil 6 x 7?')
+            ->where('bank.0.tingkat', 'mudah')
+            ->where('bank.0.status', 'draft')
+            ->where('bank.0.milik_saya', false)
+            ->has('bank.0.opsi', 1)
+            ->where('bank.0.opsi.0.teks', '42')
+        );
+});

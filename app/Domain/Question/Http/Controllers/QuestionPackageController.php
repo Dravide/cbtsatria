@@ -7,6 +7,7 @@ use App\Domain\Academic\Models\TeachingAssignment;
 use App\Domain\Question\Enums\JenisSoal;
 use App\Domain\Question\Models\Question;
 use App\Domain\Question\Models\QuestionMedia;
+use App\Domain\Question\Models\QuestionOption;
 use App\Domain\Question\Models\QuestionPackage;
 use App\Domain\Question\Models\QuestionPackageItem;
 use App\Domain\Question\Services\PaketSoalService;
@@ -109,7 +110,15 @@ class QuestionPackageController
 
         $bolehUbah = Gate::allows('ubahPaket', $paket);
 
-        $paket->load(['subject:id,name', 'penulis:id,name', 'butir.question.penulis:id,name']);
+        $paket->load([
+            'subject:id,name',
+            'penulis:id,name',
+            'butir.question' => fn ($q) => $q
+                ->with(['penulis:id,name', 'options'])
+                ->withCount(['media', 'rubrik', 'items']),
+        ]);
+
+        $userId = (int) $request->user()->id;
 
         return Inertia::render('Guru/Paket/Detail', [
             'paket' => [
@@ -123,27 +132,42 @@ class QuestionPackageController
                 'status' => $paket->status->value,
                 'penulis' => $paket->penulis?->name,
             ],
-            'butir' => $paket->butir->map(fn (QuestionPackageItem $b) => [
-                'id' => $b->id,
-                'question_id' => $b->question_id,
-                'kode' => $b->question?->code,
-                'judul' => $b->question?->title,
-                'jenis_pendek' => $b->question?->question_type->pendek(),
-                'jenis_label' => $b->question?->question_type->label(),
-                'objektif' => (bool) $b->question?->question_type->otomatis(),
-                'poin' => $b->bobotBerlaku(),
-                'poin_override' => $b->points_override !== null ? (float) $b->points_override : null,
-                'urutan' => $b->position,
-                // Soal Guru lain boleh ada di paket ini - Guru A memakai soal
-                // Guru B. Tetapi MILIK siapa soalnya harus terbaca: yang
-                // hendak menyuntingnya perlu tahu ke siapa ia bertanya.
-                'penulis' => $b->question?->penulis?->name,
-                'milik_saya' => (int) $b->question?->created_by === (int) $request->user()->id,
-            ])->all(),
+            'butir' => $paket->butir->map(function (QuestionPackageItem $b) use ($userId): array {
+                $soal = $b->question;
+                $detail = $soal !== null ? $this->ringkasanSoal($soal) : [
+                    'teks' => '',
+                    'tingkat' => null,
+                    'status' => 'draft',
+                    'media' => 0,
+                    'ada_pembahasan' => false,
+                    'opsi' => [],
+                    'ringkas_kunci' => null,
+                ];
+
+                return [
+                    'id' => $b->id,
+                    'question_id' => $b->question_id,
+                    'kode' => $soal?->code,
+                    'judul' => $soal?->title,
+                    'jenis_pendek' => $soal?->question_type->pendek(),
+                    'jenis_label' => $soal?->question_type->label(),
+                    'objektif' => (bool) $soal?->question_type->otomatis(),
+                    'poin' => $b->bobotBerlaku(),
+                    'bobot_asli' => (float) ($soal?->scoring_config_json['bobot'] ?? 1),
+                    'poin_override' => $b->points_override !== null ? (float) $b->points_override : null,
+                    'urutan' => $b->position,
+                    // Soal Guru lain boleh ada di paket ini - Guru A memakai soal
+                    // Guru B. Tetapi MILIK siapa soalnya harus terbaca: yang
+                    // hendak menyuntingnya perlu tahu ke siapa ia bertanya.
+                    'penulis' => $soal?->penulis?->name,
+                    'milik_saya' => (int) $soal?->created_by === $userId,
+                    ...$detail,
+                ];
+            })->all(),
             'ringkasan' => $this->ringkasan($paket),
             'kisi' => $this->kisi($paket),
             // Panel bank soal - hanya mapel paket ini.
-            'bank' => $this->bankSejenis($paket),
+            'bank' => $this->bankSejenis($paket, $userId),
             'jenis' => JenisSoal::untukTab(),
             'bolehUbah' => $bolehUbah,
         ]);
@@ -384,23 +408,22 @@ class QuestionPackageController
     }
 
     /**
-     * Bank soal untuk panel samping - mapel paket ini saja.
+     * Bank soal untuk modal pemilih - mapel paket ini saja.
      *
-     * Dibatasi 50 dan TIDAK dipaginasi: panel ini adalah pemilih cepat, dan
-     * pemilih yang butuh berpindah halaman berarti Guru menyusun paket sambil
-     * menekan "berikutnya" - pekerjaan yang ia lakukan puluhan kali. Yang
-     * mencari lebih dari 50 soal memakai kotak cari di panel itu.
+     * Dibatasi 50 dan TIDAK dipaginasi: pemilih cepat menyaring daftar
+     * secara langsung di modal tanpa permintaan jaringan per halaman.
      *
      * @return array<int, array<string, mixed>>
      */
-    private function bankSejenis(QuestionPackage $paket): array
+    private function bankSejenis(QuestionPackage $paket, int $userId): array
     {
         $sudah = $paket->butir->pluck('question_id')->all();
 
         return Question::query()
             ->where('subject_id', $paket->subject_id)
             ->whereNotIn('id', $sudah === [] ? [0] : $sudah)
-            ->with('penulis:id,name')
+            ->with(['penulis:id,name', 'options'])
+            ->withCount(['media', 'rubrik', 'items', 'pemakaian'])
             ->orderByDesc('id')
             ->limit(50)
             ->get()
@@ -408,11 +431,74 @@ class QuestionPackageController
                 'id' => $soal->id,
                 'kode' => $soal->code,
                 'judul' => $soal->title,
+                'jenis' => $soal->question_type->value,
                 'jenis_pendek' => $soal->question_type->pendek(),
+                'jenis_label' => $soal->question_type->label(),
+                'objektif' => $soal->question_type->otomatis(),
                 'bobot' => (float) ($soal->scoring_config_json['bobot'] ?? 1),
                 'penulis' => $soal->penulis?->name,
+                'milik_saya' => (int) $soal->created_by === $userId,
+                'dipakai' => (int) $soal->pemakaian_count,
+                ...$this->ringkasanSoal($soal),
             ])
             ->all();
+    }
+
+    /**
+     * Ringkasan detail isi soal untuk daftar butir paket & modal bank soal.
+     *
+     * @return array{
+     *     teks: string,
+     *     tingkat: string|null,
+     *     status: string,
+     *     media: int,
+     *     ada_pembahasan: bool,
+     *     opsi: array<int, array{kunci: string, teks: string, benar: bool}>,
+     *     ringkas_kunci: string|null
+     * }
+     */
+    private function ringkasanSoal(Question $soal): array
+    {
+        $teks = $this->ekstrakTeks($soal->prompt_json);
+        $kunci = $soal->answer_key_json ?? [];
+        $skor = $soal->scoring_config_json ?? [];
+        $opsi = $soal->options->map(fn (QuestionOption $o) => [
+            'kunci' => strtoupper($o->option_key),
+            'teks' => $this->ekstrakTeks($o->content_json),
+            'benar' => (bool) $o->is_correct,
+        ])->values()->all();
+
+        $ringkasKunci = match ($soal->question_type) {
+            JenisSoal::Uraian => $soal->rubrik_count > 0
+                ? 'Rubrik: '.$soal->rubrik_count.' kriteria'
+                : 'Belum ada rubrik',
+            JenisSoal::IsianSingkat => ! empty($kunci['teks']) && is_array($kunci['teks'])
+                ? 'Jawaban: '.implode(', ', array_map('strval', $kunci['teks']))
+                : null,
+            JenisSoal::IsianRumpang => ! empty($kunci['rumpang']) && is_array($kunci['rumpang'])
+                ? 'Rumpang: '.count($kunci['rumpang']).' bagian'
+                : null,
+            JenisSoal::Angka => isset($kunci['nilai'])
+                ? 'Nilai: '.$kunci['nilai'].(! empty($kunci['satuan']) ? ' '.$kunci['satuan'] : '')
+                : null,
+            JenisSoal::Menjodohkan, JenisSoal::Mengurutkan => $soal->items_count > 0
+                ? $soal->items_count.' pasangan/urutan'
+                : null,
+            JenisSoal::JawabanGanda => ! empty($skor['skor_parsial'])
+                ? 'Skor parsial aktif'
+                : null,
+            default => null,
+        };
+
+        return [
+            'teks' => mb_substr($teks, 0, 400),
+            'tingkat' => $soal->difficulty,
+            'status' => (string) $soal->status,
+            'media' => (int) ($soal->media_count ?? 0),
+            'ada_pembahasan' => $this->ekstrakTeks($soal->explanation_json) !== '',
+            'opsi' => $opsi,
+            'ringkas_kunci' => $ringkasKunci,
+        ];
     }
 
     /**

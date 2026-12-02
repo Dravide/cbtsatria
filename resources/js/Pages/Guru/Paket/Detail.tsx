@@ -1,44 +1,22 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import GuruLayout from '@/Layouts/GuruLayout';
-import { Chip, Inbox, Kotak, Tabel, Tombol, kelasInput } from '@/Components/ui';
+import { Chip, Inbox, Tombol, kelasInput, nadaStatus } from '@/Components/ui';
 
 /**
- * Rincian paket + panel bank soal - wireframe-peran.html plate 05.
+ * Rincian paket soal — daftar butir lebar penuh & modal pemilih bank soal.
  *
- * ---------------------------------------------------------------------
- * Daftar butir dan bank soal BERDAMPINGAN, bukan dua laman
- * ---------------------------------------------------------------------
- * Wireframe plate 05 menaruh panel "Bank soal" di sebelah kanan daftar butir,
- * dengan kotak centang, pencarian, dan tombol "Tambah 3 butir". Alasannya
- * ditulis di catatan wireframe itu sendiri: tanpa panel, Guru harus keluar ke
- * bank soal, memilih, menandai paket tujuan, lalu kembali - tiga perpindahan
- * halaman untuk satu pekerjaan yang ia lakukan puluhan kali saat menyusun
- * satu paket.
- *
- * Kolom `bank` dari controller sudah dibatasi ke MAPEL paket ini, sehingga
- * panel tidak pernah menawarkan soal yang akan ditolak service.
- *
- * ---------------------------------------------------------------------
- * KPI "Durasi" TIDAK dirender, dan itu bukan karena lupa
- * ---------------------------------------------------------------------
- * Wireframe plate 05 menampilkan lima KPI: Butir / Poin total / Durasi /
- * Objektif / Uraian. Durasi BUKAN properti paket soal - durasi adalah
- * properti SESI ujian (`exam_sessions.duration_minutes`), diisi Admin di
- * plate 16. Paket yang sama boleh dipakai di sesi 90 menit dan sesi 60 menit.
- *
- * Menghitungnya dari sini berarti menebaknya, dan kotak berisi angka tebakan
- * dengan label yang meyakinkan lebih buruk daripada kotak yang tidak ada.
- *
- * ---------------------------------------------------------------------
- * Panel tidak memaginasi, dan itu disengaja
- * ---------------------------------------------------------------------
- * Panel ini pemilih cepat. Pemilih yang butuh menekan "berikutnya" memaksa
- * Guru menyusun paket sambil berpindah halaman - pekerjaan yang sama
- * berulang. Yang mencari lebih dari yang tampil memakai kotak cari di panel
- * itu, yang menyaring 50 baris teratas di sisi peramban tanpa permintaan
- * jaringan.
+ * Panel samping sempit dipindahkan ke modal agar daftar butir mendapat lebar
+ * penuh (menampilkan teks soal, ringkasan opsi/kunci, tingkat, status, dan
+ * media) sekaligus memberi ruang baca yang lega saat guru memilih soal dari
+ * bank soal.
  */
+type OpsiRingkas = {
+    kunci: string;
+    teks: string;
+    benar: boolean;
+};
+
 type Butir = {
     id: number;
     question_id: number;
@@ -48,19 +26,39 @@ type Butir = {
     jenis_label: string;
     objektif: boolean;
     poin: number;
+    bobot_asli: number;
     poin_override: number | null;
     urutan: number;
     penulis: string | null;
     milik_saya: boolean;
+    teks: string;
+    tingkat: string | null;
+    status: string;
+    media: number;
+    ada_pembahasan: boolean;
+    opsi: OpsiRingkas[];
+    ringkas_kunci: string | null;
 };
 
 type SoalBank = {
     id: number;
     kode: string;
     judul: string;
+    jenis: string;
     jenis_pendek: string;
+    jenis_label: string;
+    objektif: boolean;
     bobot: number;
     penulis: string | null;
+    milik_saya: boolean;
+    dipakai: number;
+    teks: string;
+    tingkat: string | null;
+    status: string;
+    media: number;
+    ada_pembahasan: boolean;
+    opsi: OpsiRingkas[];
+    ringkas_kunci: string | null;
 };
 
 type Paket = {
@@ -97,42 +95,62 @@ type Props = {
     };
     kisi?: Kisi;
     bank: SoalBank[];
+    jenis: { nilai: string; label: string; pendek: string }[];
     bolehUbah: boolean;
 };
 
-export default function PaketDetail({ paket, butir, ringkasan, kisi, bank, bolehUbah }: Props) {
-    const [pilihBank, setPilihBank] = useState<number[]>([]);
-    const [cari, setCari] = useState('');
+const labelTingkat = (t: string | null): string => {
+    if (t === 'mudah') return 'Mudah';
+    if (t === 'sedang') return 'Sedang';
+    if (t === 'sulit') return 'Sulit';
+    return '—';
+};
+
+const labelStatusSoal = (s: string): string => {
+    if (s === 'siap') return 'Siap';
+    if (s === 'arsip') return 'Arsip';
+    return 'Draft';
+};
+
+export default function PaketDetail({
+    paket,
+    butir,
+    ringkasan,
+    kisi,
+    bank,
+    jenis,
+    bolehUbah,
+}: Props) {
+    const [modalBank, setModalBank] = useState(false);
+    const [cariButir, setCariButir] = useState('');
+    const [diperluas, setDiperluas] = useState<number[]>([]);
     const [identitas, setIdentitas] = useState(false);
 
-    const bankTersaring = useMemo(() => {
-        const q = cari.trim().toLowerCase();
+    const butirTersaring = useMemo(() => {
+        const q = cariButir.trim().toLowerCase();
 
         if (q === '') {
-            return bank;
+            return butir;
         }
 
-        return bank.filter(
-            (s) =>
-                s.judul.toLowerCase().includes(q) ||
-                s.kode.toLowerCase().includes(q),
+        return butir.filter(
+            (b) =>
+                (b.judul ?? '').toLowerCase().includes(q) ||
+                (b.kode ?? '').toLowerCase().includes(q) ||
+                b.teks.toLowerCase().includes(q),
         );
-    }, [bank, cari]);
+    }, [butir, cariButir]);
 
-    const tambah = () => {
-        if (pilihBank.length === 0) {
-            return;
-        }
-
-        router.post(
-            `/guru/paket/${paket.id}/butir`,
-            { question_ids: pilihBank },
-            { onSuccess: () => setPilihBank([]) },
+    const toggleLuas = (id: number) => {
+        setDiperluas((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
         );
     };
 
     const buang = (b: Butir) => {
-        router.delete(`/guru/paket/${paket.id}/butir/${b.id}`);
+        router.delete(`/guru/paket/${paket.id}/butir/${b.id}`, {
+            preserveScroll: true,
+        });
     };
 
     // Urutan naik/turun ditukar dengan tetangganya, lalu seluruh urutan
@@ -161,12 +179,7 @@ export default function PaketDetail({ paket, butir, ringkasan, kisi, bank, boleh
                         penulisnya. Membaca paket Guru lain adalah izin yang
                         memang diberikan (viewPaket), dan yang paling berguna
                         dari izin itu justru melihat isinya utuh sebelum
-                        memutuskan memakainya sebagai acuan.
-
-                        Ia diletakkan paling kiri karena ia satu-satunya tombol
-                        di sini yang tidak mengubah apa pun - dan tombol yang
-                        tidak mengubah apa pun tidak boleh berada di sebelah
-                        tombol yang mengubah segalanya. */}
+                        memutuskan memakainya sebagai acuan. */}
                     <Link
                         href={`/guru/paket/${paket.id}/pratinjau`}
                         className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
@@ -192,28 +205,30 @@ export default function PaketDetail({ paket, butir, ringkasan, kisi, bank, boleh
                     {bolehUbah && (
                         <>
                             <button
+                                type="button"
                                 onClick={() => setIdentitas(true)}
                                 className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
                             >
                                 Ubah identitas
                             </button>
-                        <button
-                            onClick={() =>
-                                router.put(`/guru/paket/${paket.id}`, {
-                                    name: paket.nama,
-                                    grade_level: paket.tingkat,
-                                    description: paket.keterangan,
-                                    status: 'siap',
-                                })
-                            }
-                            // Tombol tetap AKTIF meski paketnya kosong: menonaktifkannya
-                            // berarti Guru tidak pernah tahu MENGAPA ia tidak bisa
-                            // menandai siap. Service menolaknya dengan pesan yang
-                            // menjelaskan syaratnya.
-                            className="rounded-wf border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent/90"
-                        >
-                            Tandai siap
-                        </button>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    router.put(`/guru/paket/${paket.id}`, {
+                                        name: paket.nama,
+                                        grade_level: paket.tingkat,
+                                        description: paket.keterangan,
+                                        status: 'siap',
+                                    })
+                                }
+                                // Tombol tetap AKTIF meski paketnya kosong: menonaktifkannya
+                                // berarti Guru tidak pernah tahu MENGAPA ia tidak bisa
+                                // menandai siap. Service menolaknya dengan pesan yang
+                                // menjelaskan syaratnya.
+                                className="rounded-wf border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent/90"
+                            >
+                                Tandai siap
+                            </button>
                         </>
                     )}
                 </>
@@ -232,9 +247,6 @@ export default function PaketDetail({ paket, butir, ringkasan, kisi, bank, boleh
                 )}
 
                 <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
-                    {/* Kode paling depan dan mono: ia yang diketik orang saat
-                        menyebut paket ini di ruang guru, dan satu-satunya
-                        bagian baris ini yang perlu dibaca huruf demi huruf. */}
                     <span className="font-mono text-ink-2">{paket.kode}</span>
                     <Chip nada={paket.status === 'siap' ? 'ok' : 'mute'}>
                         {paket.status === 'siap' ? 'Siap' : 'Draft'}
@@ -245,7 +257,7 @@ export default function PaketDetail({ paket, butir, ringkasan, kisi, bank, boleh
                 </div>
             </div>
 
-            {/* Empat KPI, bukan lima - lihat catatan kelas ini tentang Durasi. */}
+            {/* Empat KPI, bukan lima - Durasi adalah properti sesi ujian. */}
             <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <Kpi label="Butir" nilai={ringkasan.butir} />
                 <Kpi label="Poin total" nilai={ringkasan.poin} />
@@ -260,11 +272,20 @@ export default function PaketDetail({ paket, butir, ringkasan, kisi, bank, boleh
                             Kisi-kisi &amp; Pemeriksa Paket
                         </p>
                         <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
-                            <span>Mudah: <strong className="text-ink">{kisi.tingkat.mudah}</strong></span>
-                            <span>Sedang: <strong className="text-ink">{kisi.tingkat.sedang}</strong></span>
-                            <span>Sulit: <strong className="text-ink">{kisi.tingkat.sulit}</strong></span>
+                            <span>
+                                Mudah: <strong className="text-ink">{kisi.tingkat.mudah}</strong>
+                            </span>
+                            <span>
+                                Sedang: <strong className="text-ink">{kisi.tingkat.sedang}</strong>
+                            </span>
+                            <span>
+                                Sulit: <strong className="text-ink">{kisi.tingkat.sulit}</strong>
+                            </span>
                             {kisi.tingkat.belum_diatur > 0 && (
-                                <span>Belum diatur: <strong className="text-ink">{kisi.tingkat.belum_diatur}</strong></span>
+                                <span>
+                                    Belum diatur:{' '}
+                                    <strong className="text-ink">{kisi.tingkat.belum_diatur}</strong>
+                                </span>
                             )}
                         </div>
                     </div>
@@ -285,138 +306,491 @@ export default function PaketDetail({ paket, butir, ringkasan, kisi, bank, boleh
                 </div>
             )}
 
-            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_18rem]">
-                {/* ------------------------------------------------ Daftar butir */}
-                <Tabel<Butir>
-                    hal={{ data: butir, total: butir.length }}
-                    kunci={(b) => b.id}
-                    kosong={
-                        bolehUbah
-                            ? 'Paket ini belum berisi butir. Tandai soal di panel Bank soal sebelah kanan, lalu tekan "Tambah butir".'
-                            : 'Paket ini belum berisi butir.'
-                    }
-                    kolom={[
-                        {
-                            judul: 'Butir',
-                            render: (b) => (
-                                <div className="min-w-0">
-                                    <span className="block truncate text-ink">
-                                        {b.judul ?? b.kode ?? 'Soal'}
-                                    </span>
-                                    <span className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
-                                        <span className="font-mono">{b.kode}</span>
-                                        {!b.milik_saya && b.penulis && (
-                                            <span title="Soal Guru lain - boleh dipakai, tidak boleh diubah">
-                                                penulis: {b.penulis}
-                                            </span>
-                                        )}
-                                        {b.poin_override !== null && (
-                                            <span title="Poin butir ini disetel khusus di paket ini, bukan memakai bobot soalnya">
-                                                poin khusus
-                                            </span>
-                                        )}
-                                    </span>
-                                </div>
-                            ),
-                        },
-                        {
-                            judul: 'Jenis',
-                            kelas: 'w-20',
-                            render: (b) => (
-                                <Chip nada={b.objektif ? 'mute' : 'info'}>{b.jenis_pendek}</Chip>
-                            ),
-                        },
-                        {
-                            judul: 'Poin',
-                            kelas: 'w-24',
-                            render: (b) => (
-                                <PoinButir
-                                    butir={b}
-                                    paketId={paket.id}
-                                    aktif={bolehUbah}
-                                />
-                            ),
-                        },
-                        {
-                            judul: 'Urut',
-                            kelas: 'w-20',
-                            render: (b) => (
-                                <span className="flex items-center gap-1">
-                                    <span className="font-mono text-xs text-ink-3">{b.urutan}</span>
-                                    {bolehUbah && (
-                                        <span className="flex flex-col leading-none">
-                                            <button
-                                                onClick={() => geser(butir.indexOf(b), -1)}
-                                                disabled={butir.indexOf(b) === 0}
-                                                aria-label="Naikkan urutan"
-                                                className="text-[10px] text-ink-3 hover:text-accent disabled:opacity-30"
-                                            >
-                                                ▲
-                                            </button>
-                                            <button
-                                                onClick={() => geser(butir.indexOf(b), 1)}
-                                                disabled={butir.indexOf(b) === butir.length - 1}
-                                                aria-label="Turunkan urutan"
-                                                className="text-[10px] text-ink-3 hover:text-accent disabled:opacity-30"
-                                            >
-                                                ▼
-                                            </button>
-                                        </span>
-                                    )}
-                                </span>
-                            ),
-                        },
-                        {
-                            judul: '',
-                            kelas: 'w-16 text-right',
-                            render: (b) =>
-                                bolehUbah && (
-                                    <button
-                                        onClick={() => buang(b)}
-                                        className="text-xs text-bad hover:underline"
-                                        title="Keluarkan dari paket - soalnya tetap ada di bank soal"
-                                    >
-                                        Buang
-                                    </button>
-                                ),
-                        },
-                    ]}
-                />
+            {/* Bilah atas Daftar Butir (Full Width) */}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-sm font-semibold text-ink">
+                        Daftar Butir Paket ({butir.length})
+                    </h2>
+                    {butir.length > 0 && (
+                        <input
+                            value={cariButir}
+                            onChange={(e) => setCariButir(e.target.value)}
+                            placeholder="Cari butir paket (teks, kode, judul)…"
+                            className={kelasInput + ' w-64 max-w-full py-1 text-xs'}
+                        />
+                    )}
+                </div>
 
-                {/* -------------------------------------------- Panel bank soal */}
-                <Kotak
-                    judul="Bank soal"
-                    aksi={
-                        <span className="text-[11px] text-ink-3">
-                            {pilihBank.length > 0 ? `${pilihBank.length} dipilih` : `${bank.length} tersedia`}
-                        </span>
-                    }
-                >
-                    <div className="space-y-2">
+                {bolehUbah && (
+                    <Tombol nada="pri" onClick={() => setModalBank(true)}>
+                        + Tambah dari bank soal ({bank.length} tersedia)
+                    </Tombol>
+                )}
+            </div>
+
+            {/* Daftar Butir Lebar Penuh dengan Detail Soal */}
+            <div className="overflow-hidden rounded-wf border border-line bg-surface">
+                <div className="hidden grid-cols-[64px_minmax(0,1fr)_140px_92px_124px] items-center gap-3 border-b border-line bg-surface-2/50 px-3 py-2 text-[11px] font-medium text-ink-3 md:grid">
+                    <span>Urut</span>
+                    <span>Detail Butir Soal</span>
+                    <span>Jenis &amp; Tingkat</span>
+                    <span>Poin</span>
+                    <span className="text-right">Aksi</span>
+                </div>
+
+                {butir.length === 0 ? (
+                    <div className="px-4 py-10 text-center">
+                        <p className="text-sm text-ink-3">
+                            {bolehUbah
+                                ? 'Paket ini belum berisi butir soal.'
+                                : 'Paket ini belum berisi butir.'}
+                        </p>
+                        {bolehUbah && (
+                            <div className="mt-3">
+                                <Tombol nada="pri" onClick={() => setModalBank(true)}>
+                                    + Pilih soal dari bank soal ({bank.length} tersedia)
+                                </Tombol>
+                            </div>
+                        )}
+                    </div>
+                ) : butirTersaring.length === 0 ? (
+                    <div className="px-4 py-8 text-center text-sm text-ink-3">
+                        Tidak ada butir yang cocok dengan pencarian "{cariButir}".
+                    </div>
+                ) : (
+                    <div className="divide-y divide-line/60">
+                        {butirTersaring.map((b) => {
+                            const indeksAsli = butir.indexOf(b);
+                            const luas = diperluas.includes(b.id);
+                            const panjang = b.teks.length > 140 || b.teks.includes('\n');
+
+                            return (
+                                <div
+                                    key={b.id}
+                                    className="grid grid-cols-1 items-start gap-3 px-3 py-3 transition-colors hover:bg-accent-soft/30 md:grid-cols-[64px_minmax(0,1fr)_140px_92px_124px]"
+                                >
+                                    {/* Urut */}
+                                    <div className="flex items-center gap-2 pt-0.5">
+                                        <span className="min-w-[1.25rem] font-mono text-xs font-semibold text-ink">
+                                            {b.urutan}
+                                        </span>
+                                        {bolehUbah && (
+                                            <span className="flex flex-col leading-none">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => geser(indeksAsli, -1)}
+                                                    disabled={
+                                                        cariButir.trim() !== '' || indeksAsli === 0
+                                                    }
+                                                    aria-label="Naikkan urutan"
+                                                    className="text-[10px] text-ink-3 hover:text-accent disabled:opacity-30"
+                                                >
+                                                    ▲
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => geser(indeksAsli, 1)}
+                                                    disabled={
+                                                        cariButir.trim() !== '' ||
+                                                        indeksAsli === butir.length - 1
+                                                    }
+                                                    aria-label="Turunkan urutan"
+                                                    className="text-[10px] text-ink-3 hover:text-accent disabled:opacity-30"
+                                                >
+                                                    ▼
+                                                </button>
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {/* Detail Butir Soal */}
+                                    <div className="min-w-0 space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {b.kode && (
+                                                <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-accent">
+                                                    {b.kode}
+                                                </span>
+                                            )}
+                                            <span className="text-sm font-medium text-ink">
+                                                {b.judul || b.kode || 'Soal'}
+                                            </span>
+                                            <Chip nada={nadaStatus(b.status)}>
+                                                {labelStatusSoal(b.status)}
+                                            </Chip>
+                                            {b.media > 0 && (
+                                                <Chip nada="info">{b.media} media</Chip>
+                                            )}
+                                        </div>
+
+                                        {b.teks && (
+                                            <p
+                                                className={
+                                                    'text-xs leading-relaxed text-ink-2 ' +
+                                                    (luas ? 'whitespace-pre-line' : 'line-clamp-2')
+                                                }
+                                            >
+                                                {b.teks}
+                                            </p>
+                                        )}
+
+                                        {b.opsi.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                                {b.opsi.map((o) => (
+                                                    <span
+                                                        key={o.kunci}
+                                                        className={
+                                                            'inline-flex max-w-[15rem] items-center gap-1 rounded-wf border px-2 py-0.5 text-[11px] ' +
+                                                            (o.benar
+                                                                ? 'border-ok/35 bg-ok-bg text-ok'
+                                                                : 'border-line bg-surface-2/60 text-ink-2')
+                                                        }
+                                                    >
+                                                        <strong className="font-mono text-[10px]">
+                                                            {o.kunci}.{o.benar ? ' ✓' : ''}
+                                                        </strong>
+                                                        <span className="truncate">
+                                                            {o.teks || '(media/kosong)'}
+                                                        </span>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {b.ringkas_kunci && (
+                                            <p className="text-[11px] text-ink-2">
+                                                {b.ringkas_kunci}
+                                            </p>
+                                        )}
+
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
+                                            <span>
+                                                {b.milik_saya
+                                                    ? 'Penulis: Anda'
+                                                    : `Penulis: ${b.penulis ?? 'Guru lain'}`}
+                                            </span>
+                                            <span>·</span>
+                                            <span>
+                                                {b.ada_pembahasan
+                                                    ? 'Ada pembahasan'
+                                                    : 'Tanpa pembahasan'}
+                                            </span>
+                                            {panjang && (
+                                                <>
+                                                    <span>·</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleLuas(b.id)}
+                                                        className="font-medium text-accent hover:underline"
+                                                    >
+                                                        {luas ? 'Ringkas teks' : 'Lihat penuh'}
+                                                    </button>
+                                                </>
+                                            )}
+                                            {b.milik_saya && bolehUbah && (
+                                                <>
+                                                    <span>·</span>
+                                                    <Link
+                                                        href={`/guru/bank-soal/${b.question_id}/ubah`}
+                                                        className="font-medium text-accent hover:underline"
+                                                    >
+                                                        Ubah soal
+                                                    </Link>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Jenis & Tingkat */}
+                                    <div className="flex flex-wrap items-center gap-1.5 md:flex-col md:items-start">
+                                        <Chip nada={b.objektif ? 'mute' : 'info'}>
+                                            {b.jenis_label}
+                                        </Chip>
+                                        <span className="text-[11px] text-ink-3">
+                                            Tingkat: {labelTingkat(b.tingkat)}
+                                        </span>
+                                    </div>
+
+                                    {/* Poin */}
+                                    <div>
+                                        <PoinButir
+                                            butir={b}
+                                            paketId={paket.id}
+                                            aktif={bolehUbah}
+                                        />
+                                        <span className="mt-1 block text-[10px] text-ink-3">
+                                            {b.poin_override !== null
+                                                ? `Override (asli ${b.bobot_asli})`
+                                                : `Bobot soal: ${b.bobot_asli}`}
+                                        </span>
+                                    </div>
+
+                                    {/* Aksi */}
+                                    <div className="flex flex-wrap items-center gap-2 md:justify-end">
+                                        <Link
+                                            href={`/guru/bank-soal/${b.question_id}/pratinjau`}
+                                            className="rounded-wf border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-2"
+                                        >
+                                            Pratinjau
+                                        </Link>
+                                        {bolehUbah && (
+                                            <button
+                                                type="button"
+                                                onClick={() => buang(b)}
+                                                className="text-xs text-bad hover:underline"
+                                                title="Keluarkan dari paket - soalnya tetap ada di bank soal"
+                                            >
+                                                Buang
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+
+            {modalBank && (
+                <ModalBankSoal
+                    paket={paket}
+                    bank={bank}
+                    jenis={jenis}
+                    padaTutup={() => setModalBank(false)}
+                />
+            )}
+
+            {identitas && (
+                <FormIdentitas paket={paket} padaTutup={() => setIdentitas(false)} />
+            )}
+        </GuruLayout>
+    );
+}
+
+/* --------------------------------------------------- Modal Pilih Bank Soal */
+
+function ModalBankSoal({
+    paket,
+    bank,
+    jenis,
+    padaTutup,
+}: {
+    paket: Paket;
+    bank: SoalBank[];
+    jenis: { nilai: string; label: string; pendek: string }[];
+    padaTutup: () => void;
+}) {
+    const [pilihBank, setPilihBank] = useState<number[]>([]);
+    const [cari, setCari] = useState('');
+    const [filterJenis, setFilterJenis] = useState('');
+    const [filterTingkat, setFilterTingkat] = useState('');
+    const [filterStatus, setFilterStatus] = useState('');
+    const [mengirim, setMengirim] = useState(false);
+
+    useEffect(() => {
+        const dengar = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                padaTutup();
+            }
+        };
+        document.addEventListener('keydown', dengar);
+        return () => document.removeEventListener('keydown', dengar);
+    }, [padaTutup]);
+
+    const bankTersaring = useMemo(() => {
+        const q = cari.trim().toLowerCase();
+
+        return bank.filter((s) => {
+            if (
+                q !== '' &&
+                !s.judul.toLowerCase().includes(q) &&
+                !s.kode.toLowerCase().includes(q) &&
+                !s.teks.toLowerCase().includes(q)
+            ) {
+                return false;
+            }
+            if (filterJenis !== '' && s.jenis !== filterJenis) {
+                return false;
+            }
+            if (filterTingkat !== '' && s.tingkat !== filterTingkat) {
+                return false;
+            }
+            if (filterStatus !== '' && s.status !== filterStatus) {
+                return false;
+            }
+            return true;
+        });
+    }, [bank, cari, filterJenis, filterTingkat, filterStatus]);
+
+    const totalPoinDipilih = useMemo(
+        () =>
+            bank
+                .filter((s) => pilihBank.includes(s.id))
+                .reduce((acc, s) => acc + s.bobot, 0),
+        [bank, pilihBank],
+    );
+
+    const pilihSemuaTampil = () => {
+        const idsTampil = bankTersaring.map((s) => s.id);
+        setPilihBank((prev) => Array.from(new Set([...prev, ...idsTampil])));
+    };
+
+    const kosongkanPilihan = () => setPilihBank([]);
+
+    const tambah = () => {
+        if (pilihBank.length === 0 || mengirim) {
+            return;
+        }
+        setMengirim(true);
+        router.post(
+            `/guru/paket/${paket.id}/butir`,
+            { question_ids: pilihBank },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setPilihBank([]);
+                    padaTutup();
+                },
+                onFinish: () => setMengirim(false),
+            },
+        );
+    };
+
+    return (
+        <div
+            className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-ink/45 p-4 backdrop-blur-[2px] sm:p-6"
+            onClick={(e) => {
+                if (e.target === e.currentTarget) {
+                    padaTutup();
+                }
+            }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="modal-bank-soal-judul"
+                className="my-auto flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-wf border border-line bg-surface shadow-wf"
+            >
+                <header className="flex items-center gap-3 border-b border-line bg-surface-2/60 px-4 py-3">
+                    <div className="min-w-0">
+                        <h2
+                            id="modal-bank-soal-judul"
+                            className="font-display text-sm font-semibold text-ink"
+                        >
+                            Pilih Soal dari Bank Soal
+                        </h2>
+                        <p className="text-[11px] text-ink-3">
+                            Mapel <strong>{paket.mapel ?? 'ini'}</strong> · Soal yang sudah ada di
+                            paket tidak ditampilkan ulang.
+                        </p>
+                    </div>
+                    <Chip nada="info">{bank.length} tersedia</Chip>
+                    <button
+                        type="button"
+                        onClick={padaTutup}
+                        aria-label="Tutup"
+                        className="ml-auto grid size-9 shrink-0 place-items-center rounded-wf text-ink-3 hover:bg-surface-2 hover:text-ink"
+                    >
+                        &#10005;
+                    </button>
+                </header>
+
+                <div className="space-y-2 border-b border-line bg-surface-2/30 px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                         <input
                             value={cari}
                             onChange={(e) => setCari(e.target.value)}
-                            placeholder="Cari soal…"
-                            className={kelasInput}
+                            placeholder="Cari judul, kode soal, atau isi pertanyaan…"
+                            className={kelasInput + ' min-w-[14rem] flex-1'}
                         />
+                        <select
+                            value={filterJenis}
+                            onChange={(e) => setFilterJenis(e.target.value)}
+                            aria-label="Filter jenis soal"
+                            className={kelasInput + ' w-auto max-w-[11rem]'}
+                        >
+                            <option value="">Semua jenis</option>
+                            {jenis.map((j) => (
+                                <option key={j.nilai} value={j.nilai}>
+                                    {j.label}
+                                </option>
+                            ))}
+                        </select>
+                        <select
+                            value={filterTingkat}
+                            onChange={(e) => setFilterTingkat(e.target.value)}
+                            aria-label="Filter tingkat kesulitan"
+                            className={kelasInput + ' w-auto max-w-[9.5rem]'}
+                        >
+                            <option value="">Semua tingkat</option>
+                            <option value="mudah">Mudah</option>
+                            <option value="sedang">Sedang</option>
+                            <option value="sulit">Sulit</option>
+                        </select>
+                        <select
+                            value={filterStatus}
+                            onChange={(e) => setFilterStatus(e.target.value)}
+                            aria-label="Filter status soal"
+                            className={kelasInput + ' w-auto max-w-[9rem]'}
+                        >
+                            <option value="">Semua status</option>
+                            <option value="siap">Siap</option>
+                            <option value="draft">Draft</option>
+                            <option value="arsip">Arsip</option>
+                        </select>
+                    </div>
 
-                        <div className="max-h-72 space-y-1 overflow-y-auto pr-1">
-                            {bankTersaring.length === 0 && (
-                                <p className="px-1 py-4 text-center text-[11px] text-ink-3">
-                                    {bank.length === 0
-                                        ? 'Tidak ada soal lain untuk mapel ini di bank soal.'
-                                        : 'Tidak ada soal yang cocok dengan pencarian.'}
-                                </p>
-                            )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-3">
+                        <span>
+                            Menampilkan {bankTersaring.length} dari {bank.length} soal tersedia
+                        </span>
+                        {bankTersaring.length > 0 && (
+                            <span className="flex items-center gap-3">
+                                <button
+                                    type="button"
+                                    onClick={pilihSemuaTampil}
+                                    className="font-medium text-accent hover:underline"
+                                >
+                                    Pilih semua yang tampil
+                                </button>
+                                {pilihBank.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={kosongkanPilihan}
+                                        className="text-ink-3 hover:text-ink hover:underline"
+                                    >
+                                        Kosongkan pilihan
+                                    </button>
+                                )}
+                            </span>
+                        )}
+                    </div>
+                </div>
 
-                            {bankTersaring.map((s) => (
+                <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+                    {bankTersaring.length === 0 ? (
+                        <p className="py-10 text-center text-sm text-ink-3">
+                            {bank.length === 0
+                                ? 'Tidak ada soal lain untuk mapel ini di bank soal.'
+                                : 'Tidak ada soal yang cocok dengan pencarian atau saringan ini.'}
+                        </p>
+                    ) : (
+                        bankTersaring.map((s) => {
+                            const terpilih = pilihBank.includes(s.id);
+
+                            return (
                                 <label
                                     key={s.id}
-                                    className="flex cursor-pointer items-start gap-2 rounded-wf px-1.5 py-1.5 hover:bg-surface-2"
+                                    className={
+                                        'flex cursor-pointer items-start gap-3 rounded-wf border p-3 transition-colors ' +
+                                        (terpilih
+                                            ? 'border-accent bg-accent-soft/45'
+                                            : 'border-line bg-surface hover:border-ink-3/50 hover:bg-surface-2/40')
+                                    }
                                 >
                                     <input
                                         type="checkbox"
-                                        checked={pilihBank.includes(s.id)}
+                                        checked={terpilih}
                                         onChange={(e) =>
                                             setPilihBank((p) =>
                                                 e.target.checked
@@ -424,52 +798,141 @@ export default function PaketDetail({ paket, butir, ringkasan, kisi, bank, boleh
                                                     : p.filter((x) => x !== s.id),
                                             )
                                         }
-                                        className="mt-0.5"
+                                        className="mt-1 size-4 shrink-0"
                                     />
-                                    <span className="min-w-0">
-                                        <span className="block truncate text-xs text-ink">
-                                            {s.judul}
-                                        </span>
-                                        <span className="block text-[10px] text-ink-3">
-                                            <span className="font-mono">{s.kode}</span> ·{' '}
-                                            {s.jenis_pendek} · {s.bobot} poin
-                                            {s.penulis && ` · ${s.penulis}`}
-                                        </span>
-                                    </span>
-                                </label>
-                            ))}
-                        </div>
 
+                                    <div className="min-w-0 flex-1 space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-medium text-accent">
+                                                {s.kode}
+                                            </span>
+                                            <span className="text-sm font-medium text-ink">
+                                                {s.judul}
+                                            </span>
+                                            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                                                <Chip nada={nadaStatus(s.status)}>
+                                                    {labelStatusSoal(s.status)}
+                                                </Chip>
+                                                <Chip nada={s.objektif ? 'mute' : 'info'}>
+                                                    {s.jenis_pendek}
+                                                </Chip>
+                                                <Chip nada="mute">{labelTingkat(s.tingkat)}</Chip>
+                                                <Chip nada="mute">{s.bobot} poin</Chip>
+                                            </div>
+                                        </div>
+
+                                        {s.teks && (
+                                            <p className="text-xs leading-relaxed text-ink-2">
+                                                {s.teks}
+                                            </p>
+                                        )}
+
+                                        {(s.opsi.length > 0 || s.ringkas_kunci || s.penulis) && (
+                                            <div
+                                                className={
+                                                    'space-y-1.5 rounded-wf border border-line/70 px-2.5 py-2 ' +
+                                                    (terpilih ? 'bg-surface' : 'bg-surface-2/50')
+                                                }
+                                            >
+                                                {s.opsi.length > 0 && (
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {s.opsi.map((o) => (
+                                                            <span
+                                                                key={o.kunci}
+                                                                className={
+                                                                    'inline-flex max-w-[16rem] items-center gap-1 rounded-wf border px-2 py-0.5 text-[11px] ' +
+                                                                    (o.benar
+                                                                        ? 'border-ok/35 bg-ok-bg text-ok'
+                                                                        : 'border-line bg-surface text-ink-2')
+                                                                }
+                                                            >
+                                                                <strong className="font-mono text-[10px]">
+                                                                    {o.kunci}.{o.benar ? ' ✓' : ''}
+                                                                </strong>
+                                                                <span className="truncate">
+                                                                    {o.teks || '(media/kosong)'}
+                                                                </span>
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
+
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
+                                                    <span>
+                                                        Penulis:{' '}
+                                                        <strong className="font-medium text-ink-2">
+                                                            {s.milik_saya
+                                                                ? `${s.penulis ?? 'Anda'} (Milik saya)`
+                                                                : s.penulis ?? 'Guru lain'}
+                                                        </strong>
+                                                    </span>
+                                                    {s.media > 0 && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>{s.media} lampiran media</span>
+                                                        </>
+                                                    )}
+                                                    {s.ada_pembahasan && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>Ada pembahasan</span>
+                                                        </>
+                                                    )}
+                                                    {s.dipakai > 0 && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>
+                                                                Dipakai di {s.dipakai} paket lain
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                    {s.ringkas_kunci && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>{s.ringkas_kunci}</span>
+                                                        </>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                </label>
+                            );
+                        })
+                    )}
+                </div>
+
+                <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-2/60 px-4 py-3">
+                    <span className="text-xs text-ink-2">
+                        {pilihBank.length === 0 ? (
+                            'Belum ada soal dipilih.'
+                        ) : (
+                            <>
+                                <strong>{pilihBank.length} soal dipilih</strong> · estimasi
+                                tambahan{' '}
+                                <strong>
+                                    +{Number(totalPoinDipilih.toFixed(2))} poin
+                                </strong>{' '}
+                                ke paket
+                            </>
+                        )}
+                    </span>
+
+                    <div className="flex items-center gap-2">
+                        <Tombol onClick={padaTutup}>Batal</Tombol>
                         <Tombol
                             nada="pri"
                             onClick={tambah}
-                            disabled={!bolehUbah || pilihBank.length === 0}
-                            title={
-                                !bolehUbah
-                                    ? 'Paket ini bukan milik Anda'
-                                    : undefined
-                            }
+                            disabled={pilihBank.length === 0 || mengirim}
                         >
                             {pilihBank.length > 0
-                                ? `Tambah ${pilihBank.length} butir`
+                                ? `Tambahkan ${pilihBank.length} butir ke paket`
                                 : 'Tambah butir'}
                         </Tombol>
-
-                        <p className="text-[10px] leading-relaxed text-ink-3">
-                            Butir yang sudah ada di paket tidak ditawarkan lagi di sini.
-                            Soal baru yang Anda tulis lewat builder juga langsung muncul.
-                        </p>
                     </div>
-                </Kotak>
+                </footer>
             </div>
-
-            {identitas && (
-                <FormIdentitas
-                    paket={paket}
-                    padaTutup={() => setIdentitas(false)}
-                />
-            )}
-        </GuruLayout>
+        </div>
     );
 }
 
@@ -495,8 +958,7 @@ function Kpi({ label, nilai }: { label: string; nilai: number }) {
  *
  * Kosong berarti "pakai bobot soalnya" - dan itu permintaan yang berbeda dari
  * nol. Nol berarti soal bonus yang dikerjakan tetapi tidak dihitung; kosong
- * berarti ikut bobot soalnya. Karena itu mengetik nol menyimpan `0`, dan
- * menghapus isinya menyimpan `null`.
+ * berarti ikut bobot soalnya.
  */
 function PoinButir({
     butir,
@@ -544,14 +1006,6 @@ function PoinButir({
 
 /* ------------------------------------------------------- Ubah identitas */
 
-/**
- * Identitas paket - nama, tingkat, keterangan.
- *
- * MAPEL tidak ada di sini, dan itu disengaja: butirnya sudah dipilih dari
- * mapel lama, dan memindahkan paket ke mapel lain akan meninggalkan butir
- * yang mapelnya tidak cocok. Pelanggaran itu baru ketahuan saat snapshot
- * menolaknya - jauh setelah Guru menekan tombol yang tampak berhasil.
- */
 function FormIdentitas({ paket, padaTutup }: { paket: Paket; padaTutup: () => void }) {
     const form = useForm({
         name: paket.nama,

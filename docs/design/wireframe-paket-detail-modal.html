@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wireframe Detail Paket Soal — Daftar Butir Kaya Detail &amp; Modal Bank Soal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap">
+<style>
+:root{
+  --paper:#eceff4;
+  --surface:#ffffff;
+  --surface-2:#e4e9f0;
+  --line:#d3d9e2;
+  --ink:#161b24;
+  --ink-2:#4a5565;
+  --ink-3:#77808f;
+  --accent:#1e4fa3;
+  --accent-soft:#e3ebf9;
+  --ok:#186b47; --warn:#8a5a06; --bad:#9b2530; --info:#1f5f7a;
+  --ok-bg:#e2f2e9; --warn-bg:#fbf0d9; --bad-bg:#fae4e6; --info-bg:#e1eff4;
+
+  --wf-bg:#ffffff;
+  --wf-soft:#f2f4f8;
+  --wf-line:#c6cedb;
+  --wf-dash:#a9b5c5;
+  --wf-hair:#e6eaf0;
+  --wf-head:#edf1f7;
+  --wf-ink:#2b3442;
+  --wf-dim:#788396;
+  --on-accent:#ffffff;
+
+  --font-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+
+  --gl:max(16px, env(safe-area-inset-left,0px));
+  --gr:max(16px, env(safe-area-inset-right,0px));
+  --r:8px;
+  --shadow:0 1px 2px rgba(16,22,32,.05), 0 10px 26px -18px rgba(16,22,32,.35);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0b0e14; --surface:#151a23; --surface-2:#1c222c; --line:#2a323e;
+    --ink:#e7ecf4; --ink-2:#a4aebd; --ink-3:#7b8596; --accent:#7aa8f0; --accent-soft:#1a2740;
+    --ok:#6ecfa0; --warn:#e0b062; --bad:#f08b93; --info:#79c0da;
+    --ok-bg:#122c22; --warn-bg:#2e2413; --bad-bg:#331a1d; --info-bg:#12252d;
+    --wf-bg:#181d27; --wf-soft:#1f2531; --wf-line:#3a4453; --wf-dash:#4b5666; --wf-hair:#28303c;
+    --wf-head:#1e2430; --wf-ink:#dee4ee; --wf-dim:#8b97a8; --on-accent:#0b0e14;
+    --shadow:0 1px 2px rgba(0,0,0,.5), 0 12px 30px -20px rgba(0,0,0,.9);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0b0e14; --surface:#151a23; --surface-2:#1c222c; --line:#2a323e;
+  --ink:#e7ecf4; --ink-2:#a4aebd; --ink-3:#7b8596; --accent:#7aa8f0; --accent-soft:#1a2740;
+  --ok:#6ecfa0; --warn:#e0b062; --bad:#f08b93; --info:#79c0da;
+  --ok-bg:#122c22; --warn-bg:#2e2413; --bad-bg:#331a1d; --info-bg:#12252d;
+  --wf-bg:#181d27; --wf-soft:#1f2531; --wf-line:#3a4453; --wf-dash:#4b5666; --wf-hair:#28303c;
+  --wf-head:#1e2430; --wf-ink:#dee4ee; --wf-dim:#8b97a8; --on-accent:#0b0e14;
+  --shadow:0 1px 2px rgba(0,0,0,.5), 0 12px 30px -20px rgba(0,0,0,.9);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font:14px/1.6 var(--font-body);
+  padding-left:var(--gl); padding-right:var(--gr); padding-block:0 56px;
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.18;letter-spacing:-.02em}
+p{margin:0}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--surface-2);border:1px solid var(--line);padding:1px 5px;border-radius:4px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1280px;margin:0 auto}
+
+.top{border-bottom:1px solid var(--line);background:var(--surface);margin-left:calc(-1 * var(--gl));margin-right:calc(-1 * var(--gr));padding-left:var(--gl);padding-right:var(--gr)}
+.top-in{max-width:1280px;margin:0 auto;padding:12px 0;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.brand{font-family:var(--font-display);font-weight:700}
+.brand span{color:var(--ink-3);font-weight:500}
+.top-in .r{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--ink-3);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.theme-btn{font:500 11px/1 var(--font-mono);padding:5px 9px;border-radius:99px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);cursor:pointer}
+.theme-btn:hover{color:var(--ink);border-color:var(--ink-3)}
+
+.head{padding:26px 0 18px;display:grid;gap:12px}
+.eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);font-weight:500}
+.head h1{font-size:1.8rem}
+.head .lede{color:var(--ink-2);max-width:82ch}
+.scope{display:flex;gap:8px;flex-wrap:wrap}
+.tag{font-family:var(--font-mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:99px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+
+.filters{display:flex;gap:8px;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--line);margin-bottom:24px}
+.fbtn{font:500 12px/1 var(--font-mono);letter-spacing:.04em;padding:7px 11px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer}
+.fbtn:hover{border-color:var(--ink-3);color:var(--ink)}
+.fbtn.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+
+.group{margin-bottom:38px;display:grid;gap:14px}
+.group[hidden]{display:none}
+.group>header{display:grid;gap:6px}
+.group>header h2{font-size:1.15rem;display:flex;gap:9px;align-items:baseline}
+.group>header h2 em{font-family:var(--font-mono);font-style:normal;font-size:12px;color:var(--accent);letter-spacing:.1em}
+.group>header p{color:var(--ink-2);max-width:82ch;font-size:13.5px}
+
+.note-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:780px){.note-grid{grid-template-columns:1fr}}
+.note{border-left:3px solid var(--accent);background:var(--surface);border-radius:0 var(--r) var(--r) 0;padding:11px 13px;font-size:13px;color:var(--ink-2);line-height:1.55}
+.note b{font-family:var(--font-display);color:var(--ink);display:block;margin-bottom:3px;font-size:13px}
+
+/* ---------- Frame Wireframe ---------- */
+.wf{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--wf-bg);color:var(--wf-ink);box-shadow:var(--shadow);font-size:12px;line-height:1.45;min-width:0;position:relative}
+.chrome{display:flex;gap:7px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--wf-hair);background:var(--wf-head)}
+.chrome .dot{width:7px;height:7px;border-radius:99px;background:var(--wf-dash);flex:none}
+.chrome .url{font-family:var(--font-mono);font-size:10.5px;color:var(--wf-dim);margin-left:4px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.chrome .who{margin-left:auto;font-size:10.5px;color:var(--wf-dim);white-space:nowrap}
+
+.grid2{display:grid;grid-template-columns:172px minmax(0,1fr);min-height:580px}
+@media (max-width:760px){.grid2{grid-template-columns:46px minmax(0,1fr)}}
+
+.rail{border-right:1px solid var(--wf-hair);background:var(--wf-soft);padding:12px 8px;display:grid;gap:2px;align-content:start;min-width:0}
+.rail .brand-mini{display:flex;align-items:center;gap:7px;padding:2px 7px 10px}
+.rail .mark{width:22px;height:22px;border-radius:5px;background:var(--ok);color:var(--on-accent);font:700 10.5px/22px var(--font-display);text-align:center;flex:none}
+.rail .bname{font-family:var(--font-display);font-weight:700;font-size:12px;color:var(--wf-ink)}
+.ni{display:flex;gap:7px;align-items:center;padding:5px 7px;border-radius:5px;font-size:11px;color:var(--wf-dim);min-width:0}
+.ni i{width:8px;height:8px;border-radius:2px;background:var(--wf-line);flex:none}
+.ni span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:760px){.ni span,.rail .glab,.rail .bname{display:none}}
+.ni.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.ni.on i{background:var(--accent)}
+.rail .glab{font:500 9px/1 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--wf-dim);padding:8px 7px 4px}
+
+.main{display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0}
+.tbar{display:flex;gap:8px;align-items:center;padding:9px 16px;border-bottom:1px solid var(--wf-hair);background:var(--wf-bg);flex-wrap:wrap;min-width:0}
+.crumb{font-size:11px;color:var(--wf-dim);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.crumb b{color:var(--wf-ink);font-weight:600}
+.sp{margin-left:auto}
+.ta-pill{font-family:var(--font-mono);font-size:10.5px;border:1px solid var(--wf-hair);background:var(--wf-soft);padding:3px 8px;border-radius:5px;color:var(--wf-dim)}
+.body{padding:16px;display:grid;gap:14px;align-content:start;min-width:0}
+
+.ph{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.ph h3{font-family:var(--font-display);font-size:18px;color:var(--wf-ink)}
+.ph-actions{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.meta-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:var(--wf-dim)}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media (max-width:720px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{display:grid;gap:2px;border:1px solid var(--wf-hair);border-radius:6px;padding:9px 12px;background:var(--wf-bg);min-width:0}
+.kpi .lb{font:500 9px/1 var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--wf-dim)}
+.kpi b{font-family:var(--font-display);font-size:18px;font-variant-numeric:tabular-nums;color:var(--wf-ink)}
+
+.kisi-box{border:1px solid var(--wf-hair);border-radius:7px;padding:10px 13px;background:var(--wf-bg);display:grid;gap:7px}
+.kisi-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.kisi-top h4{font-size:11px;font-family:var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--wf-dim)}
+.kisi-stats{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--wf-dim)}
+.kisi-stats strong{color:var(--wf-ink)}
+.warn-strip{border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);background:var(--warn-bg);color:var(--warn);border-radius:5px;padding:6px 10px;font-size:11.5px}
+
+.btn{display:inline-flex;align-items:center;gap:5px;font:500 11px/1 var(--font-body);padding:7px 11px;border-radius:6px;border:1px solid var(--wf-line);background:var(--wf-bg);color:var(--wf-ink);cursor:pointer;white-space:nowrap;text-decoration:none}
+.btn:hover{border-color:var(--wf-dash);background:var(--wf-soft)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.pri:hover{opacity:.92}
+.btn.sm{font-size:10px;padding:5px 8px}
+.btn.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+.btn.bad:hover{background:var(--bad-bg)}
+
+.chip{display:inline-flex;align-items:center;gap:4px;font:500 9.5px/1 var(--font-mono);padding:3.5px 7px;border-radius:99px;border:1px solid;white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}
+.chip.bad{background:var(--bad-bg);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+.chip.info{background:var(--info-bg);color:var(--info);border-color:color-mix(in srgb,var(--info) 30%,transparent)}
+.chip.accent{background:var(--accent-soft);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+.chip.mute{background:var(--wf-soft);color:var(--wf-dim);border-color:var(--wf-dash)}
+
+/* Section Header di atas Daftar Butir (Full Width!) */
+.butir-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:2px 0}
+.butir-bar-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.butir-bar-left h4{font-size:13.5px;color:var(--wf-ink)}
+.butir-bar-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Daftar Butir — Full-Width & Kaya Detail */
+.butir-list{border:1px solid var(--wf-hair);border-radius:8px;background:var(--wf-bg);overflow:hidden}
+.butir-head{display:grid;grid-template-columns:56px minmax(0,1fr) 128px 86px 110px;gap:10px;align-items:center;padding:8px 12px;background:var(--wf-head);border-bottom:1px solid var(--wf-hair);font:500 9.5px/1 var(--font-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--wf-dim)}
+.butir-row{display:grid;grid-template-columns:56px minmax(0,1fr) 128px 86px 110px;gap:10px;align-items:start;padding:12px;border-bottom:1px solid var(--wf-hair);transition:background .1s}
+.butir-row:last-child{border-bottom:0}
+.butir-row:hover{background:color-mix(in srgb,var(--accent-soft) 35%,transparent)}
+@media (max-width:860px){
+  .butir-head{display:none}
+  .butir-row{grid-template-columns:1fr;gap:8px}
+}
+
+.urut-ctrl{display:flex;align-items:center;gap:6px;padding-top:2px}
+.urut-num{font-family:var(--font-mono);font-size:13px;font-weight:600;color:var(--wf-ink);min-width:18px;text-align:center}
+.urut-arrows{display:flex;flex-direction:column;gap:2px}
+.arr-btn{border:1px solid var(--wf-hair);background:var(--wf-soft);color:var(--wf-dim);border-radius:3px;width:18px;height:15px;font-size:8px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.arr-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.arr-btn:disabled{opacity:.3;cursor:not-allowed}
+
+.q-detail{display:grid;gap:6px;min-width:0}
+.q-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.q-code{font-family:var(--font-mono);font-size:10.5px;font-weight:500;color:var(--accent);background:var(--accent-soft);padding:2px 6px;border-radius:4px}
+.q-title{font-weight:600;font-size:12.5px;color:var(--wf-ink)}
+.q-prompt{font-size:12px;color:var(--ink-2);line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.q-prompt.expanded{-webkit-line-clamp:unset}
+
+/* Ringkasan opsi / kunci / rubrik pada tiap baris butir */
+.q-preview-strip{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding-top:2px}
+.opt-pill{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;padding:2.5px 7px;border-radius:5px;border:1px solid var(--wf-hair);background:var(--wf-soft);color:var(--ink-2);max-width:220px}
+.opt-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opt-pill b{font-family:var(--font-mono);font-size:10px;color:var(--wf-dim)}
+.opt-pill.benar{border-color:color-mix(in srgb,var(--ok) 40%,transparent);background:var(--ok-bg);color:var(--ok)}
+.opt-pill.benar b{color:var(--ok)}
+
+.q-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:10.5px;color:var(--wf-dim)}
+.q-meta .dot-sep{opacity:.5}
+.link-inline{background:none;border:0;padding:0;font:500 10.5px/1 var(--font-body);color:var(--accent);cursor:pointer}
+.link-inline:hover{text-decoration:underline}
+
+.poin-inp{width:62px;font-family:var(--font-mono);font-size:11.5px;padding:5px 7px;border:1px solid var(--wf-line);border-radius:5px;background:var(--wf-bg);color:var(--wf-ink)}
+.poin-note{display:block;font-size:9.5px;color:var(--wf-dim);margin-top:3px}
+
+/* ---------- Modal Pilih Bank Soal ---------- */
+.modal-backdrop{position:fixed;inset:0;background:rgba(11,14,20,.62);backdrop-filter:blur(2px);display:none;align-items:center;justify-content:center;padding:18px;z-index:60}
+.modal-backdrop.open{display:flex}
+.modal-static-stage{background:color-mix(in srgb,var(--wf-dim) 16%,transparent);padding:20px;border-radius:var(--r);border:1px dashed var(--wf-dash)}
+.modal-card{width:100%;max-width:940px;max-height:88vh;background:var(--wf-bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 26px 64px -20px rgba(0,0,0,.5);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden;color:var(--wf-ink)}
+.modal-hd{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--wf-hair);background:var(--wf-head);flex-wrap:wrap}
+.modal-hd h3{font-family:var(--font-display);font-size:15px}
+.modal-hd .sub{font-size:11px;color:var(--wf-dim)}
+.modal-close{margin-left:auto;border:1px solid var(--wf-line);background:var(--wf-bg);color:var(--wf-ink);border-radius:6px;width:28px;height:28px;cursor:pointer;font-size:14px;line-height:1}
+.modal-close:hover{background:var(--wf-soft)}
+
+.modal-filters{padding:11px 16px;border-bottom:1px solid var(--wf-hair);background:var(--wf-soft);display:grid;gap:8px}
+.fbar{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.inp{font:inherit;font-size:11.5px;padding:6px 9px;border:1px solid var(--wf-line);border-radius:6px;background:var(--wf-bg);color:var(--wf-ink)}
+.inp.grow{flex:1;min-width:200px}
+.modal-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--wf-dim)}
+
+.modal-bd{padding:12px 16px;overflow-y:auto;display:grid;gap:9px;align-content:start;max-height:54vh}
+.bank-item{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:start;padding:11px 12px;border:1px solid var(--wf-hair);border-radius:7px;background:var(--wf-bg);cursor:pointer;transition:border-color .12s,background .12s}
+.bank-item:hover{border-color:var(--wf-dash);background:var(--wf-soft)}
+.bank-item.checked{border-color:var(--accent);background:color-mix(in srgb,var(--accent-soft) 55%,var(--wf-bg))}
+.bank-item input[type="checkbox"]{margin-top:3px;width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
+.bank-item-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bank-item-right{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bank-prompt{margin-top:5px;font-size:12px;color:var(--ink-2);line-height:1.5}
+.bank-extra{margin-top:6px;padding:7px 9px;border-radius:5px;background:var(--wf-soft);border:1px solid var(--wf-hair);display:grid;gap:4px;font-size:11px}
+.bank-item.checked .bank-extra{background:var(--wf-bg)}
+
+.modal-ft{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px;border-top:1px solid var(--wf-hair);background:var(--wf-head);flex-wrap:wrap}
+.sel-summary{font-size:12px;color:var(--ink-2)}
+.sel-summary strong{color:var(--wf-ink)}
+
+footer{border-top:1px solid var(--line);margin-top:20px;padding-top:16px;display:flex;gap:14px;flex-wrap:wrap;font-family:var(--font-mono);font-size:12px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="top-in">
+    <div class="brand">CBT Satria <span>· Wireframe Desain</span></div>
+    <div class="r">
+      <span>Guru · Detail Paket Soal (/guru/paket/{id})</span>
+      <button class="theme-btn" id="themeBtn" type="button">Tema: Auto</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="head">
+    <div class="eyebrow">Usulan Perubahan · /guru/paket/29</div>
+    <h1>Detail Paket Soal: Daftar Butir Kaya Detail &amp; Modal Bank Soal</h1>
+    <p class="lede">
+      Mengganti panel samping sempit (<code>18rem</code>) menjadi <strong>Modal Pilih dari Bank Soal</strong> yang lega,
+      sehingga (1) daftar butir paket mendapat <strong>lebar penuh</strong> dengan tampilan isi soal, opsi/kunci, tingkat, status, dan media yang jauh lebih lengkap, dan (2) saat mencentang bank soal di dalam modal, guru dapat membaca pertanyaan secara utuh sebelum menambahkannya ke paket.
+    </p>
+    <div class="scope">
+      <span class="tag">Rute: /guru/paket/{id}</span>
+      <span class="tag">Daftar Butir: Full-Width + Detail Soal</span>
+      <span class="tag">Pemilih Bank Soal: Modal Lebar + Filter</span>
+      <span class="tag">Interaktif: Coba Klik &amp; Centang</span>
+    </div>
+  </header>
+
+  <div class="filters" role="tablist" aria-label="Pilih bagian wireframe">
+    <button class="fbtn on" type="button" data-filter="all">Semua Bagian</button>
+    <button class="fbtn" type="button" data-filter="page">1. Laman Detail Paket (Interaktif)</button>
+    <button class="fbtn" type="button" data-filter="modal-spec">2. Anatomi Modal Pilih Bank Soal</button>
+  </div>
+
+  <!-- BAGIAN 1: LAMAN DETAIL PAKET -->
+  <section class="group" data-group="page">
+    <header>
+      <h2><em>01</em> Laman <code>/guru/paket/29</code> — Daftar Butir Lebar Penuh &amp; Detail Lengkap</h2>
+      <p>
+        Klik tombol <strong>+ Tambah dari bank soal</strong> di atas daftar butir untuk membuka modal interaktif. Pada tiap baris butir, guru langsung melihat cuplikan teks pertanyaan, ringkasan opsi &amp; kunci jawaban, tingkat kesulitan, status soal (<code>siap</code> / <code>draft</code>), penanda media, dan pembuat soal tanpa perlu membuka tab baru satu per satu.
+      </p>
+    </header>
+
+    <div class="wf">
+      <div class="chrome">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="url">https://cbt.sekolah.sch.id/guru/paket/29</span>
+        <span class="who">Guru Matematika · Bu Rina</span>
+      </div>
+
+      <div class="grid2">
+        <aside class="rail" aria-label="Navigasi guru">
+          <div class="brand-mini">
+            <span class="mark">G</span>
+            <span class="bname">CBT Satria</span>
+          </div>
+          <div class="glab">Umum</div>
+          <div class="ni"><i></i><span>Dashboard</span></div>
+          <div class="glab">Bank Soal</div>
+          <div class="ni"><i></i><span>Bank Soal</span></div>
+          <div class="ni on"><i></i><span>Paket Soal</span></div>
+          <div class="ni"><i></i><span>Impor Soal</span></div>
+          <div class="glab">Penilaian</div>
+          <div class="ni"><i></i><span>Koreksi Uraian</span></div>
+          <div class="ni"><i></i><span>Nilai Kelas</span></div>
+          <div class="ni"><i></i><span>Analisis Butir Soal</span></div>
+        </aside>
+
+        <div class="main">
+          <div class="tbar">
+            <div class="crumb">
+              <span>/guru/paket</span> <span>/</span> <b>UAS Matematika Kelas XI — Paket A</b>
+            </div>
+            <div class="sp"></div>
+            <span class="ta-pill">TA 2026/2027</span>
+            <span class="ta-pill">Guru</span>
+          </div>
+
+          <div class="body">
+            <!-- Header judul & aksi paket -->
+            <div class="ph">
+              <div>
+                <h3>UAS Matematika Kelas XI — Paket A</h3>
+                <div class="meta-row" style="margin-top:5px">
+                  <span class="mono" style="color:var(--wf-ink)">PKT-MTK-29</span>
+                  <span class="chip mute">Draft</span>
+                  <span>Matematika</span>
+                  <span>Kelas XI</span>
+                  <span style="font-style:italic">Naskah utama semester ganjil</span>
+                </div>
+              </div>
+              <div class="ph-actions">
+                <button class="btn" type="button">Pratinjau</button>
+                <button class="btn" type="button">Unduh Naskah</button>
+                <button class="btn" type="button">Unduh Kunci</button>
+                <button class="btn" type="button">Ubah identitas</button>
+                <button class="btn pri" type="button">Tandai siap</button>
+              </div>
+            </div>
+
+            <!-- KPI -->
+            <div class="kpis">
+              <div class="kpi"><span class="lb">Butir</span><b id="kpiButir">4</b></div>
+              <div class="kpi"><span class="lb">Poin Total</span><b id="kpiPoin">10</b></div>
+              <div class="kpi"><span class="lb">Objektif</span><b id="kpiObj">3</b></div>
+              <div class="kpi"><span class="lb">Uraian</span><b id="kpiUra">1</b></div>
+            </div>
+
+            <!-- Kisi-kisi -->
+            <div class="kisi-box">
+              <div class="kisi-top">
+                <h4>Kisi-kisi &amp; Pemeriksa Paket</h4>
+                <div class="kisi-stats">
+                  <span>Mudah: <strong>1</strong></span>
+                  <span>Sedang: <strong>2</strong></span>
+                  <span>Sulit: <strong>1</strong></span>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <span class="chip mute">Pilihan ganda: 2</span>
+                <span class="chip mute">Jawaban ganda: 1</span>
+                <span class="chip mute">Uraian: 1</span>
+              </div>
+              <div class="warn-strip">
+                1 butir berstatus belum siap (draft) — terlihat langsung pada badge status di daftar butir di bawah.
+              </div>
+            </div>
+
+            <!-- Toolbar Daftar Butir (Full Width) -->
+            <div class="butir-bar">
+              <div class="butir-bar-left">
+                <h4>Daftar Butir Paket (<span id="countButirLabel">4</span>)</h4>
+                <input class="inp" id="filterButirInput" type="search" placeholder="Cari di butir paket (teks, kode, judul)…" style="width:240px">
+              </div>
+              <div class="butir-bar-right">
+                <button class="btn pri" id="openBankModalBtn" type="button">
+                  + Tambah dari bank soal (<span id="availCountTop">5</span> tersedia)
+                </button>
+              </div>
+            </div>
+
+            <!-- Daftar Butir Penuh Lebar + Detail -->
+            <div class="butir-list">
+              <div class="butir-head">
+                <div>Urut</div>
+                <div>Detail Butir Soal</div>
+                <div>Jenis &amp; Tingkat</div>
+                <div>Poin</div>
+                <div style="text-align:right">Aksi</div>
+              </div>
+              <div id="butirListContainer"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="note-grid">
+      <div class="note">
+        <b>Mengapa Daftar Butir jadi jauh lebih informatif</b>
+        Sebelumnya ruang kanan selebar <code>18rem</code> memaksa tabel butir menyempit dan hanya menampilkan judul singkat terpotong. Dengan memindahkan bank soal ke modal, setiap baris butir kini menampilkan: <strong>teks pertanyaan</strong> (bisa diperluas), <strong>ringkasan opsi / kunci / rubrik</strong>, <strong>badge status</strong> (<code>siap</code>/<code>draft</code>), <strong>tingkat kesulitan</strong>, <strong>indikator media/pembahasan</strong>, dan tombol <strong>Pratinjau / Ubah</strong>.
+      </div>
+      <div class="note">
+        <b>Mengapa Ceklis Bank Soal memakai Modal</b>
+        Saat memilih soal untuk dimasukkan ke paket, guru butuh membaca isi pertanyaan, opsi, tingkat kesulitan, dan apakah soal punya gambar — bukan hanya menebak dari judul pendek. Modal lebar (<code>max-w-4xl</code>) memberi ruang untuk pencarian + filter (Jenis, Tingkat, Status, Penulis) serta kartu soal yang lega untuk dicentang massal.
+      </div>
+    </div>
+  </section>
+
+  <!-- BAGIAN 2: ANATOMI STATIS MODAL (UNTUK DOKUMENTASI DESAIN) -->
+  <section class="group" data-group="modal-spec">
+    <header>
+      <h2><em>02</em> Anatomi Modal "Pilih Soal dari Bank Soal" (Tampilan Statis)</h2>
+      <p>
+        Pratinjau struktur modal secara lengkap: kepala modal + penanda mapel paket (hanya soal mapel paket yang ditawarkan), bilah pencarian &amp; 3 filter + tombol pilih cepat, daftar kartu soal bercentang yang menampilkan isi pertanyaan &amp; ringkasan kunci/opsi, serta kaki modal yang menghitung total butir &amp; estimasi poin tambahan.
+      </p>
+    </header>
+
+    <div class="modal-static-stage">
+      <div class="modal-card" style="margin:0 auto;max-height:none">
+        <div class="modal-hd">
+          <div>
+            <h3>Pilih Soal dari Bank Soal</h3>
+            <span class="sub">Menampilkan soal mapel <strong>Matematika</strong> yang belum ada di paket ini</span>
+          </div>
+          <span class="chip accent">5 tersedia</span>
+          <button class="modal-close" type="button" aria-label="Contoh tombol tutup">✕</button>
+        </div>
+
+        <div class="modal-filters">
+          <div class="fbar">
+            <input class="inp grow" type="text" value="turunan" readonly aria-label="Contoh input cari">
+            <select class="inp" aria-label="Contoh filter jenis">
+              <option>Semua jenis</option>
+            </select>
+            <select class="inp" aria-label="Contoh filter tingkat">
+              <option>Tingkat: Sedang</option>
+            </select>
+            <select class="inp" aria-label="Contoh filter status">
+              <option>Status: Siap</option>
+            </select>
+          </div>
+          <div class="modal-toolbar">
+            <span>Menampilkan 2 dari 5 soal yang cocok · Urutan terbaru di atas</span>
+            <div style="display:flex;gap:10px">
+              <button class="link-inline" type="button">Pilih semua yang tampil</button>
+              <button class="link-inline" type="button" style="color:var(--wf-dim)">Kosongkan pilihan</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-bd" style="max-height:none">
+          <div class="bank-item checked">
+            <input type="checkbox" checked readonly aria-label="Contoh soal terpilih">
+            <div>
+              <div class="bank-item-head">
+                <span class="q-code">Q-12-048</span>
+                <span class="q-title">Gradien garis singgung kurva polinomial</span>
+                <div class="bank-item-right">
+                  <span class="chip ok">Siap</span>
+                  <span class="chip info">PG</span>
+                  <span class="chip mute">Sedang</span>
+                  <span class="chip mute">2 poin</span>
+                </div>
+              </div>
+              <p class="bank-prompt">
+                Diketahui kurva <em>f(x) = 2x³ − 3x² − 12x + 5</em>. Tentukan gradien garis singgung kurva pada titik berabsis <em>x = 2</em>…
+              </p>
+              <div class="bank-extra">
+                <div class="q-preview-strip">
+                  <span class="opt-pill"><b>A.</b> <span>−12</span></span>
+                  <span class="opt-pill"><b>B.</b> <span>0</span></span>
+                  <span class="opt-pill benar"><b>C. ✓</b> <span>12</span></span>
+                  <span class="opt-pill"><b>D.</b> <span>24</span></span>
+                </div>
+                <div class="q-meta">
+                  <span>Penulis: <strong>Bu Rina (Milik saya)</strong></span>
+                  <span class="dot-sep">·</span>
+                  <span>Ada pembahasan</span>
+                  <span class="dot-sep">·</span>
+                  <span>Dipakai di 1 paket lain</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bank-item">
+            <input type="checkbox" readonly aria-label="Contoh soal belum dipilih">
+            <div>
+              <div class="bank-item-head">
+                <span class="q-code">Q-12-045</span>
+                <span class="q-title">Aplikasi turunan: luas maksimum lahan persegi panjang</span>
+                <div class="bank-item-right">
+                  <span class="chip ok">Siap</span>
+                  <span class="chip accent">Uraian</span>
+                  <span class="chip mute">Sulit</span>
+                  <span class="chip mute">5 poin</span>
+                </div>
+              </div>
+              <p class="bank-prompt">
+                Seorang petani memiliki kawat sepanjang 120 meter untuk memagari kebun persegi panjang yang salah satu sisinya menempel pada tembok. Tentukan ukuran panjang dan lebar kebun agar luasnya maksimum!
+              </p>
+              <div class="bank-extra">
+                <div class="q-meta">
+                  <span>Rubrik: <strong>3 kriteria penilaian</strong> (Total 5 poin)</span>
+                  <span class="dot-sep">·</span>
+                  <span>Lampiran: <strong>1 gambar sketsa</strong></span>
+                  <span class="dot-sep">·</span>
+                  <span>Penulis: <strong>Pak Budi</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-ft">
+          <div class="sel-summary">
+            <strong>1 soal dipilih</strong> · estimasi tambahan <strong>+2 poin</strong> ke paket
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn" type="button">Batal</button>
+            <button class="btn pri" type="button">Tambahkan 1 butir ke paket</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Wireframe CBT Satria · Guru / Detail Paket Soal</span>
+    <span>Token tema mengikuti <code>resources/css/tokens.css</code></span>
+  </footer>
+</div>
+
+<!-- MODAL INTERAKTIF (UNTUK BAGIAN 01) -->
+<div class="modal-backdrop" id="bankModal" role="dialog" aria-modal="true" aria-labelledby="bankModalTitle">
+  <div class="modal-card">
+    <div class="modal-hd">
+      <div>
+        <h3 id="bankModalTitle">Pilih Soal dari Bank Soal</h3>
+        <span class="sub">Mapel <strong>Matematika</strong> · Soal yang sudah ada di paket tidak ditampilkan ulang</span>
+      </div>
+      <span class="chip accent" id="modalAvailChip">5 tersedia</span>
+      <button class="modal-close" id="closeBankModalBtn" type="button" aria-label="Tutup modal">✕</button>
+    </div>
+
+    <div class="modal-filters">
+      <div class="fbar">
+        <input class="inp grow" id="modalSearch" type="search" placeholder="Cari judul, kode soal, atau isi pertanyaan…">
+        <select class="inp" id="modalJenis" aria-label="Filter jenis soal">
+          <option value="">Semua jenis</option>
+          <option value="PG">Pilihan ganda (PG)</option>
+          <option value="PGK">Jawaban ganda (PGK)</option>
+          <option value="B/S">Benar / Salah</option>
+          <option value="Isian">Isian singkat</option>
+          <option value="Uraian">Uraian</option>
+        </select>
+        <select class="inp" id="modalTingkat" aria-label="Filter tingkat kesulitan">
+          <option value="">Semua tingkat</option>
+          <option value="mudah">Mudah</option>
+          <option value="sedang">Sedang</option>
+          <option value="sulit">Sulit</option>
+        </select>
+        <select class="inp" id="modalStatus" aria-label="Filter status soal">
+          <option value="">Semua status</option>
+          <option value="siap">Siap</option>
+          <option value="draft">Draft</option>
+        </select>
+      </div>
+      <div class="modal-toolbar">
+        <span id="modalFilterInfo">Menampilkan 5 dari 5 soal</span>
+        <div style="display:flex;gap:12px">
+          <button class="link-inline" id="selectAllModalBtn" type="button">Pilih semua yang tampil</button>
+          <button class="link-inline" id="clearAllModalBtn" type="button" style="color:var(--wf-dim)">Kosongkan pilihan</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-bd" id="modalBankList"></div>
+
+    <div class="modal-ft">
+      <div class="sel-summary" id="modalSelSummary">Belum ada soal dipilih.</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" id="cancelBankModalBtn" type="button">Batal</button>
+        <button class="btn pri" id="addSelectedBtn" type="button" disabled>Tambah butir</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Toggle tema terang/gelap/auto
+(function () {
+  const btn = document.getElementById('themeBtn');
+  const modes = ['auto', 'light', 'dark'];
+  let idx = 0;
+  btn.addEventListener('click', () => {
+    idx = (idx + 1) % modes.length;
+    const m = modes[idx];
+    if (m === 'auto') {
+      document.documentElement.removeAttribute('data-theme');
+      btn.textContent = 'Tema: Auto';
+    } else {
+      document.documentElement.setAttribute('data-theme', m);
+      btn.textContent = 'Tema: ' + (m === 'dark' ? 'Gelap' : 'Terang');
+    }
+  });
+})();
+
+// Filter tab bagian wireframe
+document.querySelectorAll('.fbtn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.fbtn').forEach((b) => b.classList.remove('on'));
+    btn.classList.add('on');
+    const target = btn.dataset.filter;
+    document.querySelectorAll('.group').forEach((g) => {
+      g.hidden = target !== 'all' && g.dataset.group !== target;
+    });
+  });
+});
+
+// Data simulasi realistis untuk prototipe interaktif Bagian 01
+const state = {
+  butir: [
+    {
+      id: 101,
+      kode: 'Q-12-041',
+      judul: 'Himpunan penyelesaian pertidaksamaan kuadrat',
+      teks: 'Tentukan himpunan penyelesaian dari pertidaksamaan kuadrat x² − 5x + 6 ≤ 0 untuk x bilangan real.',
+      jenis_pendek: 'PG',
+      jenis_label: 'Pilihan ganda',
+      objektif: true,
+      tingkat: 'mudah',
+      status: 'siap',
+      poin: 2,
+      bobot_asli: 2,
+      poin_override: null,
+      penulis: 'Bu Rina',
+      milik_saya: true,
+      media: 0,
+      pembahasan: true,
+      opsi: [
+        { k: 'A', t: '{x | x ≤ 2 atau x ≥ 3}', benar: false },
+        { k: 'B', t: '{x | 2 ≤ x ≤ 3}', benar: true },
+        { k: 'C', t: '{x | −3 ≤ x ≤ −2}', benar: false },
+        { k: 'D', t: '{x | 2 < x < 3}', benar: false },
+      ],
+      ringkas_extra: null,
+    },
+    {
+      id: 102,
+      kode: 'Q-12-042',
+      judul: 'Sifat determinan matriks 2×2',
+      teks: 'Diketahui matriks A = [[3, 2], [1, 4]] dan B = [[2, −1], [0, 3]]. Pilih semua pernyataan yang BENAR mengenai determinan kedua matriks tersebut.',
+      jenis_pendek: 'PGK',
+      jenis_label: 'Jawaban ganda',
+      objektif: true,
+      tingkat: 'sedang',
+      status: 'siap',
+      poin: 3,
+      bobot_asli: 2,
+      poin_override: 3,
+      penulis: 'Pak Budi',
+      milik_saya: false,
+      media: 0,
+      pembahasan: true,
+      opsi: [
+        { k: 'A', t: 'det(A) = 10', benar: true },
+        { k: 'B', t: 'det(B) = 6', benar: true },
+        { k: 'C', t: 'det(AB) = 16', benar: false },
+        { k: 'D', t: 'Matriks A tidak memiliki invers', benar: false },
+      ],
+      ringkas_extra: 'Skor parsial aktif',
+    },
+    {
+      id: 103,
+      kode: 'Q-12-044',
+      judul: 'Persamaan lingkaran berpusat di (a, b)',
+      teks: 'Sebuah lingkaran berpusat di titik P(2, −3) dan menyinggung garis 3x − 4y + 7 = 0. Tentukan persamaan umum lingkaran tersebut beserta jari-jarinya!',
+      jenis_pendek: 'PG',
+      jenis_label: 'Pilihan ganda',
+      objektif: true,
+      tingkat: 'sedang',
+      status: 'draft',
+      poin: 2,
+      bobot_asli: 2,
+      poin_override: null,
+      penulis: 'Bu Rina',
+      milik_saya: true,
+      media: 1,
+      pembahasan: false,
+      opsi: [
+        { k: 'A', t: '(x−2)² + (y+3)² = 25', benar: true },
+        { k: 'B', t: '(x+2)² + (y−3)² = 25', benar: false },
+        { k: 'C', t: '(x−2)² + (y+3)² = 5', benar: false },
+        { k: 'D', t: '(x−2)² + (y−3)² = 16', benar: false },
+      ],
+      ringkas_extra: null,
+    },
+    {
+      id: 104,
+      kode: 'Q-12-047',
+      judul: 'Pembuktian identitas trigonometri sudut rangkap',
+      teks: 'Buktikan secara analitis bahwa (sin 2x) / (1 + cos 2x) = tan x untuk setiap x yang terdefinisi, lalu gunakan hasilnya untuk menghitung nilai eksak tan 15°!',
+      jenis_pendek: 'Uraian',
+      jenis_label: 'Uraian',
+      objektif: false,
+      tingkat: 'sulit',
+      status: 'siap',
+      poin: 3,
+      bobot_asli: 3,
+      poin_override: null,
+      penulis: 'Pak Budi',
+      milik_saya: false,
+      media: 0,
+      pembahasan: true,
+      opsi: [],
+      ringkas_extra: 'Rubrik manual: 2 kriteria (Langkah pembuktian 1.5 poin, Nilai eksak 1.5 poin)',
+    },
+  ],
+  bank: [
+    {
+      id: 201,
+      kode: 'Q-12-052',
+      judul: 'Gradien garis singgung kurva polinomial',
+      teks: 'Diketahui kurva f(x) = 2x³ − 3x² − 12x + 5. Tentukan gradien garis singgung kurva tersebut pada titik berabsis x = 2.',
+      jenis_pendek: 'PG',
+      jenis_label: 'Pilihan ganda',
+      objektif: true,
+      tingkat: 'sedang',
+      status: 'siap',
+      poin: 2,
+      penulis: 'Bu Rina',
+      milik_saya: true,
+      media: 0,
+      pembahasan: true,
+      dipakai: 1,
+      opsi: [
+        { k: 'A', t: '−12', benar: false },
+        { k: 'B', t: '0', benar: true },
+        { k: 'C', t: '12', benar: false },
+        { k: 'D', t: '24', benar: false },
+      ],
+      ringkas_extra: null,
+    },
+    {
+      id: 202,
+      kode: 'Q-12-051',
+      judul: 'Nilai limit bentuk tak tentu akar sekawan',
+      teks: 'Hitung nilai dari lim (x → 4) (x − 4) / (√x − 2) dengan menyederhanakan bentuk akar sekawannya.',
+      jenis_pendek: 'Isian',
+      jenis_label: 'Isian singkat',
+      objektif: true,
+      tingkat: 'mudah',
+      status: 'siap',
+      poin: 2,
+      penulis: 'Bu Rina',
+      milik_saya: true,
+      media: 0,
+      pembahasan: true,
+      dipakai: 0,
+      opsi: [],
+      ringkas_extra: 'Kunci diterima: "4", "4.0"',
+    },
+    {
+      id: 203,
+      kode: 'Q-12-049',
+      judul: 'Optimasi luas kebun persegi panjang',
+      teks: 'Seorang petani memiliki kawat sepanjang 120 meter untuk memagari kebun persegi panjang yang salah satu sisinya menempel pada tembok. Tentukan ukuran panjang dan lebar kebun agar luasnya maksimum!',
+      jenis_pendek: 'Uraian',
+      jenis_label: 'Uraian',
+      objektif: false,
+      tingkat: 'sulit',
+      status: 'siap',
+      poin: 5,
+      penulis: 'Pak Budi',
+      milik_saya: false,
+      media: 1,
+      pembahasan: true,
+      dipakai: 2,
+      opsi: [],
+      ringkas_extra: 'Rubrik manual: 3 kriteria penilaian (Total 5 poin)',
+    },
+    {
+      id: 204,
+      kode: 'Q-12-046',
+      judul: 'Pernyataan benar/salah barisan geometri tak hingga',
+      teks: 'Deret geometri 12 + 6 + 3 + … memiliki rasio r = 1/2 sehingga jumlah tak hingganya konvergen menuju 24.',
+      jenis_pendek: 'B/S',
+      jenis_label: 'Benar / Salah',
+      objektif: true,
+      tingkat: 'mudah',
+      status: 'siap',
+      poin: 1,
+      penulis: 'Bu Rina',
+      milik_saya: true,
+      media: 0,
+      pembahasan: false,
+      dipakai: 0,
+      opsi: [
+        { k: 'B', t: 'Benar', benar: true },
+        { k: 'S', t: 'Salah', benar: false },
+      ],
+      ringkas_extra: null,
+    },
+    {
+      id: 205,
+      kode: 'Q-12-043',
+      judul: 'Interval fungsi naik dan turun polinomial',
+      teks: 'Tentukan interval x di mana fungsi g(x) = x³ − 6x² + 9x + 1 merupakan fungsi naik.',
+      jenis_pendek: 'PGK',
+      jenis_label: 'Jawaban ganda',
+      objektif: true,
+      tingkat: 'sedang',
+      status: 'draft',
+      poin: 3,
+      penulis: 'Pak Budi',
+      milik_saya: false,
+      media: 0,
+      pembahasan: false,
+      dipakai: 0,
+      opsi: [
+        { k: 'A', t: 'x < 1', benar: true },
+        { k: 'B', t: '1 < x < 3', benar: false },
+        { k: 'C', t: 'x > 3', benar: true },
+        { k: 'D', t: 'x = 1', benar: false },
+      ],
+      ringkas_extra: 'Status masih Draft (perlu disiapkan sebelum ujian)',
+    },
+  ],
+  selectedIds: new Set(),
+  expandedIds: new Set(),
+};
+
+function labelTingkat(t) {
+  if (t === 'mudah') return 'Mudah';
+  if (t === 'sedang') return 'Sedang';
+  if (t === 'sulit') return 'Sulit';
+  return '—';
+}
+
+function renderButir() {
+  const q = document.getElementById('filterButirInput').value.trim().toLowerCase();
+  const list = state.butir.filter(
+    (b) => !q || b.judul.toLowerCase().includes(q) || b.kode.toLowerCase().includes(q) || b.teks.toLowerCase().includes(q),
+  );
+
+  const container = document.getElementById('butirListContainer');
+  container.innerHTML = '';
+
+  if (list.length === 0) {
+    container.innerHTML = '<div style="padding:28px;text-align:center;color:var(--wf-dim);font-size:12px">Tidak ada butir soal yang cocok.</div>';
+  }
+
+  list.forEach((b, idx) => {
+    const row = document.createElement('div');
+    row.className = 'butir-row';
+
+    const expanded = state.expandedIds.has(b.id);
+    const opsiHtml = b.opsi.length
+      ? `<div class="q-preview-strip">${b.opsi
+          .map(
+            (o) =>
+              `<span class="opt-pill ${o.benar ? 'benar' : ''}"><b>${o.k}.${o.benar ? ' ✓' : ''}</b><span>${o.t}</span></span>`,
+          )
+          .join('')}</div>`
+      : '';
+    const extraHtml = b.ringkas_extra
+      ? `<div class="q-meta"><span>${b.ringkas_extra}</span></div>`
+      : '';
+
+    row.innerHTML = `
+      <div class="urut-ctrl">
+        <span class="urut-num">${idx + 1}</span>
+        <span class="urut-arrows">
+          <button class="arr-btn" data-move="-1" data-id="${b.id}" ${idx === 0 || q ? 'disabled' : ''} title="Naikkan urutan">▲</button>
+          <button class="arr-btn" data-move="1" data-id="${b.id}" ${idx === list.length - 1 || q ? 'disabled' : ''} title="Turunkan urutan">▼</button>
+        </span>
+      </div>
+
+      <div class="q-detail">
+        <div class="q-top">
+          <span class="q-code">${b.kode}</span>
+          <span class="q-title">${b.judul}</span>
+          <span class="chip ${b.status === 'siap' ? 'ok' : 'warn'}">${b.status === 'siap' ? 'Siap' : 'Draft'}</span>
+          ${b.media > 0 ? `<span class="chip info">${b.media} gambar</span>` : ''}
+        </div>
+        <p class="q-prompt ${expanded ? 'expanded' : ''}">${b.teks}</p>
+        ${opsiHtml}
+        ${extraHtml}
+        <div class="q-meta">
+          <span>${b.milik_saya ? 'Penulis: <strong>Anda</strong>' : `Penulis: <strong>${b.penulis}</strong> (Guru lain)`}</span>
+          <span class="dot-sep">·</span>
+          <span>${b.pembahasan ? 'Ada pembahasan' : 'Tanpa pembahasan'}</span>
+          <span class="dot-sep">·</span>
+          <button class="link-inline" data-toggle-expand="${b.id}" type="button">${expanded ? 'Ringkas teks' : 'Lihat penuh'}</button>
+        </div>
+      </div>
+
+      <div style="display:grid;gap:5px;justify-items:start">
+        <span class="chip ${b.objektif ? 'mute' : 'info'}">${b.jenis_label}</span>
+        <span class="chip mute">Tingkat: ${labelTingkat(b.tingkat)}</span>
+      </div>
+
+      <div>
+        <input class="poin-inp" type="number" min="0.5" step="0.5" value="${b.poin}" data-poin-id="${b.id}" aria-label="Poin butir ${b.kode}">
+        <span class="poin-note">${b.poin_override !== null ? `Override (asli ${b.bobot_asli})` : `Bobot soal: ${b.bobot_asli}`}</span>
+      </div>
+
+      <div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">
+        <button class="btn sm" type="button" title="Buka pratinjau lengkap soal">Pratinjau</button>
+        <button class="btn sm bad" type="button" data-buang="${b.id}" title="Keluarkan dari paket">Buang</button>
+      </div>
+    `;
+    container.appendChild(row);
+  });
+
+  // Update KPI
+  const totalPoin = state.butir.reduce((acc, b) => acc + Number(b.poin || 0), 0);
+  const obj = state.butir.filter((b) => b.objektif).length;
+  const ura = state.butir.length - obj;
+  document.getElementById('kpiButir').textContent = state.butir.length;
+  document.getElementById('kpiPoin').textContent = totalPoin;
+  document.getElementById('kpiObj').textContent = obj;
+  document.getElementById('kpiUra').textContent = ura;
+  document.getElementById('countButirLabel').textContent = state.butir.length;
+  document.getElementById('availCountTop').textContent = state.bank.length;
+
+  // Bind row actions
+  container.querySelectorAll('[data-toggle-expand]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.toggleExpand);
+      if (state.expandedIds.has(id)) state.expandedIds.delete(id);
+      else state.expandedIds.add(id);
+      renderButir();
+    });
+  });
+
+  container.querySelectorAll('[data-move]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.id);
+      const dir = Number(btn.dataset.move);
+      const i = state.butir.findIndex((x) => x.id === id);
+      const j = i + dir;
+      if (j < 0 || j >= state.butir.length) return;
+      [state.butir[i], state.butir[j]] = [state.butir[j], state.butir[i]];
+      renderButir();
+    });
+  });
+
+  container.querySelectorAll('[data-buang]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.buang);
+      const idx = state.butir.findIndex((x) => x.id === id);
+      if (idx === -1) return;
+      const [removed] = state.butir.splice(idx, 1);
+      state.bank.unshift({ ...removed, dipakai: 0 });
+      renderButir();
+    });
+  });
+
+  container.querySelectorAll('[data-poin-id]').forEach((inp) => {
+    inp.addEventListener('change', () => {
+      const id = Number(inp.dataset.poinId);
+      const b = state.butir.find((x) => x.id === id);
+      if (!b) return;
+      const val = parseFloat(inp.value) || b.bobot_asli;
+      b.poin = val;
+      b.poin_override = val !== b.bobot_asli ? val : null;
+      renderButir();
+    });
+  });
+}
+
+function getFilteredBank() {
+  const q = document.getElementById('modalSearch').value.trim().toLowerCase();
+  const jenis = document.getElementById('modalJenis').value;
+  const tingkat = document.getElementById('modalTingkat').value;
+  const status = document.getElementById('modalStatus').value;
+
+  return state.bank.filter((s) => {
+    if (q && !(`${s.judul} ${s.kode} ${s.teks}`).toLowerCase().includes(q)) return false;
+    if (jenis && s.jenis_pendek !== jenis) return false;
+    if (tingkat && s.tingkat !== tingkat) return false;
+    if (status && s.status !== status) return false;
+    return true;
+  });
+}
+
+function renderModalBank() {
+  const filtered = getFilteredBank();
+  const listEl = document.getElementById('modalBankList');
+  listEl.innerHTML = '';
+
+  document.getElementById('modalAvailChip').textContent = `${state.bank.length} tersedia`;
+  document.getElementById('modalFilterInfo').textContent =
+    `Menampilkan ${filtered.length} dari ${state.bank.length} soal tersedia`;
+
+  if (filtered.length === 0) {
+    listEl.innerHTML =
+      '<div style="padding:32px;text-align:center;color:var(--wf-dim);font-size:12px">Tidak ada soal bank yang cocok dengan pencarian/filter ini.</div>';
+  }
+
+  filtered.forEach((s) => {
+    const checked = state.selectedIds.has(s.id);
+    const label = document.createElement('label');
+    label.className = 'bank-item' + (checked ? ' checked' : '');
+
+    const opsiHtml = s.opsi.length
+      ? `<div class="q-preview-strip">${s.opsi
+          .map(
+            (o) =>
+              `<span class="opt-pill ${o.benar ? 'benar' : ''}"><b>${o.k}.${o.benar ? ' ✓' : ''}</b><span>${o.t}</span></span>`,
+          )
+          .join('')}</div>`
+      : '';
+
+    label.innerHTML = `
+      <input type="checkbox" ${checked ? 'checked' : ''} data-bank-check="${s.id}">
+      <div>
+        <div class="bank-item-head">
+          <span class="q-code">${s.kode}</span>
+          <span class="q-title">${s.judul}</span>
+          <div class="bank-item-right">
+            <span class="chip ${s.status === 'siap' ? 'ok' : 'warn'}">${s.status === 'siap' ? 'Siap' : 'Draft'}</span>
+            <span class="chip ${s.objektif ? 'info' : 'accent'}">${s.jenis_pendek}</span>
+            <span class="chip mute">${labelTingkat(s.tingkat)}</span>
+            <span class="chip mute">${s.poin} poin</span>
+          </div>
+        </div>
+        <p class="bank-prompt">${s.teks}</p>
+        <div class="bank-extra">
+          ${opsiHtml}
+          <div class="q-meta">
+            <span>Penulis: <strong>${s.milik_saya ? `${s.penulis} (Milik saya)` : s.penulis}</strong></span>
+            ${s.media > 0 ? `<span class="dot-sep">·</span><span><strong>${s.media} lampiran media</strong></span>` : ''}
+            ${s.pembahasan ? '<span class="dot-sep">·</span><span>Ada pembahasan</span>' : ''}
+            ${s.dipakai > 0 ? `<span class="dot-sep">·</span><span>Dipakai di ${s.dipakai} paket lain</span>` : ''}
+            ${s.ringkas_extra ? `<span class="dot-sep">·</span><span>${s.ringkas_extra}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+    listEl.appendChild(label);
+  });
+
+  listEl.querySelectorAll('[data-bank-check]').forEach((cb) => {
+    cb.addEventListener('change', () => {
+      const id = Number(cb.dataset.bankCheck);
+      if (cb.checked) state.selectedIds.add(id);
+      else state.selectedIds.delete(id);
+      renderModalBank();
+    });
+  });
+
+  const dipilih = state.bank.filter((s) => state.selectedIds.has(s.id));
+  const poinTambah = dipilih.reduce((acc, s) => acc + s.poin, 0);
+  const summaryEl = document.getElementById('modalSelSummary');
+  const addBtn = document.getElementById('addSelectedBtn');
+
+  if (dipilih.length === 0) {
+    summaryEl.textContent = 'Belum ada soal dipilih.';
+    addBtn.disabled = true;
+    addBtn.textContent = 'Tambah butir';
+  } else {
+    summaryEl.innerHTML = `<strong>${dipilih.length} soal dipilih</strong> · estimasi tambahan <strong>+${poinTambah} poin</strong> ke paket`;
+    addBtn.disabled = false;
+    addBtn.textContent = `Tambahkan ${dipilih.length} butir ke paket`;
+  }
+}
+
+const modal = document.getElementById('bankModal');
+function bukaModal() {
+  renderModalBank();
+  modal.classList.add('open');
+}
+function tutupModal() {
+  modal.classList.remove('open');
+}
+
+document.getElementById('openBankModalBtn').addEventListener('click', bukaModal);
+document.getElementById('closeBankModalBtn').addEventListener('click', tutupModal);
+document.getElementById('cancelBankModalBtn').addEventListener('click', tutupModal);
+modal.addEventListener('click', (e) => {
+  if (e.target === modal) tutupModal();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && modal.classList.contains('open')) tutupModal();
+});
+
+['modalSearch', 'modalJenis', 'modalTingkat', 'modalStatus'].forEach((id) => {
+  document.getElementById(id).addEventListener('input', renderModalBank);
+  document.getElementById(id).addEventListener('change', renderModalBank);
+});
+
+document.getElementById('selectAllModalBtn').addEventListener('click', () => {
+  getFilteredBank().forEach((s) => state.selectedIds.add(s.id));
+  renderModalBank();
+});
+document.getElementById('clearAllModalBtn').addEventListener('click', () => {
+  state.selectedIds.clear();
+  renderModalBank();
+});
+
+document.getElementById('addSelectedBtn').addEventListener('click', () => {
+  const dipilih = state.bank.filter((s) => state.selectedIds.has(s.id));
+  if (dipilih.length === 0) return;
+
+  dipilih.forEach((s) => {
+    state.butir.push({ ...s, bobot_asli: s.poin, poin_override: null });
+  });
+  state.bank = state.bank.filter((s) => !state.selectedIds.has(s.id));
+  state.selectedIds.clear();
+  tutupModal();
+  renderButir();
+});
+
+document.getElementById('filterButirInput').addEventListener('input', renderButir);
+
+renderButir();
+</script>
+</body>
+</html>
