@@ -5,6 +5,7 @@ use App\Domain\Grading\Http\Controllers\Guru\KoreksiController;
 use App\Domain\Grading\Http\Controllers\Guru\NilaiController;
 use App\Domain\Question\Http\Controllers\AkunGuruController;
 use App\Domain\Question\Http\Controllers\DashboardGuruController;
+use App\Domain\Question\Http\Controllers\KisiKisiController;
 use App\Domain\Question\Http\Controllers\MediaSoalController;
 use App\Domain\Question\Http\Controllers\MediaUnggahController;
 use App\Domain\Question\Http\Controllers\PratinjauController;
@@ -62,6 +63,19 @@ Route::middleware(['auth', 'guru'])->prefix('guru')->name('guru.')->group(functi
     Route::delete('/paket/{paket}/butir/{butir}', [QuestionPackageController::class, 'buangButir'])->name('paket.butir.buang');
     Route::get('/paket/{paket}/naskah', [QuestionPackageController::class, 'unduhNaskah'])->name('paket.naskah');
     Route::get('/paket/{paket}/pratinjau', [PratinjauController::class, 'paket'])->name('paket.pratinjau');
+
+    // Segmen statis (/status/{tugas}) harus sebelum {paket}.
+    Route::get('/unduh-kisi-kisi', [KisiKisiController::class, 'index'])->name('kisi-kisi');
+    Route::get('/unduh-kisi-kisi/status/{tugas}', [KisiKisiController::class, 'statusAi'])->name('kisi-kisi.status');
+    Route::post('/unduh-kisi-kisi/{paket}/usulkan-cp', [KisiKisiController::class, 'usulkanCp'])
+        ->middleware('throttle:ai-soal')
+        ->name('kisi-kisi.usulkan-cp');
+    Route::post('/unduh-kisi-kisi/{paket}/generate', [KisiKisiController::class, 'generate'])
+        ->middleware('throttle:ai-soal')
+        ->name('kisi-kisi.generate');
+    Route::put('/unduh-kisi-kisi/{paket}', [KisiKisiController::class, 'simpan'])->name('kisi-kisi.simpan');
+    Route::get('/unduh-kisi-kisi/{paket}/pdf', [KisiKisiController::class, 'unduhPdf'])->name('kisi-kisi.pdf');
+    Route::get('/unduh-kisi-kisi/{paket}/excel', [KisiKisiController::class, 'unduhExcel'])->name('kisi-kisi.excel');
 
     // /koreksi/jawaban/... dan /koreksi/ai/... harus sebelum /koreksi/{ujian}.
     Route::get('/koreksi', [KoreksiController::class, 'index'])->name('koreksi');

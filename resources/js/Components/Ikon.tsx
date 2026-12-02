@@ -55,7 +55,8 @@ export type NamaIkon =
     | 'tambah'
     | 'mata'
     | 'mata-coret'
-    | 'panah';
+    | 'panah'
+    | 'unduh';
 
 const JALUR: Record<NamaIkon, string> = {
     // Empat kotak - papan ringkasan.
@@ -98,6 +99,7 @@ const JALUR: Record<NamaIkon, string> = {
     // ditekan dua kali.
     'mata-coret': 'M2.5 12S6 5.5 12 5.5c1.6 0 3 .4 4.2 1M21.5 12S18 18.5 12 18.5c-1.6 0-3-.4-4.2-1M12 15a3 3 0 01-2.1-5.1M3 3l18 18',
     panah: 'M9 6l6 6-6 6',
+    unduh: 'M6 3h9l4 4v14H6zM14 3v4h4M12 11v6M9.5 14.5L12 17l2.5-2.5',
 };
 
 type Props = SVGProps<SVGSVGElement> & {

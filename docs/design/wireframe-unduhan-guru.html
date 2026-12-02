@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wireframe Laman Unduhan Guru &amp; Kisi-kisi Soal AI — School CBT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+  :root {
+    --paper: #eceff4;
+    --surface: #ffffff;
+    --surface-2: #e4e9f0;
+    --line: #d3d9e2;
+    --ink: #161b24;
+    --ink-2: #4a5565;
+    --ink-3: #77808f;
+    --accent: #1e4fa3;
+    --accent-soft: #e3ebf9;
+    --soft: #f2f4f8;
+    --ok: #186b47;
+    --ok-bg: #e2f2e9;
+    --warn: #8a5a06;
+    --warn-bg: #fbf0d9;
+    --bad: #9b2530;
+    --bad-bg: #fae4e6;
+    --info: #1f5f7a;
+    --info-bg: #e1eff4;
+    --guru: #2b5740;
+    --guru-soft: #e5f1ea;
+    --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    --shadow: 0 1px 2px rgba(16, 22, 32, .05), 0 12px 28px -18px rgba(16, 22, 32, .28);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 13.5px/1.5 var(--font-body);
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* Shell Aplikasi Guru */
+  .shell {
+    display: grid;
+    grid-template-columns: 236px 1fr;
+    min-height: 100vh;
+  }
+
+  /* Sidebar Konsol Guru */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    padding: 16px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--guru);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font: 700 12px/1 var(--font-display);
+  }
+  .brand-title { font: 700 13px/1.2 var(--font-display); }
+  .brand-sub { font: 11px/1.2 var(--font-mono); color: var(--ink-3); }
+
+  .nav-group-title {
+    padding: 0 8px 6px;
+    font: 600 10px/1.2 var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: var(--ink-3);
+  }
+  .nav-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .nav-item a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: 7px;
+    text-decoration: none;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .nav-item a:hover { background: var(--soft); color: var(--ink); }
+  .nav-item a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .badge-ai {
+    font: 600 9.5px/1 var(--font-mono);
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding: 10px;
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+    background: var(--soft);
+    font-size: 11.5px;
+    color: var(--ink-2);
+  }
+  .sidebar-footer strong { color: var(--ink); display: block; font-size: 12px; }
+
+  /* Area Konten Utama */
+  .main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .breadcrumb { font: 11.5px/1.2 var(--font-mono); color: var(--ink-3); }
+  .topbar h1 { margin: 3px 0 0; font: 700 18px/1.25 var(--font-display); }
+  .topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+  .content {
+    padding: 20px 24px 56px;
+    max-width: 1240px;
+    width: 100%;
+    display: grid;
+    gap: 18px;
+  }
+
+  /* Wireframe Control Banner (khusus dokumen desain) */
+  .wf-banner {
+    background: #161b24;
+    color: #eef2f8;
+    border-radius: 9px;
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .wf-banner .wf-tag {
+    font: 600 10.5px/1 var(--font-mono);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    padding: 3px 7px;
+    border-radius: 4px;
+    background: rgba(255,255,255,.14);
+    color: #fff;
+    margin-right: 8px;
+  }
+  .wf-state-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .wf-state-btn {
+    border: 1px solid rgba(255,255,255,.22);
+    background: transparent;
+    color: #dbe3f0;
+    font: 500 11px/1.2 var(--font-mono);
+    padding: 5px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .wf-state-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  /* Chip & Badge */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font: 600 11px/1.1 var(--font-mono);
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .chip.ok { background: var(--ok-bg); color: var(--ok); border-color: #b9e0ca; }
+  .chip.warn { background: var(--warn-bg); color: var(--warn); border-color: #ebd09c; }
+  .chip.bad { background: var(--bad-bg); color: var(--bad); border-color: #e9b9be; }
+  .chip.info { background: var(--info-bg); color: var(--info); border-color: #b7d7e4; }
+  .chip.accent { background: var(--accent-soft); color: var(--accent); border-color: #bfd2f3; }
+  .chip.neutral { background: var(--soft); color: var(--ink-2); border-color: var(--line); }
+
+  /* Tombol */
+  .btn {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 7px 12px;
+    border-radius: 7px;
+    font: 500 12.5px/1.2 var(--font-body);
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  .btn.primary:hover { filter: brightness(1.06); color: #fff; }
+  .btn.ok {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #fff;
+    font-weight: 600;
+  }
+  .btn.sm { padding: 5px 9px; font-size: 11.5px; border-radius: 6px; }
+  .btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+  /* Kartu */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .panel-head {
+    padding: 12px 18px;
+    background: var(--soft);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .panel-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font: 700 14px/1.3 var(--font-display);
+  }
+  .step-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font: 700 11.5px/1 var(--font-mono);
+  }
+  .panel-body { padding: 18px; }
+
+  /* Grid Kartu Unduhan Guru (Atas) */
+  .cards-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 14px;
+  }
+  .doc-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    box-shadow: var(--shadow);
+  }
+  .doc-card.featured {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow);
+  }
+  .doc-card h3 { margin: 6px 0 3px; font: 700 14.5px/1.3 var(--font-display); }
+  .doc-card p { margin: 0; font-size: 12px; color: var(--ink-2); }
+  .doc-card-meta {
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+    font: 11px/1.3 var(--font-mono);
+    color: var(--ink-3);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* Form Step 1 */
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 14px;
+  }
+  .col-12 { grid-column: span 12; }
+  .col-8 { grid-column: span 8; }
+  .col-6 { grid-column: span 6; }
+  .col-4 { grid-column: span 4; }
+  .col-3 { grid-column: span 3; }
+
+  .field label {
+    display: block;
+    font: 600 11.5px/1.3 var(--font-body);
+    color: var(--ink-2);
+    margin-bottom: 5px;
+  }
+  .field .hint {
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+  .input, .select, .textarea {
+    width: 100%;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 7px;
+    padding: 7px 10px;
+    font: 12.5px/1.4 var(--font-body);
+  }
+  .input:focus, .select:focus, .textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  /* Ringkasan Paket Terpilih */
+  .paket-summary {
+    border: 1px solid #c4d5f2;
+    background: #f6f9fe;
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+  }
+  .ps-item span {
+    display: block;
+    font: 10.5px/1.2 var(--font-mono);
+    color: var(--ink-3);
+    text-transform: uppercase;
+  }
+  .ps-item strong {
+    display: block;
+    margin-top: 3px;
+    font: 600 13px/1.3 var(--font-body);
+    color: var(--ink);
+  }
+
+  /* Progress & Status AI (Step 2) */
+  .ai-bar {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px 16px;
+    background: var(--soft);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .progress-track {
+    width: 100%;
+    height: 8px;
+    background: var(--surface-2);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 999px;
+    transition: width .25s ease;
+  }
+
+  /* Rekap Kognitif & Distribusi */
+  .dist-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .dist-box {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: var(--soft);
+  }
+  .dist-box .d-label { font: 11px/1.2 var(--font-mono); color: var(--ink-3); }
+  .dist-box .d-val { font: 700 16px/1.25 var(--font-display); margin-top: 3px; }
+  .dist-box .d-sub { font-size: 11px; color: var(--ink-2); margin-top: 2px; }
+
+  /* Tabel Editor Kisi-kisi */
+  .table-wrap {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow-x: auto;
+  }
+  table.editor {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    min-width: 960px;
+  }
+  table.editor th {
+    background: var(--soft);
+    border-bottom: 1px solid var(--line);
+    padding: 9px 10px;
+    text-align: left;
+    font: 600 11px/1.2 var(--font-mono);
+    color: var(--ink-2);
+    text-transform: uppercase;
+  }
+  table.editor td {
+    border-bottom: 1px solid var(--line);
+    padding: 9px 10px;
+    vertical-align: top;
+  }
+  table.editor tr:last-child td { border-bottom: none; }
+  table.editor tr:hover td { background: #fafbfe; }
+
+  .cell-edit {
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: 5px;
+    padding: 4px 6px;
+    font: 12px/1.4 var(--font-body);
+    color: var(--ink);
+    resize: vertical;
+  }
+  .cell-edit:hover { border-color: var(--line); background: #fff; }
+  .cell-edit:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: #fff;
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .soal-cuplikan {
+    margin-top: 4px;
+    padding: 5px 7px;
+    background: var(--soft);
+    border-left: 2px solid var(--line);
+    font-size: 11px;
+    color: var(--ink-2);
+  }
+
+  /* Preview Stage A4 Landscape */
+  .preview-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .preview-stage {
+    background: #dde3ec;
+    padding: 20px 14px;
+    display: flex;
+    justify-content: center;
+    overflow-x: auto;
+  }
+  .a4-landscape {
+    width: 277mm;
+    min-height: 190mm;
+    background: #fff;
+    border: 1px solid #c6cedb;
+    box-shadow: 0 8px 28px rgba(16, 22, 32, .14);
+    padding: 12mm 14mm;
+    color: #111827;
+    font: 11px/1.4 "IBM Plex Sans", Arial, sans-serif;
+  }
+
+  /* Kop Surat PDF standar wireframe-header-pdf */
+  .kop {
+    display: grid;
+    grid-template-columns: 60px 1fr 60px;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 8px;
+    border-bottom: 3px double #111827;
+    margin-bottom: 10px;
+  }
+  .kop-logo {
+    width: 54px;
+    height: 54px;
+    border: 1px solid #9ca3af;
+    border-radius: 6px;
+    display: grid;
+    place-items: center;
+    font: 700 10px/1.1 var(--font-mono);
+    color: #4b5563;
+    text-align: center;
+  }
+  .kop-teks { text-align: center; }
+  .kop-teks .instansi { font-size: 10.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .kop-teks .sekolah { font-size: 15px; font-weight: 700; text-transform: uppercase; margin: 1px 0; }
+  .kop-teks .alamat { font-size: 9.5px; color: #4b5563; }
+
+  .doc-heading { text-align: center; margin: 8px 0 10px; }
+  .doc-heading h4 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .doc-heading p { margin: 2px 0 0; font-size: 10.5px; color: #374151; }
+
+  .meta-pdf {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 24px;
+    margin-bottom: 10px;
+    font-size: 10.5px;
+  }
+  .meta-row { display: grid; grid-template-columns: 135px 10px 1fr; }
+
+  table.pdf-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+  }
+  table.pdf-table th, table.pdf-table td {
+    border: 1px solid #1f2937;
+    padding: 5px 6px;
+    vertical-align: top;
+  }
+  table.pdf-table th {
+    background: #eef2f7;
+    text-align: center;
+    font-weight: 700;
+  }
+  .ttd-grid {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    font-size: 10.5px;
+  }
+  .ttd-box { padding-left: 24px; }
+  .ttd-space { height: 48px; }
+
+  /* Simulasi Excel */
+  .xlsx-preview {
+    width: 100%;
+    max-width: 1040px;
+    background: #fff;
+    border: 1px solid #b6c2d2;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .xlsx-tabs {
+    display: flex;
+    gap: 2px;
+    background: #eef2f7;
+    border-top: 1px solid #cbd5e1;
+    padding: 6px 10px 0;
+  }
+  .xlsx-tab {
+    padding: 5px 12px;
+    font: 600 11px/1.2 var(--font-mono);
+    border: 1px solid #cbd5e1;
+    border-bottom: none;
+    border-radius: 5px 5px 0 0;
+    background: #e2e8f0;
+    color: var(--ink-2);
+  }
+  .xlsx-tab.active { background: #fff; color: var(--ok); }
+
+  /* Tech spec list */
+  .spec-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+  }
+  .spec-card {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 14px;
+    background: var(--soft);
+    font-size: 12px;
+  }
+  .spec-card h4 { margin: 0 0 6px; font: 700 12.5px/1.3 var(--font-display); }
+  .spec-card ul { margin: 0; padding-left: 17px; display: grid; gap: 4px; color: var(--ink-2); }
+
+  .hidden { display: none !important; }
+
+  @media (max-width: 960px) {
+    .shell { grid-template-columns: 1fr; }
+    .sidebar { border-right: none; border-bottom: 1px solid var(--line); }
+    .col-8, .col-6, .col-4, .col-3 { grid-column: span 12; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- Sidebar Konsol Guru (sinkron dengan GuruLayout.tsx) -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">G</div>
+      <div>
+        <div class="brand-title">Konsol Guru</div>
+        <div class="brand-sub">SMA Negeri 1 Satria</div>
+      </div>
+    </div>
+
+    <nav aria-label="Menu Guru">
+      <div class="nav-group-title">Umum</div>
+      <ul class="nav-list">
+        <li class="nav-item"><a href="#dashboard">Dashboard</a></li>
+      </ul>
+    </nav>
+
+    <nav aria-label="Bank Soal">
+      <div class="nav-group-title">Bank Soal</div>
+      <ul class="nav-list">
+        <li class="nav-item"><a href="#bank-soal">Bank Soal</a></li>
+        <li class="nav-item"><a href="#paket-soal">Paket Soal</a></li>
+        <li class="nav-item"><a href="#impor-soal">Impor Soal</a></li>
+        <li class="nav-item">
+          <a href="#unduh-kisi-kisi" class="active">
+            <span>Unduh Kisi-kisi</span>
+            <span class="badge-ai">AI</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <nav aria-label="Penilaian">
+      <div class="nav-group-title">Penilaian</div>
+      <ul class="nav-list">
+        <li class="nav-item"><a href="#koreksi">Koreksi Uraian</a></li>
+        <li class="nav-item"><a href="#nilai">Nilai Kelas</a></li>
+        <li class="nav-item"><a href="#analisis">Analisis Butir Soal</a></li>
+      </ul>
+    </nav>
+
+    <nav aria-label="Akun">
+      <div class="nav-group-title">Akun Saya</div>
+      <ul class="nav-list">
+        <li class="nav-item"><a href="#sandi">Ganti Kata Sandi</a></li>
+      </ul>
+    </nav>
+
+    <div class="sidebar-footer">
+      <strong>Kuota AI Guru</strong>
+      <span>Tersisa <strong>18 / 25</strong> permintaan hari ini</span>
+      <div style="margin-top:4px;font-family:var(--font-mono);font-size:10.5px;color:var(--ink-3)">
+        1 paket (≤40 soal) = 1–2 kuota
+      </div>
+    </div>
+  </aside>
+
+  <!-- Konten Utama -->
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <div class="breadcrumb">Guru / Bank Soal / Unduh Kisi-kisi · Rute: <code>GET /guru/unduh-kisi-kisi</code></div>
+        <h1>Unduh Kisi-kisi Soal AI</h1>
+      </div>
+      <div class="topbar-actions">
+        <span class="chip accent">Kuota AI Hari Ini: 18/25</span>
+        <button class="btn" type="button" onclick="alert('Membuka modal riwayat kisi-kisi yang pernah dibuat per paket')">
+          Riwayat Kisi-kisi Tersimpan (4)
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- Switcher Simulasi Wireframe -->
+      <div class="wf-banner">
+        <div>
+          <span class="wf-tag">Wireframe Interaktif</span>
+          <span>Uji status proses AI dan ganti paket soal untuk melihat perubahan state antarmuka.</span>
+        </div>
+        <div class="wf-state-btns">
+          <button class="wf-state-btn" data-state="idle" onclick="setAiState('idle')">1. Belum Digenerate</button>
+          <button class="wf-state-btn" data-state="running" onclick="setAiState('running')">2. Proses Batch AI</button>
+          <button class="wf-state-btn active" data-state="ready" onclick="setAiState('ready')">3. Siap Diedit &amp; Unduh</button>
+          <button class="wf-state-btn" data-state="stale" onclick="setAiState('stale')">4. Paket Berubah (+2 Butir)</button>
+        </div>
+      </div>
+
+      <!-- Ringkasan Jenis Unduhan Guru -->
+      <section class="cards-3" aria-label="Kategori Unduhan Guru">
+        <article class="doc-card featured">
+          <div>
+            <span class="chip accent">Utama · Generator AI</span>
+            <h3>Kisi-kisi Paket Soal (AI)</h3>
+            <p>
+              Membaca seluruh butir pada paket terpilih (soal, opsi, pembahasan, bobot, tingkat) lalu menyusun CP/KD, materi, indikator, &amp; level kognitif secara otomatis.
+            </p>
+          </div>
+          <div class="doc-card-meta">
+            <span>Output: PDF A4 Landscape · XLSX</span>
+            <span>Edit sebelum unduh</span>
+          </div>
+        </article>
+
+        <article class="doc-card">
+          <div>
+            <span class="chip neutral">Tersedia di Paket</span>
+            <h3>Naskah Paket Soal &amp; Kunci</h3>
+            <p>
+              Pintasan ke pengunduhan PDF naskah soal lengkap atau dengan kunci/pembahasan dari paket soal yang sedang dipilih.
+            </p>
+          </div>
+          <div class="doc-card-meta">
+            <span>Rute: <code>/guru/paket/{id}/naskah</code></span>
+            <a href="#naskah" style="color:var(--accent);font-weight:600;text-decoration:none">Unduh PDF →</a>
+          </div>
+        </article>
+
+        <article class="doc-card">
+          <div>
+            <span class="chip neutral">Rekap Bank Soal</span>
+            <h3>Matriks Sebaran Butir Paket (XLSX)</h3>
+            <p>
+              Ekspor cepat tanpa AI berisi nomor soal, kode bank soal, bentuk soal, tingkat kesulitan manual, dan bobot poin untuk arsip tim mapel.
+            </p>
+          </div>
+          <div class="doc-card-meta">
+            <span>0 Kuota AI · Instan</span>
+            <a href="#matriks" style="color:var(--accent);font-weight:600;text-decoration:none">Unduh XLSX →</a>
+          </div>
+        </article>
+      </section>
+
+      <!-- LANGKAH 1: PILIH PAKET & KONTEKS KURIKULUM -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="step-num">1</span>
+            <span>Pilih Paket Soal &amp; Konteks Kurikulum</span>
+          </div>
+          <span class="chip info">Semua paket mapel ampu tampil; edit &amp; generate AI boleh pada paket aktif</span>
+        </div>
+        <div class="panel-body" style="display:grid;gap:14px">
+          <div class="form-grid">
+            <div class="field col-6">
+              <label for="pilih-paket">Paket Soal Sumber</label>
+              <select id="pilih-paket" class="select" onchange="gantiPaket(this.value)">
+                <option value="mtk" selected>PKT-MTK-X-01 — Sumatif Akhir Semester Matematika Kelas X (40 butir · Siap)</option>
+                <option value="bio">PKT-BIO-XI-02 — Penilaian Tengah Semester Biologi Kelas XI (30 butir · Siap)</option>
+                <option value="ing">PKT-ING-XII-01 — Tryout Bahasa Inggris Kelas XII (25 butir · Draft)</option>
+              </select>
+              <div class="hint">Butir diambil urut berdasarkan <code>question_package_items.sort_order</code>.</div>
+            </div>
+
+            <div class="field col-3">
+              <label for="kurikulum">Kerangka Kurikulum</label>
+              <select id="kurikulum" class="select">
+                <option selected>Kurikulum Merdeka (CP / TP)</option>
+                <option>Kurikulum 2013 (KI / KD)</option>
+                <option>KMA / Madrasah (Kumer)</option>
+              </select>
+            </div>
+
+            <div class="field col-3">
+              <label for="gaya-indikator">Gaya Penulisan Indikator AI</label>
+              <select id="gaya-indikator" class="select">
+                <option selected>Standar Kemdikbud (ABCD)</option>
+                <option>Ringkas Padat (1 kalimat)</option>
+                <option>Penekanan Kontekstual HOTS</option>
+              </select>
+            </div>
+
+            <div class="field col-4">
+              <label for="nama-ujian">Judul Asesmen di Kop Kisi-kisi</label>
+              <input id="nama-ujian" class="input" value="SUMATIF AKHIR SEMESTER GENAP">
+            </div>
+
+            <div class="field col-2">
+              <label for="alokasi-waktu">Alokasi Waktu</label>
+              <input id="alokasi-waktu" class="input" value="90 Menit">
+            </div>
+
+            <div class="field col-3">
+              <label for="penyusun">Nama Penyusun (TTD Kanan)</label>
+              <input id="penyusun" class="input" value="Rina Kurniawati, S.Pd.">
+            </div>
+
+            <div class="field col-3">
+              <label for="pengetahui">Mengetahui (TTD Kiri)</label>
+              <input id="pengetahui" class="input" value="Drs. H. Ahmad Fauzi, M.Pd.">
+            </div>
+
+            <div class="field col-12">
+              <label for="catatan-cp">Arahan CP / TP / Fokus Materi (Opsional untuk memandu AI)</label>
+              <input id="catatan-cp" class="input" placeholder="Contoh: Gunakan acuan CP Fase E Elemen Aljabar &amp; Geometri; klasifikasikan L1 (C1-C2), L2 (C3), L3 (C4-C6)." value="Gunakan acuan CP Fase E Elemen Aljabar, Fungsi Kuadrat, dan Statistika; klasifikasikan level ke L1 (C1-C2), L2 (C3), atau L3 (C4-C6).">
+              <div class="hint" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+                <span>AI membaca teks soal, jenis soal, tingkat kesulitan, bobot, dan pembahasan pada setiap butir paket.</span>
+                <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+                  <input type="checkbox"> Sertakan kolom Kunci Singkat pada tabel kisi-kisi (opsional untuk verifikator)
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ringkasan Paket Aktif -->
+          <div class="paket-summary" id="paket-summary">
+            <div class="ps-item"><span>Kode &amp; Mapel</span><strong id="sum-mapel">PKT-MTK-X-01 · Matematika</strong></div>
+            <div class="ps-item"><span>Tingkat / Penulis</span><strong id="sum-penulis">Kelas X · Rina Kurniawati</strong></div>
+            <div class="ps-item"><span>Jumlah Butir</span><strong id="sum-butir">40 Butir (Total Bobot: 100)</strong></div>
+            <div class="ps-item"><span>Komposisi Jenis Soal</span><strong id="sum-jenis">25 PG · 5 PGK · 5 Isian · 5 Uraian</strong></div>
+            <div class="ps-item"><span>Status Sinkron Kisi-kisi</span><strong id="sum-sync" style="color:var(--ok)">Tersimpan · 40/40 cocok</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- LANGKAH 2: GENERATE / SINKRONISASI AI -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="step-num">2</span>
+            <span>Generate &amp; Sinkronisasi Kisi-kisi AI</span>
+          </div>
+          <span class="chip neutral" id="chip-status-ai">Status: Tersedia · Versi #3 (22:48 WIB)</span>
+        </div>
+        <div class="panel-body">
+          <!-- State: IDLE -->
+          <div id="state-idle" class="ai-bar hidden">
+            <div>
+              <strong style="display:block;font-size:13.5px">Paket ini belum memiliki kisi-kisi AI</strong>
+              <span style="font-size:12px;color:var(--ink-2)">
+                Sistem akan menganalisis 40 butir dalam 2 batch latar (estimasi ±12–20 detik, memakai 1 kuota AI Guru).
+              </span>
+            </div>
+            <button class="btn primary" type="button" onclick="setAiState('running')">
+              Generate Kisi-kisi AI (40 Butir)
+            </button>
+          </div>
+
+          <!-- State: RUNNING -->
+          <div id="state-running" class="ai-bar hidden" style="display:block;background:#f4f8ff;border-color:#bfd2f3">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+              <div>
+                <strong style="display:block;font-size:13.5px;color:var(--accent)">Sedang menyusun kisi-kisi di latar (Batch 2 dari 3 · Butir 21–30)...</strong>
+                <span style="font-size:12px;color:var(--ink-2)">
+                  Job ID <code>ai_kisi_94a2</code> · Anda boleh meninggalkan laman ini; hasil otomatis tersimpan per paket.
+                </span>
+              </div>
+              <span class="chip accent">68% · 27/40 Butir</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" style="width:68%"></div>
+            </div>
+          </div>
+
+          <!-- State: READY -->
+          <div id="state-ready" class="ai-bar" style="background:#f5fbf7;border-color:#b9e0ca">
+            <div>
+              <strong style="display:block;font-size:13.5px;color:var(--ok)">Kisi-kisi tersinkron penuh (40/40 butir paket)</strong>
+              <span style="font-size:12px;color:var(--ink-2)">
+                Terakhir digenerate 02 Des 2026 22:48 · 36 baris masih draf AI, 4 baris sudah disunting manual (editan manual tidak tertimpa kecuali dipilih ulang).
+              </span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn" type="button" onclick="setAiState('running')">Generate Ulang Semua</button>
+              <button class="btn primary" type="button" onclick="document.getElementById('section-editor').scrollIntoView({behavior:'smooth'})">
+                Tinjau &amp; Sunting Tabel ↓
+              </button>
+            </div>
+          </div>
+
+          <!-- State: STALE (Paket berubah setelah generate) -->
+          <div id="state-stale" class="ai-bar hidden" style="background:var(--warn-bg);border-color:#e5c382">
+            <div>
+              <strong style="display:block;font-size:13.5px;color:var(--warn)">Isi paket berubah setelah kisi-kisi terakhir dibuat (+2 butir baru, 1 urutan bergeser)</strong>
+              <span style="font-size:12px;color:var(--ink-2)">
+                38 baris kisi-kisi lama tetap aman. Anda cukup menganalisis 2 butir baru saja agar editan manual sebelumnya tidak hilang.
+              </span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn" type="button" onclick="setAiState('running')">Generate Ulang Semua</button>
+              <button class="btn primary" type="button" onclick="setAiState('ready')">
+                Sinkronkan 2 Butir Baru Saja (Hemat Kuota)
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- LANGKAH 3: EDITOR & VERIFIKASI GURU -->
+      <section class="panel" id="section-editor">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="step-num">3</span>
+            <span>Tinjau &amp; Sunting Kisi-kisi Sebelum Unduh</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <button class="btn sm" type="button" onclick="tandaiSemuaTerverifikasi()">Tandai Semua Terverifikasi</button>
+            <button class="btn sm" type="button" onclick="setAiState('running')">Regenerasi Baris Tercentang (2)</button>
+            <button class="btn sm primary" type="button" onclick="alert('Perubahan kisi-kisi tersimpan ke basis data paket!')">Simpan Perubahan</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <!-- Rekap Distribusi Kognitif & Jenis -->
+          <div class="dist-strip">
+            <div class="dist-box">
+              <div class="d-label">Level 1 (C1–C2 · Pemahaman)</div>
+              <div class="d-val">10 Butir <span style="font-size:12px;font-weight:500;color:var(--ink-3)">(25%)</span></div>
+              <div class="d-sub">No: 1, 2, 5, 8, ... · Bobot 20.0</div>
+            </div>
+            <div class="dist-box">
+              <div class="d-label">Level 2 (C3 · Aplikasi)</div>
+              <div class="d-val">20 Butir <span style="font-size:12px;font-weight:500;color:var(--ink-3)">(50%)</span></div>
+              <div class="d-sub">No: 3, 4, 6, 7, ... · Bobot 45.0</div>
+            </div>
+            <div class="dist-box">
+              <div class="d-label">Level 3 (C4–C6 · Penalaran)</div>
+              <div class="d-val">10 Butir <span style="font-size:12px;font-weight:500;color:var(--ink-3)">(25%)</span></div>
+              <div class="d-sub">No: 31–40 · Bobot 35.0</div>
+            </div>
+            <div class="dist-box">
+              <div class="d-label">Verifikasi Guru</div>
+              <div class="d-val" id="verif-count">4 / 40</div>
+              <div class="d-sub">Sunting teks langsung pada sel tabel</div>
+            </div>
+          </div>
+
+          <!-- Filter cepat tabel editor -->
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
+            <div style="display:flex;flex-wrap:wrap;gap:6px">
+              <button class="btn sm active" type="button">Semua (40)</button>
+              <button class="btn sm" type="button">Perlu Tinjau / Draf AI (36)</button>
+              <button class="btn sm" type="button">Disunting Manual (4)</button>
+              <button class="btn sm" type="button">HOTS / L3 (10)</button>
+            </div>
+            <input class="input" style="max-width:260px;padding:5px 9px;font-size:12px" placeholder="Cari materi, indikator, atau no soal...">
+          </div>
+
+          <div class="table-wrap">
+            <table class="editor">
+              <thead>
+                <tr>
+                  <th style="width:34px"><input type="checkbox" aria-label="Pilih semua"></th>
+                  <th style="width:46px">No.</th>
+                  <th style="width:185px">CP / Kompetensi Dasar</th>
+                  <th style="width:140px">Materi Pokok</th>
+                  <th>Indikator Soal (Hasil AI · Dapat Disunting)</th>
+                  <th style="width:118px">Level Kognitif</th>
+                  <th style="width:105px">Bentuk &amp; Bobot</th>
+                  <th style="width:110px">Status / Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><input type="checkbox"></td>
+                  <td>
+                    <strong style="font-family:var(--font-mono)">01</strong>
+                    <div style="font:10.5px/1.2 var(--font-mono);color:var(--ink-3)">MTK-014</div>
+                  </td>
+                  <td>
+                    <textarea class="cell-edit" rows="2">Elemen Aljabar: Menyelesaikan sistem persamaan linear tiga variabel.</textarea>
+                  </td>
+                  <td>
+                    <textarea class="cell-edit" rows="2">Sistem Persamaan Linear Tiga Variabel</textarea>
+                  </td>
+                  <td>
+                    <textarea class="cell-edit" rows="2">Disajikan permasalahan harga tiga jenis alat tulis dalam transaksi toko, peserta didik dapat menentukan harga satuan masing-masing barang.</textarea>
+                    <div class="soal-cuplikan">Cuplikan soal: "Di koperasi sekolah, Ani membeli 2 buku, 1 pena, dan 1 penggaris seharga Rp19.000..."</div>
+                  </td>
+                  <td>
+                    <select class="select" style="padding:4px 6px;font-size:11.5px">
+                      <option>L1 (C1-C2)</option>
+                      <option selected>L2 (C3 · Aplikasi)</option>
+                      <option>L3 (C4-C6)</option>
+                    </select>
+                  </td>
+                  <td>
+                    <div><strong>Pilihan Ganda</strong></div>
+                    <div style="font-family:var(--font-mono);color:var(--ink-2)">Bobot: 2.0</div>
+                  </td>
+                  <td>
+                    <span class="chip ok" style="margin-bottom:5px">Disunting</span><br>
+                    <button class="btn sm" type="button">Ulangi AI</button>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td><input type="checkbox" checked></td>
+                  <td>
+                    <strong style="font-family:var(--font-mono)">12</strong>
+                    <div style="font:10.5px/1.2 var(--font-mono);color:var(--ink-3)">MTK-029</div>
+                  </td>
+                  <td>
+                    <textarea class="cell-edit" rows="2">Elemen Fungsi: Menginterpretasi karakteristik fungsi kuadrat.</textarea>
+                  </td>
+                  <td>
+                    <textarea class="cell-edit" rows="2">Fungsi Kuadrat &amp; Nilai Ekstrem</textarea>
+                  </td>
+                  <td>
+                    <textarea class="cell-edit" rows="2">Disajikan dua pernyataan tentang grafik fungsi kuadrat f(x) = -2x² + 8x - 3, peserta didik dapat menentukan kebenaran titik puncak dan sumbu simetrinya.</textarea>
+                    <div class="soal-cuplikan">Cuplikan soal: "Perhatikan fungsi kuadrat f(x) = -2x² + 8x - 3..." (Jawaban Ganda)</div>
+                  </td>
+                  <td>
+                    <select class="select" style="padding:4px 6px;font-size:11.5px">
+                      <option>L1 (C1-C2)</option>
+                      <option selected>L2 (C3 · Aplikasi)</option>
+                      <option>L3 (C4-C6)</option>
+                    </select>
+                  </td>
+                  <td>
+                    <div><strong>Jawaban Ganda</strong></div>
+                    <div style="font-family:var(--font-mono);color:var(--ink-2)">Bobot: 2.5</div>
+                  </td>
+                  <td>
+                    <span class="chip info" style="margin-bottom:5px">Draf AI</span><br>
+                    <button class="btn sm" type="button">Ulangi AI</button>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td><input type="checkbox" checked></td>
+                  <td>
+                    <strong style="font-family:var(--font-mono)">36</strong>
+                    <div style="font:10.5px/1.2 var(--font-mono);color:var(--ink-3)">MTK-081</div>
+                  </td>
+                  <td>
+                    <textarea class="cell-edit" rows="2">Elemen Analisis Data: Mengevaluasi penyajian data &amp; ukuran penyebaran.</textarea>
+                  </td>
+                  <td>
+                    <textarea class="cell-edit" rows="2">Statistika &amp; Simpangan Baku</textarea>
+                  </td>
+                  <td>
+                    <textarea class="cell-edit" rows="2">Disajikan tabel perbandingan nilai ulangan dua kelas beserta rata-ratanya, peserta didik dapat membandingkan konsistensi nilai kedua kelas disertai alasan matematis.</textarea>
+                    <div class="soal-cuplikan">Cuplikan soal: "Berikut tabel skor tryout Kelas X-A dan X-B. Tentukan kelas mana yang lebih konsisten..."</div>
+                  </td>
+                  <td>
+                    <select class="select" style="padding:4px 6px;font-size:11.5px">
+                      <option>L1 (C1-C2)</option>
+                      <option>L2 (C3 · Aplikasi)</option>
+                      <option selected>L3 (C4 · Analisis)</option>
+                    </select>
+                  </td>
+                  <td>
+                    <div><strong>Uraian</strong></div>
+                    <div style="font-family:var(--font-mono);color:var(--ink-2)">Bobot: 8.0</div>
+                  </td>
+                  <td>
+                    <span class="chip info" style="margin-bottom:5px">Draf AI</span><br>
+                    <button class="btn sm" type="button">Ulangi AI</button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="margin-top:8px;font-size:11.5px;color:var(--ink-3);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+            <span>Menampilkan contoh 3 dari 40 butir paket (pagination/scroll penuh di implementasi).</span>
+            <span>Nomor soal &amp; bobot selalu terkunci ke isi paket agar dokumen kisi-kisi tidak pernah melenceng dari naskah ujian.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- LANGKAH 4: PRATINJAU RESMI & UNDUH -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span class="step-num">4</span>
+            <span>Pratinjau Dokumen &amp; Unduh Kisi-kisi</span>
+          </div>
+          <div class="preview-tabs">
+            <button class="btn sm active" id="tab-pdf" type="button" onclick="switchPreview('pdf')">Pratinjau PDF (A4 Landscape)</button>
+            <button class="btn sm" id="tab-xlsx" type="button" onclick="switchPreview('xlsx')">Pratinjau Excel (.xlsx)</button>
+            <button class="btn sm" id="tab-spec" type="button" onclick="switchPreview('spec')">Catatan Teknis Implementasi</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn ok" type="button" onclick="alert('GET /guru/unduhan/kisi-kisi/1/excel -> Mengunduh Kisi-Kisi-PKT-MTK-X-01.xlsx')">
+              Unduh Excel (.xlsx)
+            </button>
+            <button class="btn primary" type="button" onclick="alert('GET /guru/unduhan/kisi-kisi/1/pdf -> Mengunduh Kisi-Kisi-PKT-MTK-X-01.pdf')">
+              Unduh PDF Resmi
+            </button>
+          </div>
+        </div>
+
+        <div class="preview-stage">
+          <!-- TAB 1: PDF A4 LANDSCAPE -->
+          <div id="view-pdf" class="a4-landscape">
+            <div class="kop">
+              <div class="kop-logo">LOGO<br>SEKOLAH</div>
+              <div class="kop-teks">
+                <div class="instansi">Pemerintah Provinsi · Dinas Pendidikan</div>
+                <div class="sekolah">SMA NEGERI 1 SATRIA</div>
+                <div class="alamat">Jl. Pendidikan No. 14 · NPSN 20219999 · Laman: cbt.sman1satria.sch.id</div>
+              </div>
+              <div class="kop-logo" style="border-style:dashed">KODE<br>PKT</div>
+            </div>
+
+            <div class="doc-heading">
+              <h4>KISI-KISI PENULISAN SOAL SUMATIF AKHIR SEMESTER GENAP</h4>
+              <p>Tahun Pelajaran 2026/2027 · Paket Sumber: PKT-MTK-X-01</p>
+            </div>
+
+            <div class="meta-pdf">
+              <div>
+                <div class="meta-row"><span>Mata Pelajaran</span><span>:</span><strong>Matematika</strong></div>
+                <div class="meta-row"><span>Kelas / Fase</span><span>:</span><span>X / Fase E</span></div>
+                <div class="meta-row"><span>Kurikulum Acuan</span><span>:</span><span>Kurikulum Merdeka</span></div>
+              </div>
+              <div>
+                <div class="meta-row"><span>Jumlah / Alokasi</span><span>:</span><span>40 Butir (Total Bobot 100) · 90 Menit</span></div>
+                <div class="meta-row"><span>Bentuk Soal</span><span>:</span><span>25 PG, 5 PGK, 5 Isian, 5 Uraian</span></div>
+                <div class="meta-row"><span>Guru Penyusun</span><span>:</span><span>Rina Kurniawati, S.Pd.</span></div>
+              </div>
+            </div>
+
+            <table class="pdf-table">
+              <thead>
+                <tr>
+                  <th style="width:28px">No</th>
+                  <th style="width:170px">Capaian Pembelajaran (CP) / KD</th>
+                  <th style="width:125px">Materi Pokok</th>
+                  <th>Indikator Soal</th>
+                  <th style="width:66px">Level Kognitif</th>
+                  <th style="width:74px">Bentuk Soal</th>
+                  <th style="width:42px">No. Soal</th>
+                  <th style="width:40px">Bobot</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style="text-align:center">1</td>
+                  <td>Menyelesaikan sistem persamaan linear tiga variabel dalam masalah kontekstual.</td>
+                  <td>SPLTV</td>
+                  <td>Disajikan permasalahan harga tiga jenis alat tulis dalam transaksi toko, peserta didik dapat menentukan harga satuan masing-masing barang.</td>
+                  <td style="text-align:center">L2 (C3)</td>
+                  <td style="text-align:center">Pilihan Ganda</td>
+                  <td style="text-align:center">1</td>
+                  <td style="text-align:center">2.0</td>
+                </tr>
+                <tr>
+                  <td style="text-align:center">12</td>
+                  <td>Menginterpretasi karakteristik fungsi kuadrat beserta titik ekstremnya.</td>
+                  <td>Fungsi Kuadrat</td>
+                  <td>Disajikan grafik/persamaan fungsi kuadrat f(x) = -2x² + 8x - 3, peserta didik dapat memilih pernyataan yang benar mengenai titik puncak dan sumbu simetri.</td>
+                  <td style="text-align:center">L2 (C3)</td>
+                  <td style="text-align:center">Jawaban Ganda</td>
+                  <td style="text-align:center">12</td>
+                  <td style="text-align:center">2.5</td>
+                </tr>
+                <tr>
+                  <td style="text-align:center">36</td>
+                  <td>Mengevaluasi penyajian data dan ukuran penyebaran dua kelompok data.</td>
+                  <td>Statistika</td>
+                  <td>Disajikan tabel perbandingan skor tryout dua kelas beserta simpangan bakunya, peserta didik dapat menyimpulkan kelas yang lebih konsisten disertai alasan matematis.</td>
+                  <td style="text-align:center">L3 (C4)</td>
+                  <td style="text-align:center">Uraian</td>
+                  <td style="text-align:center">36</td>
+                  <td style="text-align:center">8.0</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div style="margin-top:8px;padding:6px 8px;border:1px solid #cbd5e1;background:#f8fafc;font-size:9.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+              <span><strong>Rekap Sebaran Kognitif:</strong> L1 (Pemahaman) = 10 soal (25%) · L2 (Aplikasi) = 20 soal (50%) · L3 (Penalaran/HOTS) = 10 soal (25%)</span>
+              <span><strong>Total Bobot:</strong> 100.0</span>
+            </div>
+
+            <div class="ttd-grid">
+              <div class="ttd-box">
+                <div>Mengetahui,</div>
+                <div>Kepala SMA Negeri 1 Satria</div>
+                <div class="ttd-space"></div>
+                <div><strong><u>Drs. H. Ahmad Fauzi, M.Pd.</u></strong></div>
+                <div>NIP. 19710412 199802 1 003</div>
+              </div>
+              <div class="ttd-box" style="padding-left:140px">
+                <div>Satria, 02 Desember 2026</div>
+                <div>Guru Mata Pelajaran</div>
+                <div class="ttd-space"></div>
+                <div><strong><u>Rina Kurniawati, S.Pd.</u></strong></div>
+                <div>NIP. 19890718 201503 2 005</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: EXCEL (.XLSX) -->
+          <div id="view-xlsx" class="xlsx-preview hidden">
+            <div style="padding:10px 14px;background:#f8fafc;border-bottom:1px solid #cbd5e1;display:flex;justify-content:space-between;font-size:12px">
+              <strong>File: <code>Kisi-Kisi-PKT-MTK-X-01.xlsx</code></strong>
+              <span style="color:var(--ink-3)">Dihasilkan dengan <code>phpoffice/phpspreadsheet</code> (siap edit / gabung administrasi sekolah)</span>
+            </div>
+            <div style="padding:12px;overflow-x:auto">
+              <table class="pdf-table">
+                <thead>
+                  <tr>
+                    <th style="width:28px;background:#dce6f2"></th>
+                    <th style="background:#dce6f2">A (No)</th>
+                    <th style="background:#dce6f2">B (Kode Soal)</th>
+                    <th style="background:#dce6f2">C (CP / KD)</th>
+                    <th style="background:#dce6f2">D (Materi)</th>
+                    <th style="background:#dce6f2">E (Indikator Soal)</th>
+                    <th style="background:#dce6f2">F (Level)</th>
+                    <th style="background:#dce6f2">G (Bentuk)</th>
+                    <th style="background:#dce6f2">H (Bobot)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td style="background:#eef2f7;text-align:center">5</td>
+                    <td style="text-align:center">1</td>
+                    <td>MTK-014</td>
+                    <td>Elemen Aljabar: SPLTV</td>
+                    <td>SPLTV</td>
+                    <td>Disajikan permasalahan harga tiga alat tulis...</td>
+                    <td style="text-align:center">L2 (C3)</td>
+                    <td>Pilihan Ganda</td>
+                    <td style="text-align:right">2.0</td>
+                  </tr>
+                  <tr>
+                    <td style="background:#eef2f7;text-align:center">6</td>
+                    <td style="text-align:center">12</td>
+                    <td>MTK-029</td>
+                    <td>Elemen Fungsi: Fungsi Kuadrat</td>
+                    <td>Fungsi Kuadrat</td>
+                    <td>Disajikan grafik/persamaan fungsi kuadrat...</td>
+                    <td style="text-align:center">L2 (C3)</td>
+                    <td>Jawaban Ganda</td>
+                    <td style="text-align:right">2.5</td>
+                  </tr>
+                  <tr>
+                    <td style="background:#eef2f7;text-align:center">7</td>
+                    <td style="text-align:center">36</td>
+                    <td>MTK-081</td>
+                    <td>Elemen Analisis Data: Penyebaran</td>
+                    <td>Statistika</td>
+                    <td>Disajikan tabel perbandingan skor tryout dua kelas...</td>
+                    <td style="text-align:center">L3 (C4)</td>
+                    <td>Uraian</td>
+                    <td style="text-align:right">8.0</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="xlsx-tabs">
+              <span class="xlsx-tab active">Kisi-kisi Soal (40 baris)</span>
+              <span class="xlsx-tab">Rekap Kognitif &amp; Bobot</span>
+            </div>
+          </div>
+
+          <!-- TAB 3: SPESIFIKASI TEKNIS -->
+          <div id="view-spec" class="hidden" style="width:100%;max-width:1040px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px">
+            <h3 style="margin:0 0 12px;font:700 15px/1.3 var(--font-display)">Rancangan Implementasi Backend &amp; Integrasi AI</h3>
+            <div class="spec-grid">
+              <div class="spec-card">
+                <h4>1. Tabel Penyimpanan (Tanpa Ubah Bank Soal)</h4>
+                <ul>
+                  <li><code>question_blueprints</code> (atau <code>kisi_kisi_pakets</code>): 1 baris per paket (`school_id`, `question_package_id`, `kurikulum`, `judul_ujian`, `alokasi_waktu`, `penyusun`, `pengetahui`, `package_hash`, `status`).</li>
+                  <li><code>question_blueprint_items</code>: baris per butir paket (`question_package_item_id`, `cp_kd`, `materi`, `indikator`, `level_kognitif`, `dimensi_taksonomi`, `edited_manually`, `source_fingerprint`).</li>
+                  <li>Jika isi paket bertambah/berubah, hanya item dengan <code>source_fingerprint</code> baru yang ditandai stale — suntingan manual guru tidak pernah tertimpa.</li>
+                </ul>
+              </div>
+
+              <div class="spec-card">
+                <h4>2. Rute Konsol Guru (<code>routes/guru.php</code>)</h4>
+                <ul>
+                  <li><code>GET /guru/unduhan</code> — Laman pusat unduhan guru + editor kisi-kisi paket.</li>
+                  <li><code>POST /guru/unduhan/kisi-kisi/{paket}/generate</code> — Antrekan job AI batch (`throttle:ai-soal`, pakai kuota AI guru).</li>
+                  <li><code>GET /guru/unduhan/kisi-kisi/status/{tugas}</code> — Polling progres batch (sama seperti <code>SoalAiController</code>).</li>
+                  <li><code>PUT /guru/unduhan/kisi-kisi/{paket}</code> — Simpan hasil suntingan guru.</li>
+                  <li><code>GET /guru/unduhan/kisi-kisi/{paket}/pdf</code> &amp; <code>/excel</code> — Unduh PDF (DomPDF A4 Landscape) &amp; XLSX (PhpSpreadsheet).</li>
+                </ul>
+              </div>
+
+              <div class="spec-card">
+                <h4>3. Strategi Prompt &amp; Batch AI</h4>
+                <ul>
+                  <li>Paket berisi 40–60 soal dipecah menjadi batch <strong>15 butir per panggilan AI</strong> agar tidak melebihi batas output token model.</li>
+                  <li>Payload ke AI hanya ringkasan teks soal (HTML dibersihkan), jenis soal, opsi/kunci singkat, dan pembahasan — gambar base64/URL media tidak ikut membengkakkan token (cukup keterangan <code>[Ada stimulus gambar/audio]</code>).</li>
+                  <li>Skema output JSON wajib terstruktur per <code>item_id</code> agar langsung tervalidasi.</li>
+                </ul>
+              </div>
+
+              <div class="spec-card">
+                <h4>4. Izin Akses &amp; Multi-Tenancy</h4>
+                <ul>
+                  <li>Mengikuti aturan <code>QuestionPackage</code>: Guru dapat melihat/mengunduh kisi-kisi paket pada mapel yang diampunya (`TeachingAssignment`).</li>
+                  <li>Edit, generate AI, dan simpan perubahan mengikuti otorisasi paket atau penugasan mapel (dapat diatur hanya pembuat paket atau sesama guru mapel).</li>
+                  <li>Kop surat otomatis memakai identitas `School` aktif (nama sekolah, NPSN, alamat, logo).</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+  const PAKET_DATA = {
+    mtk: {
+      mapel: 'PKT-MTK-X-01 · Matematika',
+      penulis: 'Kelas X · Rina Kurniawati',
+      butir: '40 Butir (Total Bobot: 100)',
+      jenis: '25 PG · 5 PGK · 5 Isian · 5 Uraian',
+      sync: 'Tersimpan · 40/40 cocok'
+    },
+    bio: {
+      mapel: 'PKT-BIO-XI-02 · Biologi',
+      penulis: 'Kelas XI · Hendra Wijaya',
+      butir: '30 Butir (Total Bobot: 100)',
+      jenis: '20 PG · 5 Benar/Salah · 5 Uraian',
+      sync: 'Belum digenerate'
+    },
+    ing: {
+      mapel: 'PKT-ING-XII-01 · Bahasa Inggris',
+      penulis: 'Kelas XII · Siti Nurhaliza',
+      butir: '25 Butir (Total Bobot: 100)',
+      jenis: '15 PG · 5 Rumpang · 5 Media Audio',
+      sync: 'Paket berubah (+2 butir)'
+    }
+  };
+
+  function setAiState(state) {
+    ['idle', 'running', 'ready', 'stale'].forEach(function (key) {
+      var el = document.getElementById('state-' + key);
+      if (el) el.classList.toggle('hidden', key !== state);
+    });
+    document.querySelectorAll('.wf-state-btn').forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.state === state);
+    });
+
+    var chip = document.getElementById('chip-status-ai');
+    var mapLabel = {
+      idle: 'Status: Belum dibuat',
+      running: 'Status: Job Latar Berjalan (Batch 2/3)',
+      ready: 'Status: Tersedia · Versi #3 (22:48 WIB)',
+      stale: 'Status: Perlu Sinkron (+2 Butir Baru)'
+    };
+    chip.textContent = mapLabel[state] || '';
+  }
+
+  function gantiPaket(key) {
+    var d = PAKET_DATA[key];
+    if (!d) return;
+    document.getElementById('sum-mapel').textContent = d.mapel;
+    document.getElementById('sum-penulis').textContent = d.penulis;
+    document.getElementById('sum-butir').textContent = d.butir;
+    document.getElementById('sum-jenis').textContent = d.jenis;
+    document.getElementById('sum-sync').textContent = d.sync;
+    if (key === 'bio') setAiState('idle');
+    else if (key === 'ing') setAiState('stale');
+    else setAiState('ready');
+  }
+
+  function switchPreview(mode) {
+    ['pdf', 'xlsx', 'spec'].forEach(function (m) {
+      document.getElementById('view-' + m).classList.toggle('hidden', m !== mode);
+      document.getElementById('tab-' + m).classList.toggle('active', m === mode);
+    });
+  }
+
+  function tandaiSemuaTerverifikasi() {
+    document.getElementById('verif-count').textContent = '40 / 40';
+  }
+</script>
+</body>
+</html>

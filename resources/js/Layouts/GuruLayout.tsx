@@ -57,6 +57,7 @@ const BANK_SOAL: ItemNav[] = [
     // yang sedang menyaring soal tidak kehilangan tempatnya. Menu tersendiri
     // ke laman yang sama akan membuat dua tautan menyalakan satu laman.
     { label: 'Impor Soal', href: '/guru/bank-soal/impor', awalan: false, ikon: 'impor' },
+    { label: 'Unduh Kisi-kisi', href: '/guru/unduh-kisi-kisi', awalan: true, ikon: 'unduh' },
 ];
 
 const NILAI: ItemNav[] = [
