@@ -6,6 +6,7 @@ use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Models\ExamViolation;
 use App\Domain\Attendance\Models\StudentAnswer;
+use App\Domain\Attendance\Services\PencatatPelanggaran;
 use App\Domain\Attendance\Support\Kelayakan;
 use App\Domain\Attendance\Support\TanggaPelanggaran;
 use App\Domain\Event\Support\AmbangPelanggaran;
@@ -1249,4 +1250,61 @@ it('memakai durasi sebagai batas minimal bila nilainya lebih besar dari durasi',
     ])->save();
 
     expect($data['ujian']->refresh()->minimalMenit())->toBe(60);
+});
+
+it('tidak mengunci ulang setelah kunci dibuka saat siswa ganti perangkat dan memicu pelanggaran ringan', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $peserta = $data['peserta'][0];
+
+    verifikasiHadir($this, $data['pengawas'], $data['ruang'][0], $peserta);
+    mulaiAttempt($this, $data['siswa'][0], $peserta, $data['token']);
+
+    // Perangkat lama berdenyut, lalu siswa berganti perangkat dalam <90 detik -> terkunci sesi_ganda.
+    masukUji($this, $data['siswa'][0])
+        ->postJson("/siswa/ujian/{$peserta->id}/denyut", ['perangkat' => 'ponsel-lama'])
+        ->assertOk()
+        ->assertJsonPath('terkunci', false);
+
+    masukUji($this, $data['siswa'][0])
+        ->postJson("/siswa/ujian/{$peserta->id}/denyut", ['perangkat' => 'ponsel-baru'])
+        ->assertOk()
+        ->assertJsonPath('terkunci', true);
+
+    $attempt = attemptBerjalan($peserta);
+    expect($attempt->dikunci())->toBeTrue()
+        ->and($attempt->guard_flags_json['sesi_ganda'] ?? false)->toBeTrue();
+
+    // Denyut basi dari perangkat lama saat attempt terkunci tidak boleh menimpa status/perangkat.
+    $perangkatSaatTerkunci = $attempt->guard_flags_json['perangkat'];
+    masukUji($this, $data['siswa'][0])
+        ->postJson("/siswa/ujian/{$peserta->id}/denyut", ['perangkat' => 'ponsel-lama'])
+        ->assertOk()
+        ->assertJsonPath('terkunci', true);
+
+    expect(attemptBerjalan($peserta)->guard_flags_json['perangkat'])->toBe($perangkatSaatTerkunci);
+
+    // Pengawas membuka kunci.
+    app(PencatatPelanggaran::class)->catatPembukaan($attempt, 'Pengawas R-01', 'Ganti HP karena rusak');
+
+    $terbuka = attemptBerjalan($peserta);
+    expect($terbuka->dikunci())->toBeFalse()
+        ->and($terbuka->violation_count)->toBe(1)
+        ->and($terbuka->guard_flags_json)->not->toHaveKey('sesi_ganda')
+        ->and($terbuka->guard_flags_json)->not->toHaveKey('perangkat')
+        ->and($terbuka->guard_flags_json['pelanggaran_dasar'] ?? null)->toBe(1);
+
+    // Perangkat baru berdenyut kembali tanpa memicu perangkat_berubah atau sesi_ganda.
+    masukUji($this, $data['siswa'][0])
+        ->postJson("/siswa/ujian/{$peserta->id}/denyut", ['perangkat' => 'ponsel-baru'])
+        ->assertOk()
+        ->assertJsonPath('terkunci', false)
+        ->assertJsonPath('catatan', []);
+
+    // Pelanggaran ringan berikutnya tidak langsung mengunci ulang karena flag sesi_ganda sudah dibersihkan.
+    masukUji($this, $data['siswa'][0])
+        ->postJson("/siswa/ujian/{$peserta->id}/lapor", ['jenis' => 'pindah_tab', 'durasi_ms' => 4000])
+        ->assertOk()
+        ->assertJsonPath('dikunci', false);
+
+    expect(attemptBerjalan($peserta)->dikunci())->toBeFalse();
 });

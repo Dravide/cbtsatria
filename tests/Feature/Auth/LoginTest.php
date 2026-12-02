@@ -3,6 +3,7 @@
 use App\Domain\Identity\Actions\AttemptLogin;
 use App\Domain\Identity\Models\User;
 use App\Domain\Tenancy\Models\School;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Satu pesan untuk semua kegagalan.
@@ -85,4 +86,24 @@ it('menolak form kosong dengan pesan kelengkapan, bukan pesan akun', function ()
     // tidak membocorkan apa pun. Pesannya pun berbeda dari PESAN_GAGAL.
     expect(pesanGalat($respons)['username'])->toBe(['Username wajib diisi.'])
         ->and(pesanGalat($respons)['password'])->toBe(['Password wajib diisi.']);
+});
+
+it('memutus sesi perangkat lain saat siswa login dari perangkat baru', function () {
+    config(['session.driver' => 'database']);
+
+    DB::table('sessions')->insert([
+        'id' => 'sesi-hp-lama',
+        'user_id' => $this->user->id,
+        'ip_address' => '127.0.0.1',
+        'user_agent' => 'Mozilla/5.0',
+        'payload' => base64_encode('a:0:{}'),
+        'last_activity' => time(),
+    ]);
+
+    $this->post('/login', [
+        'username' => 'siswa.uji',
+        'password' => 'rahasia-benar',
+    ])->assertRedirect('/siswa');
+
+    expect(DB::table('sessions')->where('id', 'sesi-hp-lama')->exists())->toBeFalse();
 });

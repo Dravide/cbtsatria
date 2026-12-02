@@ -8,6 +8,7 @@ use App\Domain\Identity\Enums\Role;
 use App\Domain\Identity\Http\Requests\LoginRequest;
 use App\Domain\Identity\Models\User;
 use App\Domain\Tenancy\Services\SchoolResolver;
+use App\Support\SesiPengguna;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -58,6 +59,10 @@ class LoginController
         // sisa permintaan ini.
         $this->resolver->forget();
         $request->session()->put('school_id', $user->school_id);
+
+        if ($user->role === Role::Student) {
+            SesiPengguna::lupakanSesiLain((int) $user->id, (string) $request->session()->getId());
+        }
 
         return redirect()->intended($user->role->dashboardPath());
     }

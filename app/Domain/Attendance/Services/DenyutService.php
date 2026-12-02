@@ -94,6 +94,19 @@ class DenyutService
     public function catat(ExamAttempt $attempt, Request $request, array $flags = []): array
     {
         $sekarang = now();
+
+        if ($attempt->status !== ExamAttempt::STATUS_BERJALAN) {
+            return [
+                'status' => $attempt->status,
+                'terkunci' => $attempt->dikunci(),
+                'kunci_alasan' => $attempt->lock_reason,
+                'sisa_detik' => $attempt->deadline_at === null
+                    ? 0
+                    : max(0, (int) $sekarang->diffInSeconds($attempt->deadline_at, false)),
+                'catatan' => [],
+            ];
+        }
+
         $lama = $attempt->guard_flags_json ?? [];
 
         $perangkat = $this->sidikPerangkat($request, $flags);
@@ -124,6 +137,8 @@ class DenyutService
             // PencatatPelanggaran sudah memperbarui atributnya.
         }
 
+        $flagsTersimpan = $attempt->guard_flags_json ?? $lama;
+
         $attempt->forceFill([
             'last_heartbeat_at' => $sekarang,
             'last_seen_at' => $sekarang,
@@ -131,11 +146,11 @@ class DenyutService
             'ip_address' => $request->ip(),
             'user_agent' => substr((string) $request->userAgent(), 0, 500),
             'guard_flags_json' => [
-                ...$lama,
+                ...$flagsTersimpan,
                 'perangkat' => $perangkat,
                 'layar_penuh' => (bool) ($flags['layar_penuh'] ?? false),
                 'pelindung' => (bool) ($flags['pelindung'] ?? true),
-                'progres' => $flags['progres'] ?? ($lama['progres'] ?? null),
+                'progres' => $flags['progres'] ?? ($flagsTersimpan['progres'] ?? null),
                 'nomor' => $nomor,
                 'denyut_pada' => $sekarang->toIso8601String(),
             ],

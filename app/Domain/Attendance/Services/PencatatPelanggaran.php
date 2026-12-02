@@ -204,12 +204,17 @@ class PencatatPelanggaran
         ?int $pelakuId = null,
     ): ExamViolation {
         return DB::transaction(function () use ($attempt, $pelakuLabel, $alasan, $pelakuId) {
+            $terkunci = ExamAttempt::query()
+                ->whereKey($attempt->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $sekarang = now();
 
             $baris = ExamViolation::create([
-                'school_id' => $attempt->school_id,
-                'exam_attempt_id' => $attempt->id,
-                'exam_participant_id' => $attempt->exam_participant_id,
+                'school_id' => $terkunci->school_id,
+                'exam_attempt_id' => $terkunci->id,
+                'exam_participant_id' => $terkunci->exam_participant_id,
                 'violation_type' => 'kunci_dibuka',
                 'severity' => 0,
                 'occurred_at' => $sekarang,
@@ -217,7 +222,7 @@ class PencatatPelanggaran
                 'metadata_json' => [
                     'oleh' => $pelakuLabel,
                     'alasan' => $alasan,
-                    'jumlah_pelanggaran' => $attempt->violation_count,
+                    'jumlah_pelanggaran' => $terkunci->violation_count,
                 ],
                 // Bukan laporan peramban: yang menuliskannya pengawas, dan
                 // perbedaan itu menentukan siapa yang bisa membantahnya.
@@ -232,15 +237,24 @@ class PencatatPelanggaran
                 'created_at' => $sekarang,
             ]);
 
+            $flags = is_array($terkunci->guard_flags_json) ? $terkunci->guard_flags_json : [];
+            // Hapus penanda sesi_ganda dan sidik perangkat lama agar siswa yang
+            // diizinkan pindah perangkat tidak langsung terkunci lagi saat masuk
+            // dari perangkat barunya.
+            unset($flags['sesi_ganda'], $flags['perangkat']);
+            $flags['pelanggaran_dasar'] = (int) $terkunci->violation_count;
+
             // Penguncian dilepas, penghitungnya TIDAK direset. Reset berarti
-            // siswa kembali dengan nol pelanggaran, dan ambang yang sama harus
-            // dilampaui dari awal lagi - sehingga membuka kunci sekali
-            // menghapus seluruh riwayatnya secara praktis.
-            $attempt->forceFill([
+            // siswa kembali dengan nol pelanggaran; sebagai gantinya, ambang
+            // berikutnya dihitung dari baseline `pelanggaran_dasar`.
+            $terkunci->forceFill([
                 'status' => ExamAttempt::STATUS_BERJALAN,
                 'lock_reason' => null,
                 'locked_at' => null,
+                'guard_flags_json' => $flags,
             ])->save();
+
+            $attempt->setRawAttributes($terkunci->getAttributes(), true);
 
             return $baris;
         });
@@ -263,10 +277,12 @@ class PencatatPelanggaran
         int $terberat,
     ): TindakanPelanggaran {
         $bawaan = (int) (PengaturanBawaan::NILAI['ambang_pelanggaran'] ?? 5);
+        $dasar = (int) ($attempt->guard_flags_json['pelanggaran_dasar'] ?? 0);
+        $jumlahEfektif = max(0, $jumlah - $dasar);
 
         return TanggaPelanggaran::tindakan(
             $attempt->ambang($bawaan),
-            $jumlah,
+            $jumlahEfektif,
             $terberat,
             $this->segeraKunci($attempt, $jenis),
         );
