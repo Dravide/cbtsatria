@@ -65,6 +65,8 @@ it('menampilkan daftar semua siswa yang mengerjakan beserta status dan jumlah so
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('Admin/Pengerjaan/Index')
+            ->where('sesi_aktif.id', $paket['sesi']->id)
+            ->where('filters.sesi_id', (string) $paket['sesi']->id)
             ->where('angka.total', 2)
             ->where('angka.mengerjakan', 1)
             ->where('angka.terkunci', 1)
@@ -80,6 +82,62 @@ it('menampilkan daftar semua siswa yang mengerjakan beserta status dan jumlah so
             ->has('pengerjaan.data', 1)
             ->where('pengerjaan.data.0.id', $attempt2->id)
             ->where('pengerjaan.data.0.status', ExamAttempt::STATUS_DIKUNCI));
+});
+
+it('menampilkan satu sesi aktif secara bawaan agar tidak menumpuk dan bisa berpindah antar sesi', function () {
+    $paket1 = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin, [], 1);
+    [$siswa1] = $paket1['siswa'];
+    [$peserta1] = $paket1['peserta'];
+    verifikasiHadir($this, $paket1['pengawas'], $paket1['ruang'][0], $peserta1);
+    mulaiAttempt($this, $siswa1, $peserta1, $paket1['token']);
+
+    $sesi1 = $paket1['sesi'];
+    $sesi1->forceFill(['status' => \App\Domain\Exam\Enums\StatusSesi::Selesai])->save();
+    attemptBerjalan($peserta1)->forceFill([
+        'status' => ExamAttempt::STATUS_DIKIRIM,
+        'submitted_at' => now(),
+    ])->save();
+
+    $paket2 = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin, [], 1);
+    [$siswa2] = $paket2['siswa'];
+    [$peserta2] = $paket2['peserta'];
+    verifikasiHadir($this, $paket2['pengawas'], $paket2['ruang'][0], $peserta2);
+    mulaiAttempt($this, $siswa2, $peserta2, $paket2['token']);
+
+    $sesi2 = $paket2['sesi'];
+
+    app(SchoolResolver::class)->forget();
+
+    // Tanpa parameter `sesi_id`: hanya sesi aktif (#2) yang dimuat.
+    $this->actingAs($this->admin)
+        ->get('/admin/pengerjaan')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.sesi_id', (string) $sesi2->id)
+            ->where('sesi_aktif.id', $sesi2->id)
+            ->where('angka.total', 1)
+            ->has('pengerjaan.data', 1)
+            ->where('pengerjaan.data.0.nama', $siswa2->name));
+
+    // Pilih sesi #1: hanya menampilkan peserta sesi #1.
+    $this->actingAs($this->admin)
+        ->get('/admin/pengerjaan?sesi_id='.$sesi1->id)
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.sesi_id', (string) $sesi1->id)
+            ->where('sesi_aktif.id', $sesi1->id)
+            ->has('pengerjaan.data', 1)
+            ->where('pengerjaan.data.0.nama', $siswa1->name));
+
+    // Opsi `semua` tetap bisa menampilkan lintas sesi bila dibutuhkan.
+    $this->actingAs($this->admin)
+        ->get('/admin/pengerjaan?sesi_id=semua')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.sesi_id', 'semua')
+            ->where('sesi_aktif', null)
+            ->where('angka.total', 2)
+            ->has('pengerjaan.data', 2));
 });
 
 it('mengizinkan admin menyelesaikan ujian siswa berjalan dan menghitung nilainya', function () {

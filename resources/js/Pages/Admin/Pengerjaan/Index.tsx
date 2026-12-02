@@ -71,8 +71,24 @@ type BarisPengerjaan = {
 
 type OpsiFilter = { nilai: string; label: string };
 
+type OpsiSesi = {
+    id: number;
+    nilai: string;
+    kode: string;
+    ujian: string;
+    event_kode: string | null;
+    tanggal: string | null;
+    jam: string | null;
+    status: string;
+    status_label: string;
+    total: number;
+    aktif: number;
+    label: string;
+};
+
 type Props = {
     pengerjaan: Paginator<BarisPengerjaan>;
+    sesi_aktif: OpsiSesi | null;
     angka: {
         total: number;
         mengerjakan: number;
@@ -86,12 +102,12 @@ type Props = {
         cari: string;
         status: string;
         event_id: string;
-        ujian_id: string;
+        sesi_id: string;
         ruang_id: string;
     };
     opsi: {
         events: OpsiFilter[];
-        ujians: OpsiFilter[];
+        sesi: OpsiSesi[];
         ruangs: OpsiFilter[];
     };
 };
@@ -117,7 +133,7 @@ function formatSisaDetik(detik: number): string {
     return `${sisa}d`;
 }
 
-export default function PengerjaanIndex({ pengerjaan, angka, filters, opsi }: Props) {
+export default function PengerjaanIndex({ pengerjaan, sesi_aktif, angka, filters, opsi }: Props) {
     const f = pakaiFilter('/admin/pengerjaan', filters);
 
     const [modalReset, setModalReset] = useState<BarisPengerjaan | null>(null);
@@ -152,7 +168,7 @@ export default function PengerjaanIndex({ pengerjaan, angka, filters, opsi }: Pr
         setMenyegarkan(true);
 
         router.reload({
-            only: ['pengerjaan', 'angka'],
+            only: ['pengerjaan', 'angka', 'sesi_aktif', 'opsi'],
             onSuccess: () => {
                 setDiperbaruiPada(
                     new Date().toLocaleTimeString('id-ID', {
@@ -183,12 +199,11 @@ export default function PengerjaanIndex({ pengerjaan, angka, filters, opsi }: Pr
         return () => window.clearInterval(timer);
     }, [autoSegar, adaModalTerbuka, segarkanSekarang]);
 
-    const pilihStatusKpi = (nilaiStatus: string) => {
-        f.ubah('status', nilaiStatus);
+    const navigasiFilter = (patch: Partial<Props['filters']>) => {
+        const baru = { ...f.nilai, ...patch };
+        Object.entries(patch).forEach(([k, v]) => f.ubah(k, v ?? ''));
         const bersih = Object.fromEntries(
-            Object.entries({ ...f.nilai, status: nilaiStatus }).filter(
-                ([, v]) => v !== '' && v !== undefined,
-            ),
+            Object.entries(baru).filter(([, v]) => v !== '' && v !== undefined),
         );
         router.get('/admin/pengerjaan', bersih, {
             preserveState: true,
@@ -196,6 +211,8 @@ export default function PengerjaanIndex({ pengerjaan, angka, filters, opsi }: Pr
             replace: true,
         });
     };
+
+    const pilihStatusKpi = (nilaiStatus: string) => navigasiFilter({ status: nilaiStatus });
 
     const kirimReset = (e: FormEvent) => {
         e.preventDefault();
@@ -317,6 +334,68 @@ export default function PengerjaanIndex({ pengerjaan, angka, filters, opsi }: Pr
         >
             <Head title="Pengerjaan Siswa" />
 
+            {opsi.sesi.length > 0 && (
+                <div className="mb-3 rounded-wf border border-line bg-surface p-3">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-xs font-medium text-ink">
+                                Sesi ujian ditampilkan
+                            </p>
+                            {sesi_aktif ? (
+                                <Chip nada={sesi_aktif.status === 'berjalan' ? 'info' : 'mute'}>
+                                    {sesi_aktif.kode} · {sesi_aktif.ujian}
+                                    {sesi_aktif.jam ? ` (${sesi_aktif.jam})` : ''}
+                                </Chip>
+                            ) : (
+                                <Chip nada="warn">Semua sesi digabung</Chip>
+                            )}
+                        </div>
+                        <span className="text-[11px] text-ink-3">
+                            Dipisah per sesi agar daftar tetap ringkas dan cepat
+                        </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {opsi.sesi.slice(0, 10).map((s) => {
+                            const aktif = f.nilai.sesi_id === s.nilai;
+
+                            return (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => navigasiFilter({ sesi_id: s.nilai })}
+                                    className={
+                                        'inline-flex items-center gap-1.5 rounded-wf border px-2.5 py-1.5 text-left text-xs transition-colors ' +
+                                        (aktif
+                                            ? 'border-accent bg-accent-soft/50 font-medium text-accent'
+                                            : 'border-line bg-wf-soft text-ink-2 hover:border-accent/40 hover:text-ink')
+                                    }
+                                >
+                                    <span className="font-mono font-semibold">{s.kode}</span>
+                                    <span className="max-w-[10rem] truncate">{s.ujian}</span>
+                                    <span className="font-mono text-[10px] text-ink-3">
+                                        ({s.aktif}/{s.total})
+                                    </span>
+                                </button>
+                            );
+                        })}
+
+                        <button
+                            type="button"
+                            onClick={() => navigasiFilter({ sesi_id: 'semua' })}
+                            className={
+                                'rounded-wf border px-2.5 py-1.5 text-xs transition-colors ' +
+                                (f.nilai.sesi_id === 'semua'
+                                    ? 'border-accent bg-accent-soft/50 font-medium text-accent'
+                                    : 'border-line bg-surface text-ink-3 hover:border-accent/40 hover:text-ink')
+                            }
+                        >
+                            Semua sesi
+                        </button>
+                    </div>
+                </div>
+            )}
+
             <div className="mb-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
                 {[
                     { kunci: 'semua', label: 'Semua pengerjaan', nilai: angka.total, nada: '' },
@@ -397,7 +476,9 @@ export default function PengerjaanIndex({ pengerjaan, angka, filters, opsi }: Pr
                             <Field label="Event">
                                 <select
                                     value={f.nilai.event_id}
-                                    onChange={(e) => f.ubah('event_id', e.target.value)}
+                                    onChange={(e) =>
+                                        navigasiFilter({ event_id: e.target.value, sesi_id: '' })
+                                    }
                                     className={kelasInput}
                                 >
                                     <option value="">Semua event</option>
@@ -410,19 +491,19 @@ export default function PengerjaanIndex({ pengerjaan, angka, filters, opsi }: Pr
                             </Field>
                         </div>
 
-                        <div className="w-48">
-                            <Field label="Mata pelajaran / ujian">
+                        <div className="w-56">
+                            <Field label="Sesi ujian">
                                 <select
-                                    value={f.nilai.ujian_id}
-                                    onChange={(e) => f.ubah('ujian_id', e.target.value)}
+                                    value={f.nilai.sesi_id}
+                                    onChange={(e) => navigasiFilter({ sesi_id: e.target.value })}
                                     className={kelasInput}
                                 >
-                                    <option value="">Semua ujian</option>
-                                    {opsi.ujians.map((u) => (
-                                        <option key={u.nilai} value={u.nilai}>
-                                            {u.label}
+                                    {opsi.sesi.map((s) => (
+                                        <option key={s.nilai} value={s.nilai}>
+                                            {s.label} ({s.aktif}/{s.total})
                                         </option>
                                     ))}
+                                    <option value="semua">Semua sesi</option>
                                 </select>
                             </Field>
                         </div>

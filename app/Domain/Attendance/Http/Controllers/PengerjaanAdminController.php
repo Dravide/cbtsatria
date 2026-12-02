@@ -10,12 +10,14 @@ use App\Domain\Attendance\Services\PencatatPelanggaran;
 use App\Domain\Attendance\Services\PengendaliPengerjaan;
 use App\Domain\Audit\Services\ActivityLogger;
 use App\Domain\Event\Models\SchoolEvent;
-use App\Domain\Exam\Models\Exam;
+use App\Domain\Exam\Enums\StatusSesi;
+use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Facility\Models\Room;
 use App\Domain\Identity\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -44,8 +46,93 @@ class PengerjaanAdminController
         $cari = trim((string) $request->query('cari', ''));
         $status = (string) $request->query('status', 'semua');
         $eventId = $request->integer('event_id') ?: null;
-        $ujianId = $request->integer('ujian_id') ?: null;
         $ruangId = $request->integer('ruang_id') ?: null;
+        $sesiParam = trim((string) $request->query('sesi_id', ''));
+
+        $daftarSesiModel = ExamSession::query()
+            ->where('status', '!=', StatusSesi::Batal)
+            ->with([
+                'exam:id,event_id,subject_id,title',
+                'exam.subject:id,name',
+                'exam.event:id,code,name',
+            ])
+            ->when($eventId !== null, fn (Builder $q) => $q->whereHas(
+                'exam',
+                fn (Builder $e) => $e->where('event_id', $eventId),
+            ))
+            ->orderByRaw("CASE status WHEN 'berjalan' THEN 1 WHEN 'siap' THEN 2 WHEN 'selesai' THEN 3 ELSE 4 END")
+            ->orderByDesc('access_opens_at')
+            ->orderBy('session_number')
+            ->get();
+
+        $sesiIds = $daftarSesiModel->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        $hitungPerSesi = $sesiIds === []
+            ? collect()
+            : DB::table('exam_attempts as a')
+                ->join('exam_participants as p', function ($join): void {
+                    $join->on('p.id', '=', 'a.exam_participant_id')
+                        ->on('p.school_id', '=', 'a.school_id');
+                })
+                ->where('a.school_id', $schoolId)
+                ->whereIn('p.exam_session_id', $sesiIds)
+                ->whereNotExists(function ($q): void {
+                    $q->selectRaw('1')
+                        ->from('exam_attempts as lebih_baru')
+                        ->whereColumn('lebih_baru.exam_participant_id', 'a.exam_participant_id')
+                        ->whereColumn('lebih_baru.attempt_number', '>', 'a.attempt_number');
+                })
+                ->groupBy('p.exam_session_id')
+                ->selectRaw(
+                    'p.exam_session_id, COUNT(*) as total, SUM(CASE WHEN a.status IN (?, ?) THEN 1 ELSE 0 END) as aktif',
+                    [ExamAttempt::STATUS_BERJALAN, ExamAttempt::STATUS_DIKUNCI],
+                )
+                ->get()
+                ->keyBy('exam_session_id');
+
+        $daftarSesi = $daftarSesiModel->map(function (ExamSession $s) use ($hitungPerSesi): array {
+            $rekap = $hitungPerSesi->get($s->id);
+            $jam = $s->access_opens_at !== null && $s->hard_end_at !== null
+                ? $s->access_opens_at->format('H:i').'–'.$s->hard_end_at->format('H:i')
+                : null;
+            $tanggal = $s->access_opens_at?->format('d M');
+
+            return [
+                'id' => (int) $s->id,
+                'nilai' => (string) $s->id,
+                'kode' => $s->label(),
+                'ujian' => $s->exam?->subject?->name ?? $s->exam?->title ?? 'Ujian',
+                'event_kode' => $s->exam?->event?->code,
+                'tanggal' => $tanggal,
+                'jam' => $jam,
+                'status' => $s->status->value,
+                'status_label' => $s->status->label(),
+                'total' => (int) ($rekap?->total ?? 0),
+                'aktif' => (int) ($rekap?->aktif ?? 0),
+                'label' => trim(implode(' · ', array_filter([
+                    $s->label(),
+                    $s->exam?->subject?->name ?? $s->exam?->title,
+                    $tanggal && $jam ? "{$tanggal} {$jam}" : ($jam ?? $tanggal),
+                ]))),
+            ];
+        })->values();
+
+        // Secara bawaan laman langsung fokus pada satu sesi paling relevan agar daftar tidak menumpuk.
+        $sesiTerpilihId = null;
+        if ($sesiParam === 'semua') {
+            $sesiNilai = 'semua';
+        } elseif ($sesiParam !== '' && in_array((int) $sesiParam, $sesiIds, true)) {
+            $sesiTerpilihId = (int) $sesiParam;
+            $sesiNilai = (string) $sesiTerpilihId;
+        } else {
+            $terbaik = $daftarSesi->first(fn (array $s): bool => $s['aktif'] > 0 && $s['status'] === StatusSesi::Berjalan->value)
+                ?? $daftarSesi->first(fn (array $s): bool => $s['aktif'] > 0)
+                ?? $daftarSesi->first(fn (array $s): bool => $s['total'] > 0)
+                ?? $daftarSesi->first();
+
+            $sesiTerpilihId = $terbaik['id'] ?? null;
+            $sesiNilai = $sesiTerpilihId !== null ? (string) $sesiTerpilihId : 'semua';
+        }
 
         $ambangPutus = now()->subSeconds(90);
 
@@ -61,9 +148,9 @@ class PengerjaanAdminController
                 'penempatan.exam',
                 fn (Builder $e) => $e->where('event_id', $eventId),
             ))
-            ->when($ujianId !== null, fn (Builder $q) => $q->whereHas(
+            ->when($sesiTerpilihId !== null, fn (Builder $q) => $q->whereHas(
                 'penempatan',
-                fn (Builder $p) => $p->where('exam_id', $ujianId),
+                fn (Builder $p) => $p->where('exam_session_id', $sesiTerpilihId),
             ))
             ->when($ruangId !== null, fn (Builder $q) => $q->whereHas(
                 'penempatan.room.eventRoom',
@@ -218,18 +305,6 @@ class PengerjaanAdminController
             ->values()
             ->all();
 
-        $ujians = Exam::query()
-            ->with('subject:id,name')
-            ->when($eventId !== null, fn (Builder $q) => $q->where('event_id', $eventId))
-            ->orderBy('title')
-            ->get(['id', 'subject_id', 'title'])
-            ->map(fn (Exam $ex): array => [
-                'nilai' => (string) $ex->id,
-                'label' => ($ex->subject?->name ? $ex->subject->name.' · ' : '').$ex->title,
-            ])
-            ->values()
-            ->all();
-
         $ruangs = Room::query()
             ->orderBy('code')
             ->get(['id', 'code', 'name'])
@@ -240,8 +315,13 @@ class PengerjaanAdminController
             ->values()
             ->all();
 
+        $sesiAktif = $sesiTerpilihId !== null
+            ? $daftarSesi->firstWhere('id', $sesiTerpilihId)
+            : null;
+
         return Inertia::render('Admin/Pengerjaan/Index', [
             'pengerjaan' => $pengerjaan,
+            'sesi_aktif' => $sesiAktif,
             'angka' => [
                 'total' => (int) ($rekapSql?->total ?? 0),
                 'mengerjakan' => (int) ($rekapSql?->mengerjakan ?? 0),
@@ -255,12 +335,12 @@ class PengerjaanAdminController
                 'cari' => $cari,
                 'status' => $status,
                 'event_id' => $eventId !== null ? (string) $eventId : '',
-                'ujian_id' => $ujianId !== null ? (string) $ujianId : '',
+                'sesi_id' => $sesiNilai,
                 'ruang_id' => $ruangId !== null ? (string) $ruangId : '',
             ],
             'opsi' => [
                 'events' => $events,
-                'ujians' => $ujians,
+                'sesi' => $daftarSesi->all(),
                 'ruangs' => $ruangs,
             ],
         ]);
