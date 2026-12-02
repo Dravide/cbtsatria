@@ -90,13 +90,19 @@ class GerbangSiswaController extends SiswaDasar
         // `resources/js/Pages/Siswa/Gerbang.tsx`.
         $sesi = $peserta->session;
         $berToken = $sesi !== null && $sesi->tokenAktif() !== null;
-        $sekolah = School::query()->find($peserta->school_id);
+        $pengguna = $request->user();
+        $sekolah = ($pengguna !== null && (int) $pengguna->school_id === (int) $peserta->school_id)
+            ? $pengguna->school
+            : School::query()->find($peserta->school_id, ['id', 'settings']);
         $wajibToken = (bool) (PengaturanBawaan::gabung($sekolah?->settings)['wajib_token_ujian'] ?? true);
 
-        $infoSoal = $this->infoSoalPenempatan(collect([$peserta]))[$peserta->id] ?? null;
-
         return Inertia::render('Siswa/Gerbang', [
-            'peserta' => $this->ringkasPeserta($peserta, $infoSoal),
+            // Prop statis dibungkus closure agar polling partial reload (`only: [...]`) tidak memicu query kursi & paket.
+            'peserta' => function () use ($peserta): array {
+                $infoSoal = $this->infoSoalPenempatan(collect([$peserta]))[$peserta->id] ?? null;
+
+                return $this->ringkasPeserta($peserta, $infoSoal);
+            },
 
             'layak' => [
                 'boleh' => $layak->boleh,
@@ -117,7 +123,7 @@ class GerbangSiswaController extends SiswaDasar
             // Anak yang tahu aturannya sejak awal tidak dapat mengatakan ia
             // tidak diberi tahu, dan itulah yang membuat sanksi pelanggaran
             // bisa dibela.
-            'aturan' => $this->aturan($peserta),
+            'aturan' => fn (): array => $this->aturan($peserta),
 
             // Apakah laman ini harus meminta layar penuh sebelum ujian
             // dimulai.

@@ -35,6 +35,16 @@ final class PetaKursiEvent
     private array $barisRuangCache = [];
 
     /**
+     * Cache ringkas penghuni ruang hanya dengan kolom nama untuk penomoran kursi.
+     *
+     * @var array<int, Collection<int, ExamParticipant>>
+     */
+    private array $barisRingkasCache = [];
+
+    /** @var array<int, array<int, int>> */
+    private array $kursiCache = [];
+
+    /**
      * Cache baris `exam_participants` yang dikelompokkan per `student_id` (Collection biasa dari `groupBy`).
      *
      * @var Collection<int, Collection<int, ExamParticipant>>|null
@@ -123,16 +133,27 @@ final class PetaKursiEvent
             return [];
         }
 
-        $anggota = $this->anggotaEfektifBenih($eventRoomId);
-
-        if ($anggota === null) {
-            return $this->kursi->beriNomor(
-                $this->anggota($eventRoomId),
-                fn (ExamParticipant $p) => (int) $p->student_id,
-            );
+        if (isset($this->kursiCache[$eventRoomId])) {
+            return $this->kursiCache[$eventRoomId];
         }
 
-        return $this->nomorDari($anggota);
+        if ($this->eventPunyaBenih($eventRoomId)) {
+            $aktual = $this->barisRingkas($eventRoomId)
+                ->filter(fn (ExamParticipant $p) => $p->status === ExamParticipant::STATUS_TERDAFTAR)
+                ->unique('student_id')
+                ->values();
+
+            $anggota = $aktual->isNotEmpty() ? $aktual : $this->anggotaBenih($eventRoomId);
+
+            return $this->kursiCache[$eventRoomId] = $this->nomorDari($anggota);
+        }
+
+        $penempatan = $this->barisRingkas($eventRoomId)->unique('student_id')->values();
+
+        return $this->kursiCache[$eventRoomId] = $this->kursi->beriNomor(
+            $this->kursi->urutkan($penempatan),
+            fn (ExamParticipant $p) => (int) $p->student_id,
+        );
     }
 
     /** Nomor kursi satu siswa di ruang event asalnya (tetap pada ruang terkunci meski pindah lab sementara). */
@@ -275,6 +296,9 @@ final class PetaKursiEvent
     }
 
     /**
+     * Hitung peta `student_id => kursi` langsung dari urutan nama tanpa memuat
+     * `studentProfile`, `kelas`, maupun seluruh `exam_participants` lintas mapel.
+     *
      * @param  Collection<int, EventParticipant>|null  $anggota
      * @return array<int, int>
      */
@@ -284,10 +308,18 @@ final class PetaKursiEvent
             return [];
         }
 
+        $dasar = $anggota
+            ->unique('student_id')
+            ->sortBy(fn (EventParticipant|ExamParticipant $p) => NomorKursi::kunci(
+                $p->student?->name,
+                (int) $p->student_id,
+            ))
+            ->values();
+
         $peta = [];
 
-        foreach ($this->payload($anggota) as $p) {
-            $peta[$p['student_id']] = $p['kursi'];
+        foreach ($dasar as $i => $p) {
+            $peta[(int) $p->student_id] = $i + 1;
         }
 
         return $peta;
@@ -542,21 +574,44 @@ final class PetaKursiEvent
      */
     private function baris(int $eventRoomId): Collection
     {
-        // Gunakan ruang asal (emergency_origin_room_id) bila peserta dipindahkan darurat ke ruang lab
-        // agar susunan & nomor kursi ruang asal maupun ruang lab tidak bergeser/teracak.
-        return $this->barisRuangCache[$eventRoomId] ??= ExamParticipant::query()
-            ->where(function ($q) use ($eventRoomId): void {
-                $q->whereHas('originRoom', fn ($o) => $o->where('event_room_id', $eventRoomId))
-                    ->orWhere(function ($r) use ($eventRoomId): void {
-                        $r->whereNull('emergency_origin_room_id')
-                            ->whereHas('room', fn ($rr) => $rr->where('event_room_id', $eventRoomId));
-                    });
-            })
+        return $this->barisRuangCache[$eventRoomId] ??= $this->kueriPenghuniRuang($eventRoomId)
             ->with([
                 'student:id,name',
                 'student.studentProfile:id,user_id,nis',
                 'pesertaEvent.kelas:id,name',
             ])
             ->get();
+    }
+
+    /**
+     * Versi ringan `baris()` untuk penomoran kursi siswa agar tidak menarik `nis`, `kelas`, dan penempatan lintas ujian.
+     *
+     * @return Collection<int, ExamParticipant>
+     */
+    private function barisRingkas(int $eventRoomId): Collection
+    {
+        if (isset($this->barisRuangCache[$eventRoomId])) {
+            return $this->barisRuangCache[$eventRoomId];
+        }
+
+        return $this->barisRingkasCache[$eventRoomId] ??= $this->kueriPenghuniRuang($eventRoomId)
+            ->with('student:id,name')
+            ->get(['id', 'student_id', 'status']);
+    }
+
+    /**
+     * Gunakan ruang asal (`emergency_origin_room_id`) bila peserta dipindahkan darurat ke ruang lab
+     * agar susunan & nomor kursi ruang asal maupun ruang lab tidak bergeser.
+     */
+    private function kueriPenghuniRuang(int $eventRoomId): \Illuminate\Database\Eloquent\Builder
+    {
+        return ExamParticipant::query()
+            ->where(function ($q) use ($eventRoomId): void {
+                $q->whereHas('originRoom', fn ($o) => $o->where('event_room_id', $eventRoomId))
+                    ->orWhere(function ($r) use ($eventRoomId): void {
+                        $r->whereNull('emergency_origin_room_id')
+                            ->whereHas('room', fn ($rr) => $rr->where('event_room_id', $eventRoomId));
+                    });
+            });
     }
 }

@@ -89,6 +89,13 @@ class MesinUjian
      */
     public function mulai(ExamParticipant $peserta, ?string $kodeToken = null): ExamAttempt
     {
+        $peserta->loadMissing([
+            'exam.subject:id,name,grade_level',
+            'session.exam.subject:id,name,grade_level',
+            'room:id,event_room_id,wave_number,access_opens_at,hard_end_at',
+            'pesertaEvent.kelas:id,grade_level',
+        ]);
+
         $layak = $this->kelayakan->periksa($peserta);
 
         if (! $layak->boleh) {
@@ -117,6 +124,14 @@ class MesinUjian
                 // PRD §11.6: satu attempt aktif per peserta. Yang kedua
                 // kembali ke yang pertama, bukan membuat yang baru.
                 return $berjalan;
+            }
+
+            // Teruskan relasi read-only yang sudah dimuat sebelum transaksi agar
+            // transaksi terkunci tidak perlu melakukan query relasi tambahan.
+            foreach (['exam', 'session', 'room', 'pesertaEvent'] as $relasi) {
+                if ($peserta->relationLoaded($relasi)) {
+                    $terkunci->setRelation($relasi, $peserta->getRelation($relasi));
+                }
             }
 
             return $this->buatAttempt($terkunci);
@@ -148,7 +163,11 @@ class MesinUjian
      */
     private function wajibToken(ExamParticipant $peserta): bool
     {
-        $sekolah = School::query()->find($peserta->school_id);
+        $pengguna = auth()->user();
+        $sekolah = ($pengguna !== null && (int) $pengguna->school_id === (int) $peserta->school_id && $pengguna->relationLoaded('school'))
+            ? $pengguna->school
+            : School::query()->find($peserta->school_id, ['id', 'settings']);
+
         $pengaturan = PengaturanBawaan::gabung($sekolah?->settings);
 
         return (bool) ($pengaturan['wajib_token_ujian'] ?? true);
@@ -175,10 +194,11 @@ class MesinUjian
             ]);
         }
 
-        // Hash-nya memuat school_id lewat global scope pada ExamToken, jadi
-        // token sekolah lain tidak akan pernah cocok di sini - bukan karena
-        // pemeriksaan tambahan, melainkan karena barisnya tidak terlihat.
-        $cocok = $this->token->verifikasi($kodeToken);
+        // Cocokkan hash ke token aktif sesi lebih dulu untuk menghindari kueri kedua saat token valid.
+        $hash = $this->token->hash($kodeToken);
+        $cocok = is_string($aktif->token_hash) && hash_equals($aktif->token_hash, $hash)
+            ? $aktif
+            : $this->token->verifikasi($kodeToken);
 
         if ($cocok === null || $cocok->exam_session_id !== $sesi->id) {
             throw ValidationException::withMessages([
@@ -229,7 +249,7 @@ class MesinUjian
             'violation_worst_severity' => 0,
         ]);
 
-        $this->tulisUrutan($attempt, $sesi);
+        $this->tulisUrutan($attempt, $sesi, $peserta);
 
         return $attempt;
     }
@@ -243,10 +263,11 @@ class MesinUjian
      * "soal nomor berapa", dan kolom itu harus ada baik soal diacak maupun
      * tidak.
      */
-    private function tulisUrutan(ExamAttempt $attempt, ExamSession $sesi): void
+    private function tulisUrutan(ExamAttempt $attempt, ExamSession $sesi, ExamParticipant $peserta): void
     {
         $ujian = $sesi->exam;
-        $soal = $this->soalUntukAttempt($attempt, $sesi);
+        $acakOpsi = (bool) $ujian?->shuffle_options;
+        $soal = $this->soalUntukAttempt($attempt, $sesi, $peserta, $acakOpsi);
 
         if ($soal->isEmpty()) {
             // Snapshot kosong berarti pembekuan paketnya gagal, dan ujian
@@ -262,7 +283,7 @@ class MesinUjian
             ));
 
             $kelompok = $soal
-                ->groupBy(fn (ExamQuestion $b) => $b->jenis instanceof JenisSoal ? $b->jenis->value : (string) $b->jenis)
+                ->groupBy(fn (object $b) => (string) $b->jenis)
                 ->sortBy(fn (Collection $items, string $jenis) => $urutanJenis[$jenis] ?? PHP_INT_MAX);
 
             $soal = $kelompok->flatMap(
@@ -273,37 +294,65 @@ class MesinUjian
         }
 
         $urutan = $soal->values();
+        $sekarang = now();
+        $baris = [];
 
         foreach ($urutan as $posisi => $butir) {
-            AttemptQuestion::create([
+            $urutanOpsi = $this->urutanOpsi($butir, $acakOpsi);
+            $baris[] = [
                 'school_id' => $attempt->school_id,
                 'exam_attempt_id' => $attempt->id,
-                'exam_question_id' => $butir->id,
+                'exam_question_id' => (int) $butir->id,
                 'display_order' => $posisi + 1,
-                'option_order_json' => $this->urutanOpsi($butir, (bool) $ujian?->shuffle_options),
+                'option_order_json' => $urutanOpsi === null ? null : json_encode($urutanOpsi, JSON_THROW_ON_ERROR),
                 'item_order_json' => null,
-            ]);
+                'created_at' => $sekarang,
+                'updated_at' => $sekarang,
+            ];
         }
+
+        foreach (array_chunk($baris, 200) as $potongan) {
+            AttemptQuestion::insert($potongan);
+        }
+    }
+
+    /**
+     * Ambil ringkasan butir soal langsung dari DB tanpa kolom JSON berat
+     * (`soal_json`, `kunci_json`, `rubrik_json`, `pembahasan_json`) agar
+     * pembuatan attempt tidak membebani PHP-FPM dan MySQL saat start massal.
+     *
+     * @return Collection<int, object>
+     */
+    private function daftarButirRingkas(int $schoolId, int $examId, bool $muatOpsi): Collection
+    {
+        $kolom = ['id', 'question_package_id', 'grade_level', 'jenis', 'position'];
+
+        if ($muatOpsi) {
+            $kolom[] = 'opsi_json';
+        }
+
+        return DB::table('exam_questions')
+            ->where('school_id', $schoolId)
+            ->where('exam_id', $examId)
+            ->orderBy('position')
+            ->get($kolom);
     }
 
     /**
      * Ambil snapshot butir soal sesuai tingkat kelas siswa pada ujian tersebut.
      *
-     * @return Collection<int, ExamQuestion>
+     * @return Collection<int, object>
      */
-    private function soalUntukAttempt(ExamAttempt $attempt, ExamSession $sesi): Collection
+    private function soalUntukAttempt(ExamAttempt $attempt, ExamSession $sesi, ExamParticipant $peserta, bool $acakOpsi): Collection
     {
         $ujian = $sesi->exam;
         $ujian?->loadMissing('subject:id,name,grade_level');
 
-        $attempt->loadMissing('penempatan.pesertaEvent.kelas:id,grade_level');
-        $tingkatSiswa = $attempt->penempatan?->pesertaEvent?->kelas?->grade_level;
+        $peserta->loadMissing('pesertaEvent.kelas:id,grade_level');
+        $tingkatSiswa = $peserta->pesertaEvent?->kelas?->grade_level;
         $tingkatSiswa = blank($tingkatSiswa) ? null : trim((string) $tingkatSiswa);
 
-        $semuaSoal = ExamQuestion::query()
-            ->where('exam_id', $sesi->exam_id)
-            ->orderBy('position')
-            ->get();
+        $semuaSoal = $this->daftarButirRingkas((int) $attempt->school_id, (int) $sesi->exam_id, $acakOpsi);
 
         if ($tingkatSiswa === null) {
             if ($semuaSoal->pluck('question_package_id')->filter()->unique()->count() > 1 && $ujian?->question_package_id !== null) {
@@ -316,7 +365,7 @@ class MesinUjian
         }
 
         $cocok = $semuaSoal
-            ->filter(fn (ExamQuestion $q) => $q->grade_level !== null && trim((string) $q->grade_level) === $tingkatSiswa)
+            ->filter(fn (object $q) => $q->grade_level !== null && trim((string) $q->grade_level) === $tingkatSiswa)
             ->values();
 
         if ($cocok->isNotEmpty()) {
@@ -327,13 +376,10 @@ class MesinUjian
         if ($ujian !== null) {
             app(ExamRegistrar::class)->bekukanPaketMapel($sesi);
 
-            $semuaSoal = ExamQuestion::query()
-                ->where('exam_id', $sesi->exam_id)
-                ->orderBy('position')
-                ->get();
+            $semuaSoal = $this->daftarButirRingkas((int) $attempt->school_id, (int) $sesi->exam_id, $acakOpsi);
 
             $cocok = $semuaSoal
-                ->filter(fn (ExamQuestion $q) => $q->grade_level !== null && trim((string) $q->grade_level) === $tingkatSiswa)
+                ->filter(fn (object $q) => $q->grade_level !== null && trim((string) $q->grade_level) === $tingkatSiswa)
                 ->values();
 
             if ($cocok->isNotEmpty()) {
@@ -394,13 +440,16 @@ class MesinUjian
      *
      * @return list<string>|null
      */
-    private function urutanOpsi(ExamQuestion $butir, bool $acak): ?array
+    private function urutanOpsi(object $butir, bool $acak): ?array
     {
         if (! $acak) {
             return null;
         }
 
-        $kunci = collect($butir->opsi_json ?? [])
+        $opsiMentah = $butir->opsi_json ?? null;
+        $opsi = is_string($opsiMentah) ? json_decode($opsiMentah, true) : $opsiMentah;
+
+        $kunci = collect(is_array($opsi) ? $opsi : [])
             ->pluck('option_key')
             ->filter()
             ->values()
@@ -527,6 +576,7 @@ class MesinUjian
 
     /**
      * Butir yang dilihat siswa, dalam urutan attempt-nya.
+     * Hanya memuat kolom soal yang boleh dilihat siswa (tanpa kunci/rubrik/pembahasan).
      *
      * @return Collection<int, AttemptQuestion>
      */
@@ -534,7 +584,10 @@ class MesinUjian
     {
         return AttemptQuestion::query()
             ->where('exam_attempt_id', $attempt->id)
-            ->with('soal', 'jawaban')
+            ->with([
+                'soal:id,school_id,exam_id,position,bobot,jenis,judul,soal_json,opsi_json,butir_json,skor_json,media_json',
+                'jawaban',
+            ])
             ->orderBy('display_order')
             ->get();
     }
