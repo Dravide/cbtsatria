@@ -65,14 +65,19 @@ it('menampilkan potret live, pengumuman aktif, dan denyut JSON tanpa data siswa'
         ->and($props['potret']['ruang'])->toHaveCount(1)
         ->and($props['pengumuman'])->toHaveCount(1)
         ->and($props['pengumuman'][0]['judul'])->toBe('Harap tenang di lorong')
-        ->and($props['selesai_iso'])->not->toBeNull();
+        ->and($props['mulai_iso'])->not->toBeNull()
+        ->and($props['selesai_iso'])->not->toBeNull()
+        ->and($props['soal_versi'])->toBeInt()
+        ->and($props['soal_diperbarui_jam'])->not->toBeNull();
 
     $denyut = $this->getJson('/tv/'.$this->sekolah->papan_slug.'/denyut')
         ->assertOk()
         ->json();
 
     expect($denyut['potret']['keadaan'])->toBe('berjalan')
-        ->and($denyut['pengumuman'])->toHaveCount(1);
+        ->and($denyut['pengumuman'])->toHaveCount(1)
+        ->and($denyut['mulai_iso'])->not->toBeNull()
+        ->and($denyut['soal_versi'])->toBeInt();
 
     $json = json_encode($props).json_encode($denyut);
 

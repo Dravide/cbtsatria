@@ -90,7 +90,10 @@ class TvPublikController
 
         $sesiAktifId = isset($potret['sesi']['id']) ? (int) $potret['sesi']['id'] : null;
 
+        $mulaiIso = null;
         $selesaiIso = null;
+        $soalVersi = null;
+        $soalDiperbaruiJam = null;
         $tokens = [];
 
         if ($sesiAktifId !== null) {
@@ -98,9 +101,15 @@ class TvPublikController
                 ->withoutGlobalScopes()
                 ->where('school_id', $sekolah->id)
                 ->whereKey($sesiAktifId)
-                ->first(['id', 'hard_end_at']);
+                ->with([
+                    'exam' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'updated_at'),
+                ])
+                ->first(['id', 'exam_id', 'access_opens_at', 'hard_end_at']);
 
+            $mulaiIso = $sesiModel?->access_opens_at?->toIso8601String();
             $selesaiIso = $sesiModel?->hard_end_at?->toIso8601String();
+            $soalVersi = $sesiModel?->exam?->updated_at?->getTimestamp();
+            $soalDiperbaruiJam = $sesiModel?->exam?->updated_at?->format('H:i');
 
             if (($potret['keadaan'] ?? null) === 'berjalan') {
                 $tokens = $this->tokensAktif($sekolah->id, $sesiAktifId);
@@ -208,7 +217,10 @@ class TvPublikController
 
         return [
             'potret' => $potret,
+            'mulai_iso' => $mulaiIso,
             'selesai_iso' => $selesaiIso,
+            'soal_versi' => $soalVersi,
+            'soal_diperbarui_jam' => $soalDiperbaruiJam,
             'server_iso' => now()->toIso8601String(),
             'token' => $token,
             'tokens' => $tokens,

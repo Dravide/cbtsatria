@@ -1,0 +1,1707 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wireframe Lengkap TV / IFP Publik — Carousel &amp; Fitur Operasional</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&amp;family=IBM+Plex+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+  :root,
+  html[data-theme="dark"] {
+    --bg: #070b12;
+    --bg-grid: rgba(148, 163, 184, 0.045);
+    --surface: #0f1724;
+    --surface-2: #162032;
+    --surface-card: #121b2b;
+    --surface-tile: #0b111c;
+    --line: rgba(148, 163, 184, 0.16);
+    --line-strong: rgba(148, 163, 184, 0.28);
+    --ink: #f1f5f9;
+    --ink-2: #cbd5e1;
+    --ink-3: #8392a8;
+
+    --sky: #38bdf8;
+    --sky-soft: rgba(56, 189, 248, 0.14);
+    --sky-line: rgba(56, 189, 248, 0.34);
+
+    --emerald: #34d399;
+    --emerald-soft: rgba(52, 211, 153, 0.14);
+    --emerald-line: rgba(52, 211, 153, 0.34);
+
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.14);
+    --amber-line: rgba(251, 191, 36, 0.36);
+
+    --rose: #fb7185;
+    --rose-soft: rgba(251, 113, 133, 0.14);
+    --rose-line: rgba(251, 113, 133, 0.42);
+
+    --violet: #a78bfa;
+    --violet-soft: rgba(167, 139, 250, 0.14);
+    --violet-line: rgba(167, 139, 250, 0.36);
+
+    --shadow-card: 0 12px 30px -18px rgba(0, 0, 0, 0.85);
+    color-scheme: dark;
+  }
+
+  html[data-theme="light"] {
+    --bg: #eef2f7;
+    --bg-grid: rgba(30, 41, 59, 0.045);
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --surface-card: #ffffff;
+    --surface-tile: #f1f5f9;
+    --line: #dbe2ec;
+    --line-strong: #c2ccd9;
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --ink-3: #64748b;
+
+    --sky: #0284c7;
+    --sky-soft: #e0f2fe;
+    --sky-line: #7dd3fc;
+
+    --emerald: #059669;
+    --emerald-soft: #d1fae5;
+    --emerald-line: #6ee7b7;
+
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --amber-line: #fcd34d;
+
+    --rose: #e11d48;
+    --rose-soft: #ffe4e6;
+    --rose-line: #fda4af;
+
+    --violet: #6d28d9;
+    --violet-soft: #ede9fe;
+    --violet-line: #c4b5fd;
+
+    --shadow-card: 0 10px 26px -18px rgba(15, 23, 42, 0.22);
+    color-scheme: light;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(to right, var(--bg-grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--bg-grid) 1px, transparent 1px);
+    background-size: 32px 32px;
+    color: var(--ink);
+    font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .mono { font-family: "IBM Plex Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .display { font-family: "Archivo", "IBM Plex Sans", sans-serif; letter-spacing: -0.02em; }
+  [hidden] { display: none !important; }
+
+  /* ---------- Wireframe Review Bar ---------- */
+  .wf-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 70;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 8px 18px;
+    background: var(--surface-2);
+    border-bottom: 1px dashed var(--line-strong);
+    font-size: 12px;
+  }
+  .wf-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .wf-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--sky-line);
+    background: var(--sky-soft);
+    color: var(--sky);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-size: 11px;
+  }
+  .wf-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .wf-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--line-strong);
+    margin: 0 2px;
+  }
+  .wf-btn {
+    appearance: none;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  }
+  .wf-btn:hover { border-color: var(--sky); color: var(--ink); }
+  .wf-btn[aria-pressed="true"] {
+    border-color: var(--sky-line);
+    background: var(--sky-soft);
+    color: var(--sky);
+    font-weight: 600;
+  }
+  .wf-btn.warn-on[aria-pressed="true"] {
+    border-color: var(--rose-line);
+    background: var(--rose-soft);
+    color: var(--rose);
+  }
+
+  /* ---------- Main 16:9 IFP Canvas ---------- */
+  .tv-shell {
+    max-width: 1780px;
+    margin: 0 auto;
+    padding: 14px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: calc(100vh - 46px);
+  }
+
+  /* ---------- Stale / Offline Banner ---------- */
+  .stale-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 16px;
+    border-radius: 12px;
+    background: var(--amber-soft);
+    border: 1px solid var(--amber-line);
+    color: var(--amber);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* ---------- Header ---------- */
+  .tv-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 16px;
+    border-radius: 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-card);
+  }
+  .school-block {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+  }
+  .school-crest {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: var(--sky-soft);
+    border: 1px solid var(--sky-line);
+    display: grid;
+    place-items: center;
+    color: var(--sky);
+    font-weight: 800;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+  .school-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .school-name {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .state-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .state-pill.live { background: var(--emerald-soft); border: 1px solid var(--emerald-line); color: var(--emerald); }
+  .state-pill.wait { background: var(--amber-soft); border: 1px solid var(--amber-line); color: var(--amber); }
+  .state-pill.done { background: var(--sky-soft); border: 1px solid var(--sky-line); color: var(--sky); }
+
+  .soal-ver-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--violet-soft);
+    border: 1px solid var(--violet-line);
+    color: var(--violet);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: pulse-ring 1.8s infinite;
+  }
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
+    70% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+  }
+  .session-meta {
+    margin-top: 3px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .session-meta strong { color: var(--ink-2); font-weight: 600; }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  .hud-box {
+    padding: 6px 12px;
+    border-radius: 12px;
+    background: var(--surface-tile);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .hud-box.token {
+    background: var(--sky-soft);
+    border-color: var(--sky-line);
+  }
+  .hud-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-3);
+    font-weight: 600;
+  }
+  .hud-box.token .hud-label { color: var(--sky); }
+  .hud-val {
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--ink);
+  }
+  .hud-box.token .hud-val {
+    letter-spacing: 0.14em;
+    color: var(--sky);
+  }
+  .hud-sub { font-size: 10.5px; color: var(--ink-3); }
+
+  .icon-ctl {
+    appearance: none;
+    height: 44px;
+    padding: 0 11px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--surface-tile);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .icon-ctl:hover { border-color: var(--sky-line); color: var(--ink); }
+  .icon-ctl.active { border-color: var(--emerald-line); background: var(--emerald-soft); color: var(--emerald); }
+
+  /* ---------- Multi-Mapel Token Strip ---------- */
+  .multi-token-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-radius: 13px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    overflow-x: auto;
+  }
+  .multi-token-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--sky);
+    white-space: nowrap;
+    padding-right: 8px;
+    border-right: 1px solid var(--line);
+  }
+  .token-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 11px;
+    border-radius: 10px;
+    background: var(--surface-tile);
+    border: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .token-chip-mapel { font-size: 12px; font-weight: 600; color: var(--ink); }
+  .token-chip-sesi { font-size: 10.5px; color: var(--ink-3); }
+  .token-chip-code {
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: var(--sky-soft);
+    border: 1px solid var(--sky-line);
+    color: var(--sky);
+    font-weight: 700;
+    font-size: 13.5px;
+    letter-spacing: 0.12em;
+  }
+
+  /* ---------- UPPER BAND: Carousel Status Ruang (Left -> Right) ---------- */
+  .carousel-section {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 13px 0 14px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .carousel-head {
+    padding: 0 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .carousel-title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .section-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--line);
+    background: var(--surface-tile);
+    color: var(--ink-2);
+  }
+  .pill.dir { border-color: var(--sky-line); background: var(--sky-soft); color: var(--sky); }
+  .pill.warn { border-color: var(--rose-line); background: var(--rose-soft); color: var(--rose); }
+  .pill.ok { border-color: var(--emerald-line); background: var(--emerald-soft); color: var(--emerald); }
+
+  .filter-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--surface-tile);
+    border: 1px solid var(--line);
+  }
+  .filter-tab {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  .filter-tab.is-active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  }
+
+  /* Pinned Priority Strip */
+  .pinned-strip {
+    margin: 0 16px;
+    padding: 7px 11px;
+    border-radius: 11px;
+    background: var(--rose-soft);
+    border: 1px solid var(--rose-line);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .pinned-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--rose);
+    margin-right: 4px;
+  }
+  .pinned-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--rose-line);
+    color: var(--ink);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .pinned-chip .tag { color: var(--rose); font-weight: 700; }
+
+  /* Viewport & seamless left-to-right moving track */
+  .carousel-viewport {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    padding: 2px 0 4px;
+  }
+  .carousel-viewport.is-marquee::before,
+  .carousel-viewport.is-marquee::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 52px;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .carousel-viewport.is-marquee::before {
+    left: 0;
+    background: linear-gradient(to right, var(--surface), transparent);
+  }
+  .carousel-viewport.is-marquee::after {
+    right: 0;
+    background: linear-gradient(to left, var(--surface), transparent);
+  }
+
+  .carousel-track {
+    display: flex;
+    align-items: stretch;
+    width: max-content;
+    will-change: transform;
+    animation: marquee-ltr var(--marquee-duration, 46s) linear infinite;
+  }
+  .carousel-track.is-paused,
+  .carousel-viewport:hover .carousel-track {
+    animation-play-state: paused;
+  }
+  .carousel-track.is-static {
+    animation: none;
+    width: 100%;
+    padding: 0 16px;
+  }
+  .carousel-track.is-static .carousel-group {
+    width: 100%;
+    flex-wrap: wrap;
+    padding-right: 0;
+  }
+  @keyframes marquee-ltr {
+    0% { transform: translate3d(-50%, 0, 0); }
+    100% { transform: translate3d(0%, 0, 0); }
+  }
+
+  .carousel-group {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+    padding-right: 12px;
+  }
+
+  /* Room Card */
+  .room-card {
+    width: 312px;
+    flex-shrink: 0;
+    border-radius: 14px;
+    background: var(--surface-card);
+    border: 1px solid var(--line);
+    padding: 12px 13px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s ease, border-color 0.2s ease;
+  }
+  .room-card:hover { transform: translateY(-2px); border-color: var(--line-strong); }
+  .room-card::before {
+    content: "";
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--sky);
+  }
+  .room-card.state-ok::before { background: var(--emerald); }
+  .room-card.state-warn { border-color: var(--amber-line); }
+  .room-card.state-warn::before { background: var(--amber); }
+  .room-card.state-alert {
+    border-color: var(--rose-line);
+    background: linear-gradient(180deg, var(--rose-soft) 0%, var(--surface-card) 54%);
+  }
+  .room-card.state-alert::before { background: var(--rose); }
+
+  .room-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .room-code-row { display: flex; align-items: baseline; gap: 7px; }
+  .room-code { font-size: 19px; font-weight: 800; color: var(--ink); }
+  .room-name { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .room-loc {
+    font-size: 11px;
+    color: var(--ink-3);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 185px;
+  }
+  .room-status-pill {
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    border: 1px solid var(--line);
+    background: var(--surface-tile);
+    color: var(--ink-2);
+  }
+  .room-status-pill.sky { background: var(--sky-soft); border-color: var(--sky-line); color: var(--sky); }
+  .room-status-pill.ok { background: var(--emerald-soft); border-color: var(--emerald-line); color: var(--emerald); }
+  .room-status-pill.warn { background: var(--amber-soft); border-color: var(--amber-line); color: var(--amber); }
+  .room-status-pill.alert { background: var(--rose-soft); border-color: var(--rose-line); color: var(--rose); }
+
+  .room-proctor {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .room-proctor strong { color: var(--ink-2); font-weight: 500; }
+
+  .room-progress-bar {
+    height: 7px;
+    border-radius: 999px;
+    background: var(--surface-tile);
+    border: 1px solid var(--line);
+    overflow: hidden;
+    display: flex;
+  }
+  .seg-selesai { background: var(--emerald); height: 100%; }
+  .seg-aktif { background: var(--sky); height: 100%; }
+  .room-progress-meta {
+    margin-top: 4px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+
+  .room-stats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .stat-tile {
+    padding: 5px 3px;
+    border-radius: 8px;
+    background: var(--surface-tile);
+    border: 1px solid var(--line);
+    text-align: center;
+  }
+  .stat-tile-val { font-size: 14.5px; font-weight: 700; line-height: 1.15; color: var(--ink); }
+  .stat-tile-lbl { margin-top: 2px; font-size: 9.5px; color: var(--ink-3); font-weight: 500; }
+  .stat-tile.sky .stat-tile-val { color: var(--sky); }
+  .stat-tile.ok .stat-tile-val { color: var(--emerald); }
+  .stat-tile.warn { background: var(--amber-soft); border-color: var(--amber-line); }
+  .stat-tile.warn .stat-tile-val { color: var(--amber); }
+  .stat-tile.alert { background: var(--rose-soft); border-color: var(--rose-line); }
+  .stat-tile.alert .stat-tile-val { color: var(--rose); }
+  .stat-tile.ba-val .stat-tile-val { font-size: 11px; line-height: 1.45; }
+
+  /* ---------- LOWER BAND ---------- */
+  .lower-deck {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1;
+  }
+
+  /* Row 1: KPI Cards + Sparkline */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 15px;
+    padding: 13px 15px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .kpi-card.alert {
+    border-color: var(--rose-line);
+    background: linear-gradient(135deg, var(--rose-soft) 0%, var(--surface) 60%);
+  }
+  .kpi-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: var(--ink-3); }
+  .kpi-num { margin-top: 3px; font-size: 30px; font-weight: 800; line-height: 1.05; color: var(--ink); }
+  .kpi-card.sky .kpi-num { color: var(--sky); }
+  .kpi-card.ok .kpi-num { color: var(--emerald); }
+  .kpi-card.alert .kpi-num { color: var(--rose); }
+  .kpi-sub { margin-top: 3px; font-size: 11.5px; color: var(--ink-3); }
+  .kpi-badge {
+    padding: 5px 10px;
+    border-radius: 10px;
+    background: var(--surface-tile);
+    border: 1px solid var(--line);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .kpi-card.sky .kpi-badge { background: var(--sky-soft); border-color: var(--sky-line); color: var(--sky); }
+  .kpi-card.ok .kpi-badge { background: var(--emerald-soft); border-color: var(--emerald-line); color: var(--emerald); }
+
+  .spark-box {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+  }
+  .spark-caption { font-size: 10px; color: var(--rose); font-weight: 600; }
+
+  /* Row 2: Progress Per Mapel Paralel & Berita Acara */
+  .subject-progress-bar {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 10px 14px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    box-shadow: var(--shadow-card);
+  }
+  .subj-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 2px 4px;
+  }
+  .subj-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .subj-name { font-weight: 600; color: var(--ink); }
+  .subj-pct { font-weight: 700; color: var(--sky); }
+  .subj-item.ba .subj-pct { color: var(--emerald); }
+  .subj-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--surface-tile);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .subj-fill { height: 100%; background: var(--sky); border-radius: 999px; }
+  .subj-item.ba .subj-fill { background: var(--emerald); }
+  .subj-sub { font-size: 10.5px; color: var(--ink-3); }
+
+  /* Row 3: 3 Balanced Info Panels */
+  .info-grid {
+    display: grid;
+    grid-template-columns: 1.08fr 1.08fr 0.94fr;
+    gap: 12px;
+    flex: 1;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 14px 15px;
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .panel.panel-urgent {
+    border-color: var(--rose-line);
+    background: linear-gradient(180deg, var(--rose-soft) 0%, var(--surface) 40%);
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .panel-title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-2);
+  }
+  .panel.panel-urgent .panel-title { color: var(--rose); }
+
+  .item-list { display: flex; flex-direction: column; gap: 8px; }
+  .signal-item {
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: var(--surface-tile);
+    border: 1px solid var(--rose-line);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .signal-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .signal-room { font-size: 13px; font-weight: 700; color: var(--ink); }
+  .signal-tag {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--rose-soft);
+    border: 1px solid var(--rose-line);
+    color: var(--rose);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .signal-note { font-size: 12px; color: var(--ink-2); }
+  .signal-meta { font-size: 11px; color: var(--ink-3); }
+
+  .calm-state {
+    flex: 1;
+    border-radius: 12px;
+    border: 1px dashed var(--emerald-line);
+    background: var(--emerald-soft);
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 5px;
+    color: var(--emerald);
+  }
+  .calm-state strong { font-size: 13.5px; }
+  .calm-state span { font-size: 12px; color: var(--ink-2); }
+
+  .announce-item {
+    padding: 10px 12px;
+    border-radius: 11px;
+    border: 1px solid var(--line);
+    background: var(--surface-tile);
+  }
+  .announce-item.penting {
+    border-color: var(--amber-line);
+    background: linear-gradient(135deg, var(--amber-soft) 0%, var(--surface-tile) 85%);
+  }
+  .announce-item.info {
+    border-color: var(--sky-line);
+    background: linear-gradient(135deg, var(--sky-soft) 0%, var(--surface-tile) 85%);
+  }
+  .announce-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+  .announce-tag {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 6px;
+  }
+  .announce-item.penting .announce-tag { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-line); }
+  .announce-item.info .announce-tag { background: var(--sky-soft); color: var(--sky); border: 1px solid var(--sky-line); }
+  .announce-title { font-size: 13px; font-weight: 700; color: var(--ink); }
+  .announce-body { font-size: 12px; color: var(--ink-2); line-height: 1.42; }
+
+  .next-item {
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: var(--surface-tile);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .next-mapel { font-size: 13px; font-weight: 700; color: var(--ink); }
+  .next-meta { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+  .next-time {
+    padding: 4px 9px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--sky);
+    white-space: nowrap;
+  }
+
+  .qr-box {
+    margin-top: auto;
+    padding: 9px 11px;
+    border-radius: 11px;
+    background: var(--surface-tile);
+    border: 1px dashed var(--line-strong);
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+  .qr-svg {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    background: #ffffff;
+    padding: 4px;
+    flex-shrink: 0;
+  }
+  .qr-text strong { display: block; font-size: 12px; color: var(--ink); }
+  .qr-text span { display: block; font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+
+  /* ---------- LIFECYCLE VIEWS: PRA-SESI & PASCA-SESI ---------- */
+  .lifecycle-hero {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 22px 24px;
+    box-shadow: var(--shadow-card);
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 20px;
+    align-items: center;
+  }
+  .big-timer {
+    font-size: 54px;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--amber);
+    margin: 8px 0 6px;
+  }
+  .big-timer.done { color: var(--emerald); }
+  .rules-box {
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--surface-tile);
+    border: 1px solid var(--line);
+  }
+  .rules-box h3 { margin: 0 0 8px; font-size: 13.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sky); }
+  .rules-box ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
+
+  .ba-pending-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ba-card {
+    padding: 12px 13px;
+    border-radius: 13px;
+    background: var(--surface);
+    border: 1px solid var(--amber-line);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ba-card.ok { border-color: var(--emerald-line); }
+
+  /* ---------- Footer ---------- */
+  .tv-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 15px;
+    border-radius: 13px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+  .footer-left { display: flex; align-items: center; gap: 8px; }
+  .footer-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); }
+  .footer-dot.stale { background: var(--amber); }
+
+  @media (max-width: 1180px) {
+    .kpi-grid, .subject-progress-bar, .ba-pending-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .info-grid, .lifecycle-hero { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .tv-shell { padding: 10px; }
+    .kpi-grid, .subject-progress-bar, .ba-pending-grid { grid-template-columns: 1fr; }
+    .room-card { width: 284px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .carousel-track { animation: none; }
+    .carousel-viewport { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- Toolbar Pratinjau Wireframe -->
+  <div class="wf-toolbar" role="region" aria-label="Kontrol pratinjau wireframe">
+    <div class="wf-toolbar-left">
+      <span class="wf-badge">Wireframe · /tv/smpn-1-cipanas-lk6i</span>
+      <span style="color:var(--ink-3)">Uji langsung: fase sesi, filter ruang, pinned kendala, sparkline, audio chime &amp; mode stale</span>
+    </div>
+    <div class="wf-controls">
+      <button type="button" class="wf-btn" id="btn-phase">Fase: Berjalan (Live)</button>
+      <span class="wf-sep"></span>
+      <button type="button" class="wf-btn" id="btn-play" aria-pressed="true">⏸ Jeda Carousel</button>
+      <button type="button" class="wf-btn" id="btn-speed">Kecepatan: Normal</button>
+      <button type="button" class="wf-btn" id="btn-tokens" aria-pressed="false">Mode: 1 Token</button>
+      <span class="wf-sep"></span>
+      <button type="button" class="wf-btn warn-on" id="btn-signal" aria-pressed="true">Sinyal Teknisi: Aktif</button>
+      <button type="button" class="wf-btn" id="btn-stale" aria-pressed="false">Koneksi TV: Normal</button>
+      <button type="button" class="wf-btn" id="btn-chime">🔔 Tes Chime</button>
+      <button type="button" class="wf-btn" id="btn-theme" aria-pressed="true">Tema: Gelap</button>
+    </div>
+  </div>
+
+  <main class="tv-shell">
+    <!-- BANNER PUTUS KONEKSI / DATA TERTUNDA -->
+    <div class="stale-banner" id="stale-banner" hidden role="status">
+      <span>⚠ Koneksi layar TV ke server terputus — data tertunda <strong class="mono">23 detik</strong>. Menampilkan potret terakhir dan mencoba menyambung ulang...</span>
+      <span class="mono">Pembaruan terakhir: 08:11:22 WIB</span>
+    </div>
+
+    <!-- HEADER -->
+    <header class="tv-header">
+      <div class="school-block">
+        <div class="school-crest display">S1C</div>
+        <div style="min-width:0">
+          <div class="school-title-row">
+            <h1 class="school-name display">SMPN 1 Cipanas</h1>
+            <span class="state-pill live" id="header-state-pill"><span class="pulse-dot"></span> LIVE</span>
+            <span class="soal-ver-pill mono" title="Sinkron Bank Soal">↻ Soal v2 · 08:04 WIB</span>
+          </div>
+          <div class="session-meta">
+            <span><strong>ASAS Ganjil 2026</strong></span>
+            <span>·</span>
+            <span>Sesi 1 · Matematika, B. Indonesia, IPA</span>
+            <span>·</span>
+            <span class="mono">07:30 – 09:00 WIB</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="hud-box token" id="header-single-token">
+          <span class="hud-label">Token Aktif</span>
+          <span class="hud-val mono">XK9M2P</span>
+          <span class="hud-sub mono">s.d. 08:30 WIB</span>
+        </div>
+
+        <div class="hud-box">
+          <span class="hud-label" id="countdown-label">Sisa Waktu</span>
+          <span class="hud-val mono" id="countdown-val">00:48:15</span>
+          <span class="hud-sub">otomatis sinkron</span>
+        </div>
+
+        <div class="hud-box">
+          <span class="hud-label">Waktu Server</span>
+          <span class="hud-val mono" id="clock-val">08:11:45</span>
+          <span class="hud-sub">Senin, 1 Des 2026</span>
+        </div>
+
+        <button type="button" class="icon-ctl active" id="btn-sound" aria-pressed="true" title="Aktifkan/bisukan notifikasi suara">
+          🔊 Suara: ON
+        </button>
+        <button type="button" class="icon-ctl" id="btn-fullscreen" title="Mode layar penuh IFP">
+          ⛶ Layar Penuh
+        </button>
+      </div>
+    </header>
+
+    <!-- MULTI-TOKEN STRIP -->
+    <section class="multi-token-strip" id="multi-token-strip" hidden aria-label="Token mata pelajaran paralel">
+      <span class="multi-token-label">Token Mapel Aktif</span>
+      <div class="token-chip">
+        <div>
+          <div class="token-chip-mapel">Matematika (Kelas 9)</div>
+          <div class="token-chip-sesi mono">Sesi 1 · s.d. 08:30</div>
+        </div>
+        <span class="token-chip-code mono">XK9M2P</span>
+      </div>
+      <div class="token-chip">
+        <div>
+          <div class="token-chip-mapel">Bahasa Indonesia (Kelas 8)</div>
+          <div class="token-chip-sesi mono">Sesi 1 · s.d. 08:30</div>
+        </div>
+        <span class="token-chip-code mono">R4T7LQ</span>
+      </div>
+      <div class="token-chip">
+        <div>
+          <div class="token-chip-mapel">IPA Terpadu (Kelas 7)</div>
+          <div class="token-chip-sesi mono">Sesi 1 · s.d. 08:30</div>
+        </div>
+        <span class="token-chip-code mono">M8N2VC</span>
+      </div>
+    </section>
+
+    <!-- ================= FASE 1: BERJALAN (LIVE) ================= -->
+    <div id="view-live" style="display:flex;flex-direction:column;gap:12px;flex:1;">
+      <!-- UPPER BAND: CAROUSEL STATUS RUANG -->
+      <section class="carousel-section" aria-label="Status Ruang Ujian Carousel">
+        <div class="carousel-head">
+          <div class="carousel-title-group">
+            <h2 class="section-title display">Status Ruang Ujian</h2>
+            <span class="pill">40 Ruang · 1.261 Peserta</span>
+            <span class="pill dir" id="carousel-dir-pill">⇄ Bergerak Otomatis (Kiri → Kanan)</span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="filter-pills" role="tablist" aria-label="Filter ruang ujian">
+              <button type="button" class="filter-tab is-active" data-filter="all">Semua (12)</button>
+              <button type="button" class="filter-tab" data-filter="kendala">Kendala (3)</button>
+              <button type="button" class="filter-tab" data-filter="belum_ba">Belum BA (6)</button>
+            </div>
+            <button type="button" class="wf-btn" id="btn-card-pause" aria-pressed="true">⏸ Jeda</button>
+          </div>
+        </div>
+
+        <!-- Pinned Strip untuk Ruang Butuh Tindakan -->
+        <div class="pinned-strip" id="pinned-strip">
+          <span class="pinned-label">⚡ Butuh Tindakan Cepat:</span>
+          <span class="pinned-chip"><strong class="mono">R-02</strong> Lab Komputer 2 <span class="tag">· Sinyal Teknisi + 5 Putus</span></span>
+          <span class="pinned-chip"><strong class="mono">R-05</strong> Ruang 7E <span class="tag">· Sinyal Teknisi + 2 Terkunci</span></span>
+          <span class="pinned-chip"><strong class="mono">R-09</strong> Ruang 9A <span class="tag">· 1 Terkunci / 4 Putus</span></span>
+        </div>
+
+        <div class="carousel-viewport is-marquee" id="carousel-viewport">
+          <div class="carousel-track" id="carousel-track">
+            <div class="carousel-group" id="carousel-group-a"></div>
+            <div class="carousel-group" id="carousel-group-b" aria-hidden="true"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- LOWER BAND -->
+      <section class="lower-deck" aria-label="Ringkasan dan Informasi Lainnya">
+        <!-- Row 1: KPI 4 Kolom + Sparkline -->
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <div>
+              <div class="kpi-label">Total Peserta</div>
+              <div class="kpi-num mono">1.261</div>
+              <div class="kpi-sub">Tersebar di 40 ruang ujian</div>
+            </div>
+            <div class="kpi-badge mono">100% Terjadwal</div>
+          </article>
+
+          <article class="kpi-card sky">
+            <div>
+              <div class="kpi-label">Sedang Mengerjakan</div>
+              <div class="kpi-num mono">842</div>
+              <div class="kpi-sub">Denyut aktif &lt; 15 detik</div>
+            </div>
+            <div class="kpi-badge mono">66,8%</div>
+          </article>
+
+          <article class="kpi-card ok">
+            <div>
+              <div class="kpi-label">Sudah Selesai</div>
+              <div class="kpi-num mono">398</div>
+              <div class="kpi-sub">Berita acara selesai: 18 / 40</div>
+            </div>
+            <div class="kpi-badge mono">31,6%</div>
+          </article>
+
+          <article class="kpi-card alert" id="kpi-kendala-card">
+            <div>
+              <div class="kpi-label">Terkunci / Terputus</div>
+              <div class="kpi-num mono">21</div>
+              <div class="kpi-sub">5 terkunci · 16 terputus (3 ruang)</div>
+            </div>
+            <div class="spark-box" title="Tren kendala 15 menit terakhir">
+              <svg width="96" height="32" viewBox="0 0 96 32" fill="none" aria-label="Sparkline tren gangguan 15 menit">
+                <path d="M2 26 L16 25 L30 24 L44 25 L58 19 L72 12 L86 8 L94 7" stroke="var(--rose)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="94" cy="7" r="2.8" fill="var(--rose)"/>
+              </svg>
+              <span class="spark-caption mono">↗ Tren 15 mnt</span>
+            </div>
+          </article>
+        </div>
+
+        <!-- Row 2: Rekap Per Mapel Paralel & Berita Acara -->
+        <div class="subject-progress-bar" aria-label="Progres per mata pelajaran paralel">
+          <div class="subj-item">
+            <div class="subj-top">
+              <span class="subj-name">Matematika · Kelas 9</span>
+              <span class="subj-pct mono">74%</span>
+            </div>
+            <div class="subj-track"><div class="subj-fill" style="width:74%"></div></div>
+            <div class="subj-sub mono">318 / 430 selesai · Versi Soal v2</div>
+          </div>
+
+          <div class="subj-item">
+            <div class="subj-top">
+              <span class="subj-name">B. Indonesia · Kelas 8</span>
+              <span class="subj-pct mono">68%</span>
+            </div>
+            <div class="subj-track"><div class="subj-fill" style="width:68%"></div></div>
+            <div class="subj-sub mono">286 / 420 selesai · Stabil</div>
+          </div>
+
+          <div class="subj-item">
+            <div class="subj-top">
+              <span class="subj-name">IPA Terpadu · Kelas 7</span>
+              <span class="subj-pct mono">61%</span>
+            </div>
+            <div class="subj-track"><div class="subj-fill" style="width:61%"></div></div>
+            <div class="subj-sub mono">251 / 411 selesai · Stabil</div>
+          </div>
+
+          <div class="subj-item ba">
+            <div class="subj-top">
+              <span class="subj-name">Berita Acara Pengawas</span>
+              <span class="subj-pct mono">18 / 40</span>
+            </div>
+            <div class="subj-track"><div class="subj-fill" style="width:45%"></div></div>
+            <div class="subj-sub mono">12 Siap · 6 Draf · 4 Belum</div>
+          </div>
+        </div>
+
+        <!-- Row 3: 3 Panel Informasi Bawah -->
+        <div class="info-grid">
+          <!-- Panel 1: Sinyal Teknisi / Panitia -->
+          <article class="panel panel-urgent" id="panel-sinyal">
+            <div class="panel-head">
+              <h3 class="panel-title">Sinyal Teknisi / Panitia</h3>
+              <span class="pill warn" id="sinyal-count-pill">2 Sinyal Aktif</span>
+            </div>
+
+            <div class="item-list" id="sinyal-active-list">
+              <div class="signal-item">
+                <div class="signal-item-top">
+                  <span class="signal-room mono">R-02 · Lab Komputer 2 (Lt. 2)</span>
+                  <span class="signal-tag">Bantuan Jaringan</span>
+                </div>
+                <div class="signal-note">2 perangkat putus-nyambung di barisan belakang dekat jendela.</div>
+                <div class="signal-meta">Pelapor: Pengawas R-02 · 08:09 WIB</div>
+              </div>
+
+              <div class="signal-item">
+                <div class="signal-item-top">
+                  <span class="signal-room mono">R-05 · Ruang 7E (Sayap Timur)</span>
+                  <span class="signal-tag">Buka Kunci Massal</span>
+                </div>
+                <div class="signal-note">Ada 2 siswa terdeteksi keluar fullscreen karena notifikasi sistem tablet.</div>
+                <div class="signal-meta">Pelapor: Pengawas R-05 · 08:10 WIB</div>
+              </div>
+            </div>
+
+            <div class="calm-state" id="sinyal-empty-state" hidden>
+              <strong>Semua Ruang Terpantau Aman</strong>
+              <span>Tidak ada sinyal bantuan teknisi atau panitia yang sedang aktif.</span>
+            </div>
+          </article>
+
+          <!-- Panel 2: Pengumuman Panitia -->
+          <article class="panel">
+            <div class="panel-head">
+              <h3 class="panel-title">Pengumuman Panitia</h3>
+              <span class="pill">2 Informasi</span>
+            </div>
+
+            <div class="item-list">
+              <div class="announce-item penting">
+                <div class="announce-head">
+                  <span class="announce-tag">Pembaruan Soal v2</span>
+                  <span class="mono" style="font-size:11px;color:var(--ink-3)">08:04 WIB</span>
+                </div>
+                <div class="announce-title">Perbaikan Grafik Soal Matematika No. 14</div>
+                <div class="announce-body">Pengawas mohon ingatkan siswa kelas 9 untuk menekan tombol <strong>Segarkan Soal</strong> di banner hijau tanpa keluar mode layar penuh.</div>
+              </div>
+
+              <div class="announce-item info">
+                <div class="announce-head">
+                  <span class="announce-tag">Info Pengawas</span>
+                  <span class="mono" style="font-size:11px;color:var(--ink-3)">07:25 WIB</span>
+                </div>
+                <div class="announce-title">Pengumpulan Berita Acara Digital</div>
+                <div class="announce-body">Pastikan status Berita Acara menjadi <strong>Selesai</strong> sebelum siswa meninggalkan ruang ujian.</div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Panel 3: Sesi Berikutnya + QR Akses Pengawas -->
+          <article class="panel">
+            <div class="panel-head">
+              <h3 class="panel-title">Sesi Berikutnya &amp; Akses Cepat</h3>
+              <span class="pill">Hari Ini</span>
+            </div>
+
+            <div class="item-list">
+              <div class="next-item">
+                <div>
+                  <div class="next-mapel">Bahasa Inggris</div>
+                  <div class="next-meta">Hari ini · Sesi 2 · Kelas 7, 8, 9</div>
+                </div>
+                <div class="next-time mono">09:30 – 11:00</div>
+              </div>
+
+              <div class="next-item">
+                <div>
+                  <div class="next-mapel">Pendidikan Pancasila</div>
+                  <div class="next-meta">Hari ini · Sesi 3 · Kelas 7, 8, 9</div>
+                </div>
+                <div class="next-time mono">11:15 – 12:30</div>
+              </div>
+            </div>
+
+            <div class="qr-box">
+              <svg class="qr-svg" viewBox="0 0 32 32" aria-label="QR Code Portal Pengawas">
+                <rect x="2" y="2" width="9" height="9" fill="#0f172a"/>
+                <rect x="4" y="4" width="5" height="5" fill="#fff"/>
+                <rect x="5" y="5" width="3" height="3" fill="#0f172a"/>
+                <rect x="21" y="2" width="9" height="9" fill="#0f172a"/>
+                <rect x="23" y="4" width="5" height="5" fill="#fff"/>
+                <rect x="24" y="5" width="3" height="3" fill="#0f172a"/>
+                <rect x="2" y="21" width="9" height="9" fill="#0f172a"/>
+                <rect x="4" y="23" width="5" height="5" fill="#fff"/>
+                <rect x="5" y="24" width="3" height="3" fill="#0f172a"/>
+                <path d="M13 3h2v2h-2zm4 0h2v4h-2zm-4 5h4v2h-4zm-9 5h3v2H4zm5 0h4v3H9zm6 0h3v2h-3zm5 0h2v4h-2zm4 0h4v2h-4zm-10 4h2v3h-2zm4 2h3v2h-3zm5 2h4v3h-4zm-10 3h3v3h-3zm5 3h2v3h-2zm4 1h5v2h-5z" fill="#0f172a"/>
+              </svg>
+              <div class="qr-text">
+                <strong>Scan Portal Pantau Pengawas &amp; Panitia</strong>
+                <span>Buka kontrol ruangan &amp; buka kunci langsung dari HP panitia</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================= FASE 2: PRA-SESI (MENUNGGU) ================= -->
+    <div id="view-wait" hidden style="display:flex;flex-direction:column;gap:12px;flex:1;">
+      <section class="lifecycle-hero">
+        <div>
+          <span class="pill" style="border-color:var(--amber-line);background:var(--amber-soft);color:var(--amber)">Persiapan Sesi 1 · 07:30 WIB</span>
+          <div class="big-timer mono">00:14:32</div>
+          <div style="font-size:15px;font-weight:600;color:var(--ink)">Ujian Matematika, B. Indonesia &amp; IPA segera dimulai</div>
+          <div style="font-size:13px;color:var(--ink-3);margin-top:4px">Token ujian otomatis tampil di layar 5 menit sebelum sesi dimulai · 36/40 pengawas sudah siap di ruangan.</div>
+        </div>
+        <div class="rules-box">
+          <h3>Tata Tertib Singkat Peserta</h3>
+          <ul>
+            <li>Pastikan perangkat tersambung Wi-Fi sekolah &amp; baterai minimal 50%.</li>
+            <li>Jangan keluar dari mode layar penuh atau berpindah aplikasi selama ujian berlangsung.</li>
+            <li>Jika ada pembaruan soal dari panitia, cukup tekan tombol <strong>Segarkan Soal</strong> di layar ujian.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="panel" style="flex:1">
+        <div class="panel-head">
+          <h3 class="panel-title">Kesiapan Ruang &amp; Pengawas (40 Ruang)</h3>
+          <span class="pill ok">36 Siap · 4 Menunggu Pengawas</span>
+        </div>
+        <div class="ba-pending-grid">
+          <div class="ba-card ok"><strong class="mono">R-01 · Lab Komputer 1</strong><span style="font-size:12px;color:var(--emerald)">Pengawas Hadir · 36 Kursi Siap</span></div>
+          <div class="ba-card ok"><strong class="mono">R-02 · Lab Komputer 2</strong><span style="font-size:12px;color:var(--emerald)">Pengawas Hadir · 36 Kursi Siap</span></div>
+          <div class="ba-card"><strong class="mono">R-07 · Ruang 8B</strong><span style="font-size:12px;color:var(--amber)">Menunggu konfirmasi pengawas</span></div>
+          <div class="ba-card"><strong class="mono">R-14 · Ruang 9D</strong><span style="font-size:12px;color:var(--amber)">Menunggu konfirmasi pengawas</span></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ================= FASE 3: PASCA-SESI (SELESAI) ================= -->
+    <div id="view-done" hidden style="display:flex;flex-direction:column;gap:12px;flex:1;">
+      <section class="lifecycle-hero">
+        <div>
+          <span class="pill ok">Sesi 1 Berakhir · 09:00 WIB</span>
+          <div class="big-timer done mono">1.248 / 1.261</div>
+          <div style="font-size:15px;font-weight:600;color:var(--ink)">98,9% peserta telah menyelesaikan &amp; mengirim jawaban</div>
+          <div style="font-size:13px;color:var(--ink-3);margin-top:4px">Sesi berikutnya (Bahasa Inggris · Sesi 2) dimulai pukul <strong class="mono" style="color:var(--ink)">09:30 WIB</strong>.</div>
+        </div>
+        <div class="rules-box">
+          <h3>Checklist Penutupan Pengawas</h3>
+          <ul>
+            <li>Verifikasi seluruh siswa di ruang sudah menekan tombol <strong>Selesai Ujian</strong>.</li>
+            <li>Catat siswa yang izin/susulan pada catatan Berita Acara digital.</li>
+            <li>Ubah status Berita Acara ruang menjadi <strong>Selesai</strong> (saat ini 35/40 selesai).</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="panel" style="flex:1">
+        <div class="panel-head">
+          <h3 class="panel-title">Ruang dengan Berita Acara Belum Selesai (5 Ruang)</h3>
+          <span class="pill warn">Mohon Segera Diselesaikan</span>
+        </div>
+        <div class="ba-pending-grid">
+          <div class="ba-card"><strong class="mono">R-02 · Lab Komputer 2</strong><span style="font-size:12px;color:var(--amber)">Status: Draf · Pengawas: Dedi K.</span></div>
+          <div class="ba-card"><strong class="mono">R-05 · Ruang 7E</strong><span style="font-size:12px;color:var(--amber)">Status: Siap · Pengawas: Yulianti</span></div>
+          <div class="ba-card"><strong class="mono">R-09 · Ruang 9A</strong><span style="font-size:12px;color:var(--amber)">Status: Draf · Pengawas: Dewi L.</span></div>
+          <div class="ba-card"><strong class="mono">R-12 · Aula Serbaguna</strong><span style="font-size:12px;color:var(--amber)">Status: Belum · Tim Utama</span></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- FOOTER -->
+    <footer class="tv-footer">
+      <div class="footer-left">
+        <span class="footer-dot" id="footer-dot"></span>
+        <span id="footer-status">Tersambung · diperbarui <span class="mono" id="footer-sync">08:11:45</span> · Berita acara selesai <strong class="mono" style="color:var(--ink)">18/40</strong></span>
+      </div>
+      <div>Layar IFP Publik · Tanpa data personal siswa</div>
+    </footer>
+  </main>
+
+<script>
+  const ROOMS = [
+    { kode: "R-01", nama: "Lab Komputer 1", lokasi: "Gd. A Lt. 2", pengawas: "Siti Aminah, S.Pd.", peserta: 36, aktif: 24, selesai: 12, putus: 0, kunci: 0, ba: "Siap", sinyal: false },
+    { kode: "R-02", nama: "Lab Komputer 2", lokasi: "Gd. A Lt. 2", pengawas: "Dedi Kurniawan, M.Pd.", peserta: 36, aktif: 20, selesai: 11, putus: 5, kunci: 0, ba: "Belum", sinyal: true },
+    { kode: "R-03", nama: "Ruang 7A", lokasi: "Sayap Barat Lt. 1", pengawas: "Rina Marlina, S.Pd.", peserta: 32, aktif: 14, selesai: 18, putus: 0, kunci: 0, ba: "Selesai", sinyal: false },
+    { kode: "R-04", nama: "Ruang 7B", lokasi: "Sayap Barat Lt. 1", pengawas: "Hendra Wijaya, S.Si.", peserta: 32, aktif: 25, selesai: 7, putus: 0, kunci: 0, ba: "Draf", sinyal: false },
+    { kode: "R-05", nama: "Ruang 7E", lokasi: "Sayap Timur Lt. 1", pengawas: "Yulianti, S.Pd.", peserta: 34, aktif: 21, selesai: 9, putus: 2, kunci: 2, ba: "Draf", sinyal: true },
+    { kode: "R-06", nama: "Ruang 8A", lokasi: "Gd. B Lt. 1", pengawas: "Agus Pratama, S.Pd.", peserta: 32, aktif: 10, selesai: 22, putus: 0, kunci: 0, ba: "Selesai", sinyal: false },
+    { kode: "R-07", nama: "Ruang 8B", lokasi: "Gd. B Lt. 1", pengawas: "Novi Susanti, M.Pd.", peserta: 32, aktif: 27, selesai: 5, putus: 0, kunci: 0, ba: "Belum", sinyal: false },
+    { kode: "R-08", nama: "Ruang 8C", lokasi: "Gd. B Lt. 2", pengawas: "Fajar Ramadhan, S.Pd.", peserta: 32, aktif: 19, selesai: 13, putus: 0, kunci: 0, ba: "Siap", sinyal: false },
+    { kode: "R-09", nama: "Ruang 9A", lokasi: "Gd. C Lt. 1", pengawas: "Dewi Lestari, S.Pd.", peserta: 34, aktif: 18, selesai: 11, putus: 4, kunci: 1, ba: "Draf", sinyal: false },
+    { kode: "R-10", nama: "Ruang 9B", lokasi: "Gd. C Lt. 1", pengawas: "Bambang Setiawan, S.Pd.", peserta: 32, aktif: 12, selesai: 20, putus: 0, kunci: 0, ba: "Selesai", sinyal: false },
+    { kode: "R-11", nama: "Lab Bahasa", lokasi: "Gd. Utama Lt. 2", pengawas: "Laila Fitri, S.Pd.", peserta: 30, aktif: 22, selesai: 8, putus: 0, kunci: 0, ba: "Siap", sinyal: false },
+    { kode: "R-12", nama: "Aula Serbaguna", lokasi: "Gd. Utama Lt. 1", pengawas: "Tim Pengawas Utama", peserta: 48, aktif: 34, selesai: 14, putus: 0, kunci: 0, ba: "Draf", sinyal: false }
+  ];
+
+  function renderRoomCard(r) {
+    let cardClass = "room-card";
+    let statusClass = "sky";
+    let statusText = `${r.peserta} peserta`;
+
+    if (r.sinyal) {
+      cardClass += " state-alert";
+      statusClass = "alert";
+      statusText = "Sinyal teknisi";
+    } else if (r.kunci > 0) {
+      cardClass += " state-alert";
+      statusClass = "alert";
+      statusText = `${r.kunci} terkunci`;
+    } else if (r.putus > 0) {
+      cardClass += " state-warn";
+      statusClass = "warn";
+      statusText = `${r.putus} terputus`;
+    } else if (r.ba === "Selesai") {
+      cardClass += " state-ok";
+      statusClass = "ok";
+      statusText = "BA Selesai";
+    }
+
+    const pctSelesai = Math.round((r.selesai / r.peserta) * 100);
+    const pctAktif = Math.round((r.aktif / r.peserta) * 100);
+
+    return `
+      <article class="${cardClass}">
+        <div class="room-top">
+          <div style="min-width:0">
+            <div class="room-code-row">
+              <span class="room-code mono">${r.kode}</span>
+              <span class="room-name">${r.nama}</span>
+            </div>
+            <div class="room-loc">${r.lokasi}</div>
+          </div>
+          <span class="room-status-pill ${statusClass}">${statusText}</span>
+        </div>
+
+        <div class="room-proctor">Pengawas: <strong>${r.pengawas}</strong></div>
+
+        <div>
+          <div class="room-progress-bar">
+            <div class="seg-selesai" style="width:${pctSelesai}%"></div>
+            <div class="seg-aktif" style="width:${pctAktif}%"></div>
+          </div>
+          <div class="room-progress-meta mono">
+            <span>Progres ${pctSelesai + pctAktif}%</span>
+            <span>${r.selesai}/${r.peserta} selesai</span>
+          </div>
+        </div>
+
+        <div class="room-stats">
+          <div class="stat-tile sky"><div class="stat-tile-val mono">${r.aktif}</div><div class="stat-tile-lbl">Aktif</div></div>
+          <div class="stat-tile ok"><div class="stat-tile-val mono">${r.selesai}</div><div class="stat-tile-lbl">Selesai</div></div>
+          <div class="stat-tile ${r.putus > 0 ? "warn" : ""}"><div class="stat-tile-val mono">${r.putus}</div><div class="stat-tile-lbl">Putus</div></div>
+          <div class="stat-tile ${r.kunci > 0 ? "alert" : ""}"><div class="stat-tile-val mono">${r.kunci}</div><div class="stat-tile-lbl">Kunci</div></div>
+          <div class="stat-tile ba-val ${r.ba === "Selesai" ? "ok" : ""}"><div class="stat-tile-val">${r.ba}</div><div class="stat-tile-lbl">Berita Ac.</div></div>
+        </div>
+      </article>
+    `;
+  }
+
+  const groupA = document.getElementById("carousel-group-a");
+  const groupB = document.getElementById("carousel-group-b");
+  const viewport = document.getElementById("carousel-viewport");
+  const track = document.getElementById("carousel-track");
+  const dirPill = document.getElementById("carousel-dir-pill");
+
+  let activeFilter = "all";
+  let isPlaying = true;
+
+  function renderRooms() {
+    const filtered = ROOMS.filter((r) => {
+      if (activeFilter === "kendala") return r.sinyal || r.kunci > 0 || r.putus > 0;
+      if (activeFilter === "belum_ba") return r.ba !== "Selesai";
+      return true;
+    });
+
+    const html = filtered.map(renderRoomCard).join("");
+    groupA.innerHTML = html;
+
+    // Jika jumlah ruang <= 4, tampilkan statis tanpa duplikasi agar rapi
+    const useMarquee = filtered.length > 4;
+    groupB.innerHTML = useMarquee ? html : "";
+    groupB.hidden = !useMarquee;
+    viewport.classList.toggle("is-marquee", useMarquee);
+    track.classList.toggle("is-static", !useMarquee);
+    dirPill.textContent = !useMarquee
+      ? `Grid Fokus (${filtered.length} Ruang)`
+      : (isPlaying ? "⇄ Bergerak Otomatis (Kiri → Kanan)" : "⏸ Carousel Dijeda");
+  }
+  renderRooms();
+
+  document.querySelectorAll(".filter-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".filter-tab").forEach((t) => t.classList.remove("is-active"));
+      tab.classList.add("is-active");
+      activeFilter = tab.dataset.filter;
+      renderRooms();
+    });
+  });
+
+  // Play / Pause
+  const btnPlay = document.getElementById("btn-play");
+  const btnCardPause = document.getElementById("btn-card-pause");
+  function syncPlayState() {
+    track.classList.toggle("is-paused", !isPlaying);
+    btnPlay.setAttribute("aria-pressed", String(isPlaying));
+    btnCardPause.setAttribute("aria-pressed", String(isPlaying));
+    btnPlay.textContent = isPlaying ? "⏸ Jeda Carousel" : "▶ Putar Carousel";
+    btnCardPause.textContent = isPlaying ? "⏸ Jeda" : "▶ Putar";
+    renderRooms();
+  }
+  btnPlay.addEventListener("click", () => { isPlaying = !isPlaying; syncPlayState(); });
+  btnCardPause.addEventListener("click", () => { isPlaying = !isPlaying; syncPlayState(); });
+
+  // Speed
+  const btnSpeed = document.getElementById("btn-speed");
+  const speeds = [
+    { label: "Kecepatan: Normal", dur: "46s" },
+    { label: "Kecepatan: Cepat", dur: "26s" },
+    { label: "Kecepatan: Lambat", dur: "72s" }
+  ];
+  let speedIdx = 0;
+  btnSpeed.addEventListener("click", () => {
+    speedIdx = (speedIdx + 1) % speeds.length;
+    btnSpeed.textContent = speeds[speedIdx].label;
+    track.style.setProperty("--marquee-duration", speeds[speedIdx].dur);
+  });
+
+  // Token mode
+  const btnTokens = document.getElementById("btn-tokens");
+  const headerSingleToken = document.getElementById("header-single-token");
+  const multiTokenStrip = document.getElementById("multi-token-strip");
+  let multiToken = false;
+  btnTokens.addEventListener("click", () => {
+    multiToken = !multiToken;
+    btnTokens.setAttribute("aria-pressed", String(multiToken));
+    btnTokens.textContent = multiToken ? "Mode: Multi-Mapel Token" : "Mode: 1 Token";
+    headerSingleToken.hidden = multiToken || currentPhase !== "live";
+    multiTokenStrip.hidden = !multiToken || currentPhase !== "live";
+  });
+
+  // Signal toggle
+  const btnSignal = document.getElementById("btn-signal");
+  const panelSinyal = document.getElementById("panel-sinyal");
+  const sinyalActiveList = document.getElementById("sinyal-active-list");
+  const sinyalEmptyState = document.getElementById("sinyal-empty-state");
+  const sinyalCountPill = document.getElementById("sinyal-count-pill");
+  const pinnedStrip = document.getElementById("pinned-strip");
+  let signalActive = true;
+  btnSignal.addEventListener("click", () => {
+    signalActive = !signalActive;
+    btnSignal.setAttribute("aria-pressed", String(signalActive));
+    btnSignal.textContent = signalActive ? "Sinyal Teknisi: Aktif" : "Sinyal Teknisi: Aman";
+    panelSinyal.classList.toggle("panel-urgent", signalActive);
+    sinyalActiveList.hidden = !signalActive;
+    sinyalEmptyState.hidden = signalActive;
+    sinyalCountPill.textContent = signalActive ? "2 Sinyal Aktif" : "0 Sinyal";
+    sinyalCountPill.className = signalActive ? "pill warn" : "pill";
+    pinnedStrip.hidden = !signalActive;
+  });
+
+  // Stale connection simulation
+  const btnStale = document.getElementById("btn-stale");
+  const staleBanner = document.getElementById("stale-banner");
+  const footerDot = document.getElementById("footer-dot");
+  let isStale = false;
+  btnStale.addEventListener("click", () => {
+    isStale = !isStale;
+    btnStale.setAttribute("aria-pressed", String(isStale));
+    btnStale.textContent = isStale ? "Koneksi TV: Terputus" : "Koneksi TV: Normal";
+    staleBanner.hidden = !isStale;
+    footerDot.classList.toggle("stale", isStale);
+  });
+
+  // Lifecycle Phase switcher
+  const btnPhase = document.getElementById("btn-phase");
+  const phases = ["live", "wait", "done"];
+  const phaseLabels = {
+    live: "Fase: Berjalan (Live)",
+    wait: "Fase: Pra-Sesi (Menunggu)",
+    done: "Fase: Pasca-Sesi (Selesai)"
+  };
+  let phaseIdx = 0;
+  let currentPhase = "live";
+  const viewLive = document.getElementById("view-live");
+  const viewWait = document.getElementById("view-wait");
+  const viewDone = document.getElementById("view-done");
+  const headerStatePill = document.getElementById("header-state-pill");
+
+  btnPhase.addEventListener("click", () => {
+    phaseIdx = (phaseIdx + 1) % phases.length;
+    currentPhase = phases[phaseIdx];
+    btnPhase.textContent = phaseLabels[currentPhase];
+    viewLive.hidden = currentPhase !== "live";
+    viewWait.hidden = currentPhase !== "wait";
+    viewDone.hidden = currentPhase !== "done";
+    headerSingleToken.hidden = multiToken || currentPhase !== "live";
+    multiTokenStrip.hidden = !multiToken || currentPhase !== "live";
+
+    if (currentPhase === "live") {
+      headerStatePill.className = "state-pill live";
+      headerStatePill.innerHTML = '<span class="pulse-dot"></span> LIVE';
+      document.getElementById("countdown-label").textContent = "Sisa Waktu";
+    } else if (currentPhase === "wait") {
+      headerStatePill.className = "state-pill wait";
+      headerStatePill.textContent = "MENUNGGU SESI";
+      document.getElementById("countdown-label").textContent = "Mulai Dalam";
+    } else {
+      headerStatePill.className = "state-pill done";
+      headerStatePill.textContent = "SESI SELESAI";
+      document.getElementById("countdown-label").textContent = "Status Waktu";
+    }
+  });
+
+  // Web Audio Gentle Chime
+  let soundOn = true;
+  const btnSound = document.getElementById("btn-sound");
+  btnSound.addEventListener("click", () => {
+    soundOn = !soundOn;
+    btnSound.setAttribute("aria-pressed", String(soundOn));
+    btnSound.classList.toggle("active", soundOn);
+    btnSound.textContent = soundOn ? "🔊 Suara: ON" : "🔇 Suara: OFF";
+  });
+
+  function playChime() {
+    if (!soundOn) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    [587.33, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + i * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.14);
+      osc.stop(ctx.currentTime + i * 0.14 + 0.38);
+    });
+  }
+  document.getElementById("btn-chime").addEventListener("click", playChime);
+
+  // Fullscreen & Theme
+  document.getElementById("btn-fullscreen").addEventListener("click", () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.();
+    } else {
+      document.exitFullscreen?.();
+    }
+  });
+
+  const btnTheme = document.getElementById("btn-theme");
+  btnTheme.addEventListener("click", () => {
+    const html = document.documentElement;
+    const isDark = html.getAttribute("data-theme") !== "light";
+    html.setAttribute("data-theme", isDark ? "light" : "dark");
+    btnTheme.setAttribute("aria-pressed", String(!isDark));
+    btnTheme.textContent = isDark ? "Tema: Terang" : "Tema: Gelap";
+  });
+
+  // Live simulated clock & countdown
+  let sisaDetik = 48 * 60 + 15;
+  let serverDetik = 8 * 3600 + 11 * 60 + 45;
+  const fmt = (sec) => {
+    const h = String(Math.floor(sec / 3600) % 24).padStart(2, "0");
+    const m = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return `${h}:${m}:${s}`;
+  };
+  setInterval(() => {
+    if (sisaDetik > 0) sisaDetik -= 1;
+    serverDetik += 1;
+    document.getElementById("countdown-val").textContent = currentPhase === "done" ? "00:00:00" : fmt(sisaDetik);
+    document.getElementById("clock-val").textContent = fmt(serverDetik);
+    if (serverDetik % 5 === 0 && !isStale) {
+      document.getElementById("footer-sync").textContent = fmt(serverDetik);
+    }
+  }, 1000);
+</script>
+</body>
+</html>

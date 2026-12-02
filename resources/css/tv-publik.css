@@ -1,0 +1,28 @@
+/* Carousel status ruang layar IFP / TV bergerak otomatis dari kiri ke kanan */
+@keyframes tv-marquee-ltr {
+    0% {
+        transform: translate3d(-50%, 0, 0);
+    }
+    100% {
+        transform: translate3d(0%, 0, 0);
+    }
+}
+
+.tv-carousel-track {
+    display: flex;
+    align-items: stretch;
+    width: max-content;
+    will-change: transform;
+    animation: tv-marquee-ltr var(--tv-marquee-duration, 44s) linear infinite;
+}
+
+.tv-carousel-track.is-paused,
+.tv-carousel-viewport:hover .tv-carousel-track {
+    animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tv-carousel-viewport {
+        overflow-x: auto !important;
+    }
+}
