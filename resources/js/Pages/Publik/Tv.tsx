@@ -672,29 +672,15 @@ export default function Tv({
                         )}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-start gap-3 lg:justify-end">
-                        {daftarToken.length === 1 && (
-                            <div className="rounded-wf border border-accent/40 bg-accent-soft px-3.5 py-1 text-right">
-                                <p className="text-[10px] font-medium uppercase tracking-wider text-ink-2">
-                                    Token {daftarToken[0].mapel || daftarToken[0].ujian || 'sesi'}
-                                    {daftarToken[0].berlaku_hingga
-                                        ? ` · s.d. ${daftarToken[0].berlaku_hingga}`
-                                        : ''}
-                                </p>
-                                <p className="font-mono text-xl font-bold leading-tight tracking-widest text-accent lg:text-2xl">
-                                    {daftarToken[0].kode}
-                                </p>
-                            </div>
-                        )}
-
+                    <div className="flex flex-wrap items-center justify-start gap-2.5 lg:flex-nowrap lg:justify-end">
                         {sisaDetikSesi !== null && (
-                            <div className="rounded-wf border border-line bg-surface-2 px-3.5 py-1 text-right">
-                                <p className="text-[10px] font-medium uppercase tracking-wider text-ink-3">
-                                    Sisa waktu sesi
+                            <div className="shrink-0 rounded-wf border border-line bg-surface-2 px-3 py-1 text-right">
+                                <p className="whitespace-nowrap text-[10px] font-medium uppercase tracking-wider text-ink-3">
+                                    Sisa waktu
                                 </p>
                                 <p
                                     className={
-                                        'font-mono text-xl font-bold leading-tight lg:text-2xl ' +
+                                        'font-mono text-lg font-bold leading-tight lg:text-xl ' +
                                         (sisaDetikSesi <= 180
                                             ? 'text-bad'
                                             : sisaDetikSesi <= 600
@@ -708,26 +694,26 @@ export default function Tv({
                         )}
 
                         {sisaDetikMulai !== null && (
-                            <div className="rounded-wf border border-warn/40 bg-warn-bg px-3.5 py-1 text-right">
-                                <p className="text-[10px] font-medium uppercase tracking-wider text-ink-2">
+                            <div className="shrink-0 rounded-wf border border-warn/40 bg-warn-bg px-3 py-1 text-right">
+                                <p className="whitespace-nowrap text-[10px] font-medium uppercase tracking-wider text-ink-2">
                                     Mulai dalam
                                 </p>
-                                <p className="font-mono text-xl font-bold leading-tight text-warn lg:text-2xl">
+                                <p className="font-mono text-lg font-bold leading-tight text-warn lg:text-xl">
                                     {formatHitungMundur(sisaDetikMulai)}
                                 </p>
                             </div>
                         )}
 
-                        <div className="text-right">
-                            <p className="text-[10px] uppercase tracking-wider text-ink-3">
+                        <div className="shrink-0 text-right">
+                            <p className="whitespace-nowrap text-[10px] uppercase tracking-wider text-ink-3">
                                 {formatTanggalSingkat(waktuServerMs)}
                             </p>
-                            <p className="font-mono text-xl font-bold leading-tight text-ink lg:text-2xl">
+                            <p className="font-mono text-lg font-bold leading-tight text-ink lg:text-xl">
                                 {formatJam(waktuServerMs)}
                             </p>
                         </div>
 
-                        <div className="flex items-center gap-1.5 border-l border-line pl-3">
+                        <div className="flex shrink-0 items-center gap-1.5 border-l border-line pl-2.5">
                             <button
                                 type="button"
                                 aria-pressed={suaraAktif}
@@ -739,9 +725,9 @@ export default function Tv({
                                     }
                                 }}
                                 className={
-                                    suaraAktif
-                                        ? 'inline-flex min-h-[44px] items-center justify-center rounded-wf border border-ok/50 bg-ok-bg px-3 py-2 text-xs font-medium text-ok transition-colors'
-                                        : kelasTombol
+                                    (suaraAktif
+                                        ? 'inline-flex min-h-[44px] items-center justify-center rounded-wf border border-ok/50 bg-ok-bg px-2.5 py-2 text-xs font-medium text-ok transition-colors '
+                                        : `${kelasTombol} px-2.5 `) + 'whitespace-nowrap'
                                 }
                                 title="Aktifkan atau bisukan tanda suara saat ada sinyal atau peserta terkunci baru"
                             >
@@ -751,35 +737,35 @@ export default function Tv({
                                 type="button"
                                 aria-pressed={gelap}
                                 onClick={() => setGelap((v) => !v)}
-                                className={kelasTombol}
+                                className={`${kelasTombol} whitespace-nowrap px-2.5`}
                             >
-                                {gelap ? 'Mode terang' : 'Mode gelap'}
+                                {gelap ? 'Terang' : 'Gelap'}
                             </button>
                             <button
                                 type="button"
                                 aria-pressed={layarPenuh}
                                 onClick={() => void toggleFullscreen()}
-                                className={kelasTombol}
+                                className={`${kelasTombol} whitespace-nowrap px-2.5`}
                             >
-                                {layarPenuh ? 'Keluar layar penuh' : 'Layar penuh'}
+                                {layarPenuh ? 'Keluar' : 'Layar penuh'}
                             </button>
                         </div>
                     </div>
                 </header>
 
-                {daftarToken.length > 1 && (
+                {daftarToken.length > 0 && (
                     <section
                         className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-5 py-2"
                         aria-label="Token Mapel Aktif"
                     >
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
-                            Token mapel aktif
+                        <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-ink-3">
+                            {daftarToken.length > 1 ? 'Token mapel aktif' : 'Token sesi aktif'}
                         </span>
                         <div className="flex flex-1 flex-wrap items-center gap-2.5">
                             {daftarToken.map((t) => (
                                 <div
                                     key={t.sesi_id ?? `${t.mapel ?? t.ujian ?? 'sesi'}-${t.kode}`}
-                                    className="flex items-center gap-3 rounded-wf border border-accent/35 bg-accent-soft px-3 py-1"
+                                    className="flex items-center gap-3 rounded-wf border border-accent/35 bg-accent-soft px-3.5 py-1.5"
                                 >
                                     <div className="min-w-0 leading-tight">
                                         <p className="truncate text-xs font-semibold text-ink">
@@ -791,7 +777,7 @@ export default function Tv({
                                                 .join(' · ')}
                                         </p>
                                     </div>
-                                    <span className="font-mono text-lg font-bold tracking-widest text-accent">
+                                    <span className="font-mono text-xl font-bold tracking-widest text-accent">
                                         {t.kode}
                                     </span>
                                 </div>
