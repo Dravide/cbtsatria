@@ -112,7 +112,6 @@ type FilterRuang = 'semua' | 'kendala' | 'belum_ba';
 type KecepatanCarousel = 'lambat' | 'normal' | 'cepat';
 
 const INTERVAL_DENYUT_MS = 5_000;
-const BATAS_SPARKLINE = 24;
 const FAKTOR_KECEPATAN: Record<KecepatanCarousel, number> = {
     lambat: 1.55,
     normal: 1.0,
@@ -162,29 +161,16 @@ function hitungSisaDetik(iso: string | null | undefined, waktuServerMs: number):
     return Math.max(0, Math.floor((target - waktuServerMs) / 1000));
 }
 
-function ringkasBeritaAcara(
-    laporan: string,
-    kelasMuted: string,
-    gelap: boolean,
-): { teks: string; kelas: string } {
+function ringkasBeritaAcara(laporan: string): { teks: string; warna: string } {
     switch (laporan) {
         case 'selesai':
-            return {
-                teks: 'Selesai',
-                kelas: gelap ? 'text-emerald-400' : 'text-emerald-600',
-            };
+            return { teks: 'Selesai', warna: 'var(--tv-ok)' };
         case 'siap':
-            return {
-                teks: 'Siap',
-                kelas: gelap ? 'text-sky-400' : 'text-sky-600',
-            };
+            return { teks: 'Siap', warna: 'var(--tv-accent)' };
         case 'draf':
-            return {
-                teks: 'Draf',
-                kelas: gelap ? 'text-amber-400' : 'text-amber-600',
-            };
+            return { teks: 'Draf', warna: 'var(--tv-warn)' };
         default:
-            return { teks: 'Belum', kelas: kelasMuted };
+            return { teks: 'Belum', warna: 'var(--tv-ink-3)' };
     }
 }
 
@@ -234,272 +220,159 @@ function bunyikanChime(): void {
     }
 }
 
-function SparklineKendala({ nilai, gelap }: { nilai: number[]; gelap: boolean }) {
-    if (nilai.length < 2) {
-        return (
-            <span
-                className={`font-mono text-[10px] ${gelap ? 'text-slate-400' : 'text-ink-3'}`}
-            >
-                Memantau...
-            </span>
-        );
-    }
-
-    const lebar = 88;
-    const tinggi = 28;
-    const maks = Math.max(1, ...nilai);
-    const titik = nilai.map((v, i) => {
-        const x = 3 + (i / (nilai.length - 1)) * (lebar - 6);
-        const y = tinggi - 4 - (v / maks) * (tinggi - 8);
-        return { x, y };
-    });
-    const pathD = titik
-        .map((t, idx) => `${idx === 0 ? 'M' : 'L'}${t.x.toFixed(1)} ${t.y.toFixed(1)}`)
-        .join(' ');
-    const terakhir = titik[titik.length - 1];
-    const naik = nilai[nilai.length - 1] > nilai[0];
-    const stroke = nilai[nilai.length - 1] > 0 ? '#fb7185' : '#34d399';
-
-    return (
-        <div className="flex flex-col items-end gap-0.5">
-            <svg width={lebar} height={tinggi} viewBox={`0 0 ${lebar} ${tinggi}`} fill="none">
-                <path
-                    d={pathD}
-                    stroke={stroke}
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                />
-                <circle cx={terakhir.x} cy={terakhir.y} r="2.6" fill={stroke} />
-            </svg>
-            <span
-                className={
-                    'font-mono text-[10px] font-semibold ' +
-                    (naik
-                        ? 'text-rose-400'
-                        : gelap
-                          ? 'text-slate-400'
-                          : 'text-ink-3')
-                }
-            >
-                {naik ? '↗ Naik' : '→ Stabil'}
-            </span>
-        </div>
-    );
-}
-
-type TemaTv = {
-    akar: string;
-    header: string;
-    kartu: string;
-    kartuSub: string;
-    teks2: string;
-    teks3: string;
-    tombol: string;
-    barBg: string;
-    footer: string;
-    fadeKiri: string;
-    fadeKanan: string;
-};
-
 function KartuRuangTv({
     ruang: r,
     adaSinyal,
-    gelap,
-    tema,
     ukuranMarquee,
 }: {
     ruang: RuangTv;
     adaSinyal: boolean;
-    gelap: boolean;
-    tema: TemaTv;
     ukuranMarquee: boolean;
 }) {
     const persenSelesai = r.peserta > 0 ? Math.round((r.selesai / r.peserta) * 100) : 0;
     const persenAktif = r.peserta > 0 ? Math.round((r.mengerjakan / r.peserta) * 100) : 0;
     const adaTerkunci = r.terkunci > 0;
     const adaTerputus = r.terputus > 0;
-    const ba = ringkasBeritaAcara(r.laporan, tema.teks3, gelap);
+    const ba = ringkasBeritaAcara(r.laporan);
 
-    const garisAtas =
-        adaSinyal || adaTerkunci
-            ? 'bg-rose-500'
-            : adaTerputus
-              ? 'bg-amber-400'
-              : r.laporan === 'selesai'
-                ? 'bg-emerald-400'
-                : 'bg-sky-400';
+    const statusUrgent = adaSinyal || adaTerkunci;
+    const styleKartu: CSSProperties = statusUrgent
+        ? {
+              backgroundColor: 'var(--tv-bad-bg)',
+              borderColor: 'var(--tv-bad)',
+          }
+        : adaTerputus
+          ? {
+                backgroundColor: 'var(--tv-warn-bg)',
+                borderColor: 'var(--tv-warn)',
+            }
+          : {
+                backgroundColor: 'var(--tv-surface)',
+                borderColor: 'var(--tv-line)',
+            };
 
-    const batasKartu =
-        adaSinyal || adaTerkunci
-            ? gelap
-                ? 'border-rose-500/60 bg-rose-950/35'
-                : 'border-rose-300 bg-rose-50'
-            : adaTerputus
-              ? gelap
-                  ? 'border-amber-500/50 bg-amber-950/25'
-                  : 'border-amber-300 bg-amber-50'
-              : tema.kartu;
-
-    const lencanaKelas = adaSinyal
-        ? gelap
-            ? 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/40'
-            : 'bg-rose-100 text-rose-700 ring-1 ring-rose-300'
-        : adaTerkunci
-          ? gelap
-              ? 'bg-rose-500/20 text-rose-300'
-              : 'bg-rose-100 text-rose-700'
-          : adaTerputus
-            ? gelap
-                ? 'bg-amber-500/20 text-amber-300'
-                : 'bg-amber-100 text-amber-800'
-            : r.laporan === 'selesai'
-              ? gelap
-                  ? 'bg-emerald-500/20 text-emerald-300'
-                  : 'bg-emerald-100 text-emerald-700'
-              : gelap
-                ? 'bg-slate-800 text-slate-300'
-                : 'bg-surface-2 text-ink-2';
-
-    const lencanaTeks = adaSinyal
+    const statusLabel = adaSinyal
         ? 'Sinyal teknisi'
         : adaTerkunci
           ? `${r.terkunci} terkunci`
           : adaTerputus
             ? `${r.terputus} terputus`
             : r.laporan === 'selesai'
-              ? 'BA Selesai'
+              ? 'BA selesai'
               : `${r.peserta} peserta`;
+
+    const statusWarna = statusUrgent
+        ? 'var(--tv-bad)'
+        : adaTerputus
+          ? 'var(--tv-warn)'
+          : r.laporan === 'selesai'
+            ? 'var(--tv-ok)'
+            : 'var(--tv-ink-2)';
 
     return (
         <article
+            style={styleKartu}
             className={
-                `relative flex shrink-0 flex-col justify-between overflow-hidden rounded-2xl border p-3.5 transition-colors ` +
-                (ukuranMarquee ? 'w-[310px] sm:w-[325px] ' : 'w-full ') +
-                batasKartu
+                'flex shrink-0 flex-col justify-between rounded-lg border p-3.5 ' +
+                (ukuranMarquee ? 'w-[300px] sm:w-[316px]' : 'w-full')
             }
         >
-            <span className={`absolute inset-x-0 top-0 h-1 ${garisAtas}`} aria-hidden="true" />
-
             <div>
-                <div className="flex items-start justify-between gap-2 pt-0.5">
+                <div className="flex items-baseline justify-between gap-2">
                     <div className="min-w-0">
                         <div className="flex items-baseline gap-2">
-                            <span className="font-mono text-xl font-extrabold tracking-tight">
+                            <span className="font-mono text-lg font-bold tracking-tight text-[var(--tv-ink)]">
                                 {r.kode}
                             </span>
                             {r.nama && (
-                                <span className={`truncate text-xs font-semibold ${tema.teks2}`}>
+                                <span className="truncate text-xs font-medium text-[var(--tv-ink-2)]">
                                     {r.nama}
                                 </span>
                             )}
                         </div>
                         {r.lokasi && (
-                            <p className={`truncate text-[11px] ${tema.teks3}`}>{r.lokasi}</p>
+                            <p className="mt-0.5 truncate text-[11px] text-[var(--tv-ink-3)]">
+                                {r.lokasi}
+                            </p>
                         )}
                     </div>
                     <span
-                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${lencanaKelas}`}
+                        className="shrink-0 font-mono text-[11px] font-semibold"
+                        style={{ color: statusWarna }}
                     >
-                        {lencanaTeks}
+                        {statusLabel}
                     </span>
                 </div>
 
-                <p className={`mt-1.5 truncate text-xs ${tema.teks3}`}>
+                <p className="mt-1.5 truncate text-xs text-[var(--tv-ink-3)]">
                     Pengawas:{' '}
-                    <span className={tema.teks2}>
+                    <span className="text-[var(--tv-ink-2)]">
                         {r.pengawas.length > 0 ? r.pengawas.join(', ') : 'Belum ditetapkan'}
                     </span>
                 </p>
             </div>
 
-            <div className="mt-2.5">
+            <div className="mt-3">
                 <div
-                    className={`flex h-2 w-full overflow-hidden rounded-full ${tema.barBg}`}
+                    className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--tv-surface-2)]"
                     aria-hidden="true"
                 >
                     <div
-                        className="bg-emerald-500 transition-all"
-                        style={{ width: `${persenSelesai}%` }}
+                        className="transition-[width] duration-300"
+                        style={{ width: `${persenSelesai}%`, backgroundColor: 'var(--tv-ok)' }}
                     />
                     <div
-                        className="bg-sky-500 transition-all"
-                        style={{ width: `${persenAktif}%` }}
+                        className="transition-[width] duration-300"
+                        style={{ width: `${persenAktif}%`, backgroundColor: 'var(--tv-accent)' }}
                     />
                 </div>
-                <div className={`mt-1 flex justify-between font-mono text-[10.5px] ${tema.teks3}`}>
-                    <span>Progres {Math.min(100, persenSelesai + persenAktif)}%</span>
-                    <span>
-                        {r.selesai}/{r.peserta} selesai
-                    </span>
-                </div>
 
-                <div className="mt-2 grid grid-cols-5 gap-1.5 text-center">
-                    <div className={`rounded-lg border px-1 py-1 ${tema.kartuSub}`}>
+                <div className="mt-2.5 grid grid-cols-5 divide-x divide-[var(--tv-line)] border-t border-[var(--tv-line)] pt-2 text-center">
+                    <div className="px-1">
                         <p
-                            className={`font-mono text-sm font-bold ${gelap ? 'text-sky-400' : 'text-sky-600'}`}
+                            className="font-mono text-sm font-semibold"
+                            style={{ color: 'var(--tv-accent)' }}
                         >
                             {r.mengerjakan}
                         </p>
-                        <p className={`text-[9.5px] ${tema.teks3}`}>Aktif</p>
+                        <p className="text-[10px] text-[var(--tv-ink-3)]">Aktif</p>
                     </div>
-                    <div className={`rounded-lg border px-1 py-1 ${tema.kartuSub}`}>
+                    <div className="px-1">
                         <p
-                            className={`font-mono text-sm font-bold ${gelap ? 'text-emerald-400' : 'text-emerald-600'}`}
+                            className="font-mono text-sm font-semibold"
+                            style={{ color: 'var(--tv-ok)' }}
                         >
                             {r.selesai}
                         </p>
-                        <p className={`text-[9.5px] ${tema.teks3}`}>Selesai</p>
+                        <p className="text-[10px] text-[var(--tv-ink-3)]">Selesai</p>
                     </div>
-                    <div
-                        className={`rounded-lg border px-1 py-1 ${
-                            adaTerputus
-                                ? gelap
-                                    ? 'border-amber-500/50 bg-amber-500/15'
-                                    : 'border-amber-300 bg-amber-100/70'
-                                : tema.kartuSub
-                        }`}
-                    >
+                    <div className="px-1">
                         <p
-                            className={`font-mono text-sm font-bold ${
-                                adaTerputus
-                                    ? gelap
-                                        ? 'text-amber-300'
-                                        : 'text-amber-700'
-                                    : tema.teks3
-                            }`}
+                            className="font-mono text-sm font-semibold"
+                            style={{
+                                color: adaTerputus ? 'var(--tv-warn)' : 'var(--tv-ink-3)',
+                            }}
                         >
                             {r.terputus}
                         </p>
-                        <p className={`text-[9.5px] ${tema.teks3}`}>Putus</p>
+                        <p className="text-[10px] text-[var(--tv-ink-3)]">Putus</p>
                     </div>
-                    <div
-                        className={`rounded-lg border px-1 py-1 ${
-                            adaTerkunci
-                                ? gelap
-                                    ? 'border-rose-500/50 bg-rose-500/15'
-                                    : 'border-rose-300 bg-rose-100/80'
-                                : tema.kartuSub
-                        }`}
-                    >
+                    <div className="px-1">
                         <p
-                            className={`font-mono text-sm font-bold ${
-                                adaTerkunci
-                                    ? gelap
-                                        ? 'text-rose-300'
-                                        : 'text-rose-700'
-                                    : tema.teks3
-                            }`}
+                            className="font-mono text-sm font-semibold"
+                            style={{
+                                color: adaTerkunci ? 'var(--tv-bad)' : 'var(--tv-ink-3)',
+                            }}
                         >
                             {r.terkunci}
                         </p>
-                        <p className={`text-[9.5px] ${tema.teks3}`}>Kunci</p>
+                        <p className="text-[10px] text-[var(--tv-ink-3)]">Kunci</p>
                     </div>
-                    <div className={`rounded-lg border px-1 py-1 ${tema.kartuSub}`}>
-                        <p className={`text-[11px] font-semibold leading-5 ${ba.kelas}`}>
+                    <div className="px-1">
+                        <p className="text-[11px] font-semibold leading-5" style={{ color: ba.warna }}>
                             {ba.teks}
                         </p>
-                        <p className={`text-[9.5px] ${tema.teks3}`}>Berita Ac.</p>
+                        <p className="text-[10px] text-[var(--tv-ink-3)]">BA</p>
                     </div>
                 </div>
             </div>
@@ -552,10 +425,8 @@ export default function Tv({
     const [suaraAktif, setSuaraAktif] = useState(false);
     const [layarPenuh, setLayarPenuh] = useState(false);
     const [galatKoneksi, setGalatKoneksi] = useState<string | null>(null);
+    const [sedangMenyegarkan, setSedangMenyegarkan] = useState(false);
     const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-    const [riwayatKendala, setRiwayatKendala] = useState<number[]>(() => [
-        potretAwal.angka.terkunci + potretAwal.angka.terputus,
-    ]);
 
     const sinyalSebelumnyaRef = useRef<Set<number>>(new Set(sinyalAwal.map((s) => s.id)));
     const terkunciSebelumnyaRef = useRef<number>(potretAwal.angka.terkunci);
@@ -566,32 +437,29 @@ export default function Tv({
 
     const sinyalPerRuang = useMemo(() => new Set(sinyal.map((s) => s.ruang_id)), [sinyal]);
 
-    // Bangkitkan QR code nyata menuju halaman pantau publik di HP pengawas/panitia
     useEffect(() => {
         if (typeof window === 'undefined') {
             return;
         }
         const urlPantau = `${window.location.origin}/pantau/${slug}`;
-        QRCode.toDataURL(urlPantau, { width: 128, margin: 1 })
+        QRCode.toDataURL(urlPantau, { width: 112, margin: 1 })
             .then((url) => setQrDataUrl(url))
             .catch(() => setQrDataUrl(null));
     }, [slug]);
 
-    // Jam digital & hitung mundur tiap detik
     useEffect(() => {
         const id = window.setInterval(() => setSekarangMs(Date.now()), 1000);
         return () => window.clearInterval(id);
     }, []);
 
-    // Sinkron status fullscreen
     useEffect(() => {
         const onChange = () => setLayarPenuh(document.fullscreenElement !== null);
         document.addEventListener('fullscreenchange', onChange);
         return () => document.removeEventListener('fullscreenchange', onChange);
     }, []);
 
-    // Polling live tiap 5 detik
     const segarkan = useCallback(async () => {
+        setSedangMenyegarkan(true);
         try {
             const res = await fetch(denyut_url, {
                 headers: { Accept: 'application/json' },
@@ -614,10 +482,6 @@ export default function Tv({
             }
             setGalatKoneksi(null);
 
-            const kendalaSekarang =
-                (data.potret?.angka?.terkunci ?? 0) + (data.potret?.angka?.terputus ?? 0);
-            setRiwayatKendala((prev) => [...prev.slice(-(BATAS_SPARKLINE - 1)), kendalaSekarang]);
-
             const sinyalBaru = (data.sinyal ?? []).some(
                 (s) => !sinyalSebelumnyaRef.current.has(s.id),
             );
@@ -638,6 +502,8 @@ export default function Tv({
             soalVersiSebelumnyaRef.current = data.soal_versi ?? null;
         } catch {
             setGalatKoneksi('Koneksi ke server terputus sementara');
+        } finally {
+            setSedangMenyegarkan(false);
         }
     }, [denyut_url, suaraAktif]);
 
@@ -649,7 +515,6 @@ export default function Tv({
         return () => window.clearInterval(id);
     }, [segarkan]);
 
-    // Urutkan ruang yang punya sinyal teknisi / kendala (terkunci/terputus) ke depan
     const ruangUrut = useMemo(() => {
         return [...potret.ruang].sort((a, b) => {
             const sinyalA = sinyalPerRuang.has(a.id) ? 1000 : 0;
@@ -724,18 +589,6 @@ export default function Tv({
     };
 
     const totalKendala = potret.angka.terkunci + potret.angka.terputus;
-    const persenMengerjakan =
-        potret.angka.peserta > 0
-            ? Math.round((potret.angka.mengerjakan / potret.angka.peserta) * 100)
-            : 0;
-    const persenSelesai =
-        potret.angka.peserta > 0
-            ? Math.round((potret.angka.selesai / potret.angka.peserta) * 100)
-            : 0;
-    const persenBa =
-        potret.laporan.total > 0
-            ? Math.round((potret.laporan.selesai / potret.laporan.total) * 100)
-            : 0;
 
     const daftarToken = useMemo(() => {
         if (potret.keadaan !== 'berjalan') {
@@ -758,109 +611,87 @@ export default function Tv({
         return [];
     }, [potret.keadaan, potret.sesi, muatan.tokens, muatan.token]);
 
-    const tema: TemaTv = gelap
-        ? {
-              akar: 'bg-slate-950 text-slate-100',
-              header: 'border-slate-800 bg-slate-900/95',
-              kartu: 'border-slate-800 bg-slate-900/90',
-              kartuSub: 'border-slate-800 bg-slate-950/70',
-              teks2: 'text-slate-300',
-              teks3: 'text-slate-400',
-              tombol: 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700',
-              barBg: 'bg-slate-800',
-              footer: 'border-slate-800 bg-slate-900/80 text-slate-400',
-              fadeKiri: 'from-slate-900/95',
-              fadeKanan: 'from-slate-900/95',
-          }
-        : {
-              akar: 'bg-paper text-ink',
-              header: 'border-line bg-surface',
-              kartu: 'border-line bg-surface',
-              kartuSub: 'border-line bg-surface-2',
-              teks2: 'text-ink-2',
-              teks3: 'text-ink-3',
-              tombol: 'border-line bg-surface-2 text-ink hover:bg-line/40',
-              barBg: 'bg-line/50',
-              footer: 'border-line bg-surface text-ink-3',
-              fadeKiri: 'from-surface',
-              fadeKanan: 'from-surface',
-          };
+    const statusTeks =
+        potret.keadaan === 'berjalan'
+            ? 'LIVE'
+            : potret.keadaan === 'menunggu'
+              ? 'MENUNGGU'
+              : 'SIAGA';
+
+    const statusWarna =
+        potret.keadaan === 'berjalan'
+            ? 'var(--tv-ok)'
+            : potret.keadaan === 'menunggu'
+              ? 'var(--tv-warn)'
+              : 'var(--tv-ink-3)';
+
+    const kelasTombol =
+        'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface-2)] px-3 py-2 text-xs font-medium text-[var(--tv-ink-2)] transition-colors hover:border-[var(--tv-ink-3)] hover:text-[var(--tv-ink)]';
 
     return (
         <>
             <Head title={`Layar IFP · ${potret.sekolah}`} />
 
-            <div className={`flex min-h-screen w-full flex-col ${tema.akar}`}>
-                {/* Banner peringatan saat koneksi tertunda / gagal polling */}
+            <div
+                data-tema={gelap ? 'gelap' : 'terang'}
+                className="tv-ifp flex min-h-screen w-full flex-col bg-[var(--tv-bg)] text-[var(--tv-ink)]"
+            >
                 {koneksiTertunda && (
                     <div
                         role="status"
-                        className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-500/40 bg-amber-500/15 px-5 py-2 text-xs font-semibold text-amber-300"
+                        style={{
+                            backgroundColor: 'var(--tv-warn-bg)',
+                            borderColor: 'var(--tv-warn)',
+                            color: 'var(--tv-warn)',
+                        }}
+                        className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-5 py-2 text-xs font-medium"
                     >
                         <span>
-                            {galatKoneksi ?? 'Sinkronisasi tertunda'} — menampilkan data terakhir (
-                            <span className="font-mono">{detikTertunda} dtk</span> lalu)
+                            {galatKoneksi ?? 'Sinkronisasi tertunda'}, menampilkan data terakhir (
+                            <span className="font-mono">{detikTertunda} detik</span> lalu)
                         </span>
-                        <span className="font-mono">
-                            Pembaruan terakhir: {potret.diperbarui_jam}
-                        </span>
+                        <span className="font-mono">Diperbarui: {potret.diperbarui_jam}</span>
                     </div>
                 )}
 
-                {/* Bar Atas IFP */}
-                <header
-                    className={`flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-5 py-3 ${tema.header}`}
-                >
+                <header className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-b border-[var(--tv-line)] bg-[var(--tv-surface)] px-5 py-3">
                     <div className="flex min-w-0 items-center gap-3">
                         {identitasAplikasi?.logo && (
                             <img
                                 src={identitasAplikasi.logo}
                                 alt={identitasAplikasi.nama || potret.sekolah}
-                                className="h-10 w-auto max-w-[140px] shrink-0 object-contain"
+                                width={120}
+                                height={36}
+                                className="h-9 w-auto max-w-[120px] shrink-0 object-contain"
                             />
                         )}
                         <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h1 className="truncate text-lg font-bold tracking-tight lg:text-2xl">
+                            <div className="flex flex-wrap items-baseline gap-2.5">
+                                <h1 className="font-display truncate text-lg font-bold tracking-tight text-[var(--tv-ink)] lg:text-xl">
                                     {potret.sekolah}
                                 </h1>
                                 <span
-                                    className={
-                                        'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase ' +
-                                        (potret.keadaan === 'berjalan'
-                                            ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40'
-                                            : potret.keadaan === 'menunggu'
-                                              ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-500/40'
-                                              : 'bg-slate-500/20 text-slate-400 ring-1 ring-slate-500/40')
-                                    }
+                                    className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider"
+                                    style={{ color: statusWarna }}
                                 >
                                     {potret.keadaan === 'berjalan' && (
-                                        <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                                        <span
+                                            className="inline-block size-2 rounded-full"
+                                            style={{ backgroundColor: 'var(--tv-ok)' }}
+                                        />
                                     )}
-                                    {potret.keadaan === 'berjalan'
-                                        ? 'LIVE'
-                                        : potret.keadaan === 'menunggu'
-                                          ? 'MENUNGGU'
-                                          : 'SIAGA'}
+                                    {statusTeks}
                                 </span>
                                 {muatan.soal_diperbarui_jam && potret.keadaan === 'berjalan' && (
-                                    <span
-                                        className={
-                                            'inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium ' +
-                                            (gelap
-                                                ? 'bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/35'
-                                                : 'bg-violet-100 text-violet-700 ring-1 ring-violet-300')
-                                        }
-                                        title="Waktu pembaruan paket soal aktif"
-                                    >
-                                        ↻ Soal {muatan.soal_diperbarui_jam}
+                                    <span className="font-mono text-[11px] text-[var(--tv-ink-3)]">
+                                        · Paket soal diperbarui {muatan.soal_diperbarui_jam}
                                     </span>
                                 )}
                             </div>
-                            <p className={`mt-0.5 truncate text-xs lg:text-sm ${tema.teks2}`}>
+                            <p className="mt-0.5 truncate text-xs text-[var(--tv-ink-2)] lg:text-sm">
                                 {judulSesi(potret.sesi)}
                                 {potret.sesi && (
-                                    <span className={`ml-2 font-mono ${tema.teks3}`}>
+                                    <span className="ml-2 font-mono text-[var(--tv-ink-3)]">
                                         · {potret.sesi.label} · {potret.sesi.jam}
                                         {potret.sesi.selesai ? `–${potret.sesi.selesai}` : ''}
                                     </span>
@@ -869,80 +700,78 @@ export default function Tv({
                         </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5 lg:gap-3">
+                    <div className="flex flex-wrap items-center gap-3 lg:gap-4">
                         {daftarToken.length === 1 && (
                             <div
-                                className={
-                                    'rounded-xl border px-3.5 py-1 text-right ' +
-                                    (gelap
-                                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                                        : 'border-emerald-600/40 bg-emerald-50 text-emerald-800')
-                                }
+                                style={{
+                                    backgroundColor: 'var(--tv-accent-soft)',
+                                    borderColor: 'var(--tv-accent)',
+                                }}
+                                className="rounded-lg border px-3.5 py-1 text-right"
                             >
-                                <p className="text-[10px] font-medium uppercase tracking-wider opacity-85">
+                                <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--tv-ink-2)]">
                                     Token {daftarToken[0].mapel || daftarToken[0].ujian || 'sesi'}
                                     {daftarToken[0].berlaku_hingga
                                         ? ` · s.d. ${daftarToken[0].berlaku_hingga}`
                                         : ''}
                                 </p>
-                                <p className="font-mono text-xl font-bold leading-tight tracking-widest lg:text-2xl">
+                                <p
+                                    className="font-mono text-xl font-bold leading-tight tracking-widest lg:text-2xl"
+                                    style={{ color: 'var(--tv-accent)' }}
+                                >
                                     {daftarToken[0].kode}
                                 </p>
                             </div>
                         )}
 
                         {sisaDetikSesi !== null && (
-                            <div
-                                className={
-                                    'rounded-xl border px-3.5 py-1 text-right ' +
-                                    (sisaDetikSesi <= 180
-                                        ? 'border-rose-500/50 bg-rose-500/15 text-rose-300'
-                                        : sisaDetikSesi <= 600
-                                          ? 'border-amber-500/50 bg-amber-500/15 text-amber-300'
-                                          : gelap
-                                            ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
-                                            : 'border-sky-300 bg-sky-50 text-sky-800')
-                                }
-                            >
-                                <p className="text-[10px] font-medium uppercase tracking-wider opacity-80">
+                            <div className="rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface-2)] px-3.5 py-1 text-right">
+                                <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--tv-ink-3)]">
                                     Sisa waktu sesi
                                 </p>
-                                <p className="font-mono text-xl font-bold leading-tight lg:text-2xl">
+                                <p
+                                    className="font-mono text-xl font-bold leading-tight lg:text-2xl"
+                                    style={{
+                                        color:
+                                            sisaDetikSesi <= 180
+                                                ? 'var(--tv-bad)'
+                                                : sisaDetikSesi <= 600
+                                                  ? 'var(--tv-warn)'
+                                                  : 'var(--tv-ink)',
+                                    }}
+                                >
                                     {formatHitungMundur(sisaDetikSesi)}
                                 </p>
                             </div>
                         )}
 
                         {sisaDetikMulai !== null && (
-                            <div
-                                className={
-                                    'rounded-xl border px-3.5 py-1 text-right ' +
-                                    (gelap
-                                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-300'
-                                        : 'border-amber-300 bg-amber-50 text-amber-800')
-                                }
-                            >
-                                <p className="text-[10px] font-medium uppercase tracking-wider opacity-80">
+                            <div className="rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface-2)] px-3.5 py-1 text-right">
+                                <p className="text-[10px] font-medium uppercase tracking-wider text-[var(--tv-ink-3)]">
                                     Mulai dalam
                                 </p>
-                                <p className="font-mono text-xl font-bold leading-tight lg:text-2xl">
+                                <p
+                                    className="font-mono text-xl font-bold leading-tight lg:text-2xl"
+                                    style={{ color: 'var(--tv-warn)' }}
+                                >
                                     {formatHitungMundur(sisaDetikMulai)}
                                 </p>
                             </div>
                         )}
 
                         <div className="text-right">
-                            <p className={`text-[10px] uppercase tracking-wider ${tema.teks3}`}>
+                            <p className="text-[10px] uppercase tracking-wider text-[var(--tv-ink-3)]">
                                 {formatTanggalSingkat(waktuServerMs)}
                             </p>
-                            <p className="font-mono text-xl font-bold leading-tight lg:text-2xl">
+                            <p className="font-mono text-xl font-bold leading-tight text-[var(--tv-ink)] lg:text-2xl">
                                 {formatJam(waktuServerMs)}
                             </p>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 border-l border-[var(--tv-line)] pl-3">
                             <button
                                 type="button"
+                                aria-pressed={suaraAktif}
                                 onClick={() => {
                                     const next = !suaraAktif;
                                     setSuaraAktif(next);
@@ -950,71 +779,68 @@ export default function Tv({
                                         bunyikanChime();
                                     }
                                 }}
-                                className={
-                                    'rounded-lg border px-2.5 py-2 text-xs font-medium ' +
-                                    (suaraAktif
-                                        ? gelap
-                                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                                            : 'border-emerald-400 bg-emerald-50 text-emerald-700'
-                                        : tema.tombol)
+                                style={
+                                    suaraAktif
+                                        ? {
+                                              borderColor: 'var(--tv-ok)',
+                                              backgroundColor: 'var(--tv-ok-bg)',
+                                              color: 'var(--tv-ok)',
+                                          }
+                                        : undefined
                                 }
-                                title="Aktifkan/bisukan chime saat ada sinyal baru atau siswa terkunci"
+                                className={kelasTombol}
+                                title="Aktifkan atau bisukan tanda suara saat ada sinyal atau peserta terkunci baru"
                             >
-                                {suaraAktif ? 'Suara: ON' : 'Suara: OFF'}
+                                {suaraAktif ? 'Suara aktif' : 'Suara mati'}
                             </button>
                             <button
                                 type="button"
+                                aria-pressed={!gelap}
                                 onClick={() => setGelap((v) => !v)}
-                                className={`rounded-lg border px-2.5 py-2 text-xs font-medium ${tema.tombol}`}
-                                title="Ganti tema gelap/terang"
+                                className={kelasTombol}
                             >
-                                {gelap ? 'Terang' : 'Gelap'}
+                                {gelap ? 'Mode terang' : 'Mode gelap'}
                             </button>
                             <button
                                 type="button"
+                                aria-pressed={layarPenuh}
                                 onClick={() => void toggleFullscreen()}
-                                className={`rounded-lg border px-2.5 py-2 text-xs font-medium ${tema.tombol}`}
-                                title="Layar penuh IFP"
+                                className={kelasTombol}
                             >
-                                {layarPenuh ? 'Keluar FS' : 'Layar Penuh'}
+                                {layarPenuh ? 'Keluar layar penuh' : 'Layar penuh'}
                             </button>
                         </div>
                     </div>
                 </header>
 
-                {/* Strip Token Mapel ketika lebih dari satu mapel berjalan bersamaan */}
                 {daftarToken.length > 1 && (
                     <section
-                        className={`flex flex-wrap items-center gap-2.5 border-b px-5 py-2 ${tema.header}`}
+                        className="flex flex-wrap items-center gap-3 border-b border-[var(--tv-line)] bg-[var(--tv-surface)] px-5 py-2"
                         aria-label="Token Mapel Aktif"
                     >
-                        <span
-                            className={`text-[11px] font-semibold uppercase tracking-wider ${tema.teks3}`}
-                        >
-                            Token Mapel
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--tv-ink-3)]">
+                            Token mapel aktif
                         </span>
-                        <div className="flex flex-1 flex-wrap items-center gap-2">
+                        <div className="flex flex-1 flex-wrap items-center gap-2.5">
                             {daftarToken.map((t) => (
                                 <div
                                     key={t.sesi_id ?? `${t.mapel ?? t.ujian ?? 'sesi'}-${t.kode}`}
-                                    className={
-                                        'flex items-center gap-2.5 rounded-xl border px-3 py-1 ' +
-                                        (gelap
-                                            ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-300'
-                                            : 'border-emerald-600/40 bg-emerald-50 text-emerald-800')
-                                    }
+                                    className="flex items-center gap-3 rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface-2)] px-3 py-1"
                                 >
                                     <div className="min-w-0 leading-tight">
-                                        <p className="truncate text-[11px] font-semibold uppercase tracking-wide">
+                                        <p className="truncate text-xs font-semibold text-[var(--tv-ink)]">
                                             {t.mapel || t.ujian || 'Ujian'}
                                         </p>
-                                        <p className="text-[10px] opacity-80">
+                                        <p className="font-mono text-[10px] text-[var(--tv-ink-3)]">
                                             {[t.sesi, t.berlaku_hingga ? `s.d. ${t.berlaku_hingga}` : null]
                                                 .filter(Boolean)
                                                 .join(' · ')}
                                         </p>
                                     </div>
-                                    <span className="font-mono text-lg font-bold tracking-widest">
+                                    <span
+                                        className="font-mono text-lg font-bold tracking-widest"
+                                        style={{ color: 'var(--tv-accent)' }}
+                                    >
                                         {t.kode}
                                     </span>
                                 </div>
@@ -1023,38 +849,31 @@ export default function Tv({
                     </section>
                 )}
 
-                {/* Badan Utama: ATAS Carousel Ruang (Kiri -> Kanan), BAWAH Ringkasan & Info Lainnya */}
-                <main className="flex flex-1 flex-col gap-4 p-4 lg:p-5">
-                    {/* BAND ATAS: Carousel Status Ruang Ujian */}
+                <main className="flex flex-1 flex-col gap-4 px-5 py-4">
+                    {/* Bagian Atas: Carousel Ruang Ujian (kiri ke kanan otomatis) */}
                     <section
-                        className={`flex flex-col gap-3 overflow-hidden rounded-2xl border py-3.5 ${tema.kartu}`}
+                        className="flex flex-col gap-3 rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface)] py-3.5"
                         aria-label="Status Ruang Ujian"
                     >
                         <div className="flex flex-wrap items-center justify-between gap-2 px-4">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h2 className="text-sm font-bold uppercase tracking-wider">
-                                    Status Ruang Ujian ({potret.ruang.length} ruang)
+                            <div className="flex flex-wrap items-baseline gap-2.5">
+                                <h2 className="font-display text-sm font-bold uppercase tracking-wider text-[var(--tv-ink)]">
+                                    Status Ruang Ujian
                                 </h2>
-                                {pakaiMarquee && (
-                                    <span
-                                        className={
-                                            'rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ' +
-                                            (gelap
-                                                ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                                                : 'border-sky-300 bg-sky-50 text-sky-700')
-                                        }
-                                    >
-                                        {jedaCarousel
-                                            ? 'Dijeda'
-                                            : '⇄ Bergerak Otomatis (Kiri → Kanan)'}
-                                    </span>
-                                )}
+                                <span className="font-mono text-xs text-[var(--tv-ink-3)]">
+                                    {potret.ruang.length} ruang
+                                    {pakaiMarquee
+                                        ? jedaCarousel
+                                            ? ' · dijeda'
+                                            : ' · bergerak kiri ke kanan'
+                                        : ''}
+                                </span>
                             </div>
 
                             {potret.ruang.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-2">
                                     <div
-                                        className={`inline-flex rounded-xl border p-0.5 ${tema.kartuSub}`}
+                                        className="inline-flex rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface-2)] p-0.5"
                                         role="tablist"
                                         aria-label="Filter ruang ujian"
                                     >
@@ -1072,12 +891,10 @@ export default function Tv({
                                                 aria-selected={filterRuang === kode}
                                                 onClick={() => setFilterRuang(kode)}
                                                 className={
-                                                    'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ' +
+                                                    'inline-flex min-h-[44px] items-center rounded-md px-3 py-1.5 text-xs font-medium transition-colors ' +
                                                     (filterRuang === kode
-                                                        ? gelap
-                                                            ? 'bg-slate-800 text-slate-100'
-                                                            : 'bg-surface text-ink shadow-xs'
-                                                        : tema.teks3)
+                                                        ? 'bg-[var(--tv-surface)] font-semibold text-[var(--tv-ink)]'
+                                                        : 'text-[var(--tv-ink-3)] hover:text-[var(--tv-ink)]')
                                                 }
                                             >
                                                 {label}
@@ -1090,17 +907,17 @@ export default function Tv({
                                             <button
                                                 type="button"
                                                 onClick={gantiKecepatan}
-                                                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${tema.tombol}`}
-                                                title="Ubah kecepatan gerak carousel"
+                                                className={kelasTombol}
                                             >
                                                 Kecepatan: {LABEL_KECEPATAN[kecepatan]}
                                             </button>
                                             <button
                                                 type="button"
+                                                aria-pressed={jedaCarousel}
                                                 onClick={() => setJedaCarousel((v) => !v)}
-                                                className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium ${tema.tombol}`}
+                                                className={kelasTombol}
                                             >
-                                                {jedaCarousel ? '▶ Putar' : '⏸ Jeda'}
+                                                {jedaCarousel ? 'Lanjut' : 'Jeda'}
                                             </button>
                                         </>
                                     )}
@@ -1108,101 +925,90 @@ export default function Tv({
                             )}
                         </div>
 
-                        {/* Strip Pinned: Ruang Butuh Tindakan Cepat agar tidak tertinggal putaran carousel */}
                         {ruangKendala.length > 0 && (
                             <div
-                                className={
-                                    'mx-4 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 ' +
-                                    (gelap
-                                        ? 'border-rose-500/45 bg-rose-500/10'
-                                        : 'border-rose-300 bg-rose-50')
-                                }
+                                style={{
+                                    backgroundColor: 'var(--tv-bad-bg)',
+                                    borderColor: 'var(--tv-bad)',
+                                }}
+                                className="mx-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg border px-3.5 py-2 text-xs"
                             >
                                 <span
-                                    className={`text-[11px] font-bold uppercase tracking-wider ${
-                                        gelap ? 'text-rose-300' : 'text-rose-700'
-                                    }`}
+                                    className="font-semibold uppercase tracking-wider"
+                                    style={{ color: 'var(--tv-bad)' }}
                                 >
-                                    ⚡ Butuh Tindakan Cepat:
+                                    Butuh perhatian:
                                 </span>
-                                {ruangKendala.slice(0, 6).map((rk) => {
-                                    const tag = [
-                                        sinyalPerRuang.has(rk.id) ? 'Sinyal' : null,
-                                        rk.terkunci > 0 ? `${rk.terkunci} Terkunci` : null,
-                                        rk.terputus > 0 ? `${rk.terputus} Putus` : null,
-                                    ]
-                                        .filter(Boolean)
-                                        .join(' · ');
-                                    return (
-                                        <span
-                                            key={rk.id}
-                                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
-                                                gelap
-                                                    ? 'border-rose-500/40 bg-slate-900 text-slate-100'
-                                                    : 'border-rose-300 bg-white text-ink'
-                                            }`}
-                                        >
-                                            <span className="font-mono font-bold">{rk.kode}</span>
-                                            {rk.nama && (
-                                                <span className={tema.teks3}>{rk.nama}</span>
-                                            )}
-                                            <span
-                                                className={
-                                                    gelap ? 'text-rose-300' : 'text-rose-700'
-                                                }
-                                            >
-                                                · {tag}
+                                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[var(--tv-ink)]">
+                                    {ruangKendala.slice(0, 6).map((rk) => {
+                                        const rincian = [
+                                            sinyalPerRuang.has(rk.id) ? 'sinyal' : null,
+                                            rk.terkunci > 0 ? `${rk.terkunci} terkunci` : null,
+                                            rk.terputus > 0 ? `${rk.terputus} putus` : null,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(', ');
+                                        return (
+                                            <span key={rk.id} className="font-mono">
+                                                <strong>{rk.kode}</strong>{' '}
+                                                <span className="text-[var(--tv-ink-2)]">
+                                                    ({rincian})
+                                                </span>
                                             </span>
+                                        );
+                                    })}
+                                    {ruangKendala.length > 6 && (
+                                        <span className="font-mono text-[var(--tv-ink-2)]">
+                                            +{ruangKendala.length - 6} ruang lainnya
                                         </span>
-                                    );
-                                })}
-                                {ruangKendala.length > 6 && (
-                                    <span
-                                        className={`font-mono text-xs font-semibold ${
-                                            gelap ? 'text-rose-300' : 'text-rose-700'
-                                        }`}
-                                    >
-                                        +{ruangKendala.length - 6} ruang lagi
-                                    </span>
-                                )}
+                                    )}
+                                </div>
                             </div>
                         )}
 
                         {potret.ruang.length === 0 ? (
                             <div className="px-4 py-8 text-center">
-                                <p className="text-lg font-semibold">
+                                <p className="text-base font-semibold text-[var(--tv-ink)]">
                                     {potret.keadaan === 'menunggu'
                                         ? 'Sesi ujian bersiap dimulai'
                                         : 'Belum ada sesi ujian yang sedang berjalan'}
                                 </p>
-                                <p className={`mx-auto mt-1.5 max-w-xl text-sm ${tema.teks3}`}>
+                                <p className="mx-auto mt-1 max-w-xl text-xs text-[var(--tv-ink-3)]">
                                     {potret.keadaan === 'menunggu'
-                                        ? 'Layar ini akan menampilkan seluruh ruang secara otomatis begitu sesi dimulai.'
-                                        : 'Layar siaga publik aktif. Pantau jadwal sesi berikutnya dan pengumuman panitia di bawah.'}
+                                        ? 'Daftar ruang ujian tampil otomatis begitu sesi dibuka oleh admin atau panitia.'
+                                        : 'Layar siaga publik aktif. Jadwal sesi berikutnya dan pengumuman panitia ditampilkan di bawah.'}
                                 </p>
                             </div>
                         ) : ruangTampil.length === 0 ? (
                             <div className="px-4 py-6 text-center">
-                                <p className="text-sm font-semibold">
-                                    Tidak ada ruang yang cocok dengan filter aktif
+                                <p className="text-sm font-medium text-[var(--tv-ink)]">
+                                    Tidak ada ruang pada filter ini
                                 </p>
                                 <button
                                     type="button"
                                     onClick={() => setFilterRuang('semua')}
-                                    className={`mt-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${tema.tombol}`}
+                                    className={`mt-2 ${kelasTombol}`}
                                 >
-                                    Tampilkan Semua Ruang
+                                    Tampilkan semua ruang
                                 </button>
                             </div>
                         ) : pakaiMarquee ? (
-                            <div className="tv-carousel-viewport relative w-full overflow-hidden py-0.5">
+                            <div className="tv-carousel-viewport relative w-full overflow-hidden">
                                 <div
                                     aria-hidden="true"
-                                    className={`pointer-events-none absolute inset-y-0 left-0 z-10 w-10 bg-gradient-to-r to-transparent ${tema.fadeKiri}`}
+                                    style={{
+                                        background:
+                                            'linear-gradient(to right, var(--tv-surface), transparent)',
+                                    }}
+                                    className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8"
                                 />
                                 <div
                                     aria-hidden="true"
-                                    className={`pointer-events-none absolute inset-y-0 right-0 z-10 w-10 bg-gradient-to-l to-transparent ${tema.fadeKanan}`}
+                                    style={{
+                                        background:
+                                            'linear-gradient(to left, var(--tv-surface), transparent)',
+                                    }}
+                                    className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8"
                                 />
                                 <div
                                     className={`tv-carousel-track ${jedaCarousel ? 'is-paused' : ''}`}
@@ -1212,20 +1018,18 @@ export default function Tv({
                                         } as CSSProperties
                                     }
                                 >
-                                    <div className="flex items-stretch gap-3 pr-3">
+                                    <div className="flex items-stretch gap-3 px-1.5">
                                         {ruangTampil.map((r) => (
                                             <KartuRuangTv
                                                 key={r.id}
                                                 ruang={r}
                                                 adaSinyal={sinyalPerRuang.has(r.id)}
-                                                gelap={gelap}
-                                                tema={tema}
                                                 ukuranMarquee
                                             />
                                         ))}
                                     </div>
                                     <div
-                                        className="flex items-stretch gap-3 pr-3"
+                                        className="flex items-stretch gap-3 px-1.5"
                                         aria-hidden="true"
                                     >
                                         {ruangTampil.map((r) => (
@@ -1233,8 +1037,6 @@ export default function Tv({
                                                 key={`dup-${r.id}`}
                                                 ruang={r}
                                                 adaSinyal={sinyalPerRuang.has(r.id)}
-                                                gelap={gelap}
-                                                tema={tema}
                                                 ukuranMarquee
                                             />
                                         ))}
@@ -1248,8 +1050,6 @@ export default function Tv({
                                         key={r.id}
                                         ruang={r}
                                         adaSinyal={sinyalPerRuang.has(r.id)}
-                                        gelap={gelap}
-                                        tema={tema}
                                         ukuranMarquee={false}
                                     />
                                 ))}
@@ -1257,424 +1057,268 @@ export default function Tv({
                         )}
                     </section>
 
-                    {/* BAND BAWAH: KPI + Progres Sesi + 3 Panel Informasi */}
-                    <section className="flex flex-1 flex-col gap-3.5" aria-label="Ringkasan dan Informasi Lainnya">
-                        {/* Baris 1: 4 Kartu KPI */}
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                            <article className={`flex items-center justify-between gap-3 rounded-2xl border p-4 ${tema.kartu}`}>
-                                <div>
-                                    <p className={`text-[11px] font-bold uppercase tracking-wider ${tema.teks3}`}>
-                                        Total Peserta
-                                    </p>
-                                    <p className="mt-1 font-mono text-3xl font-extrabold">
-                                        {potret.angka.peserta}
-                                    </p>
-                                    <p className={`mt-0.5 text-xs ${tema.teks3}`}>
-                                        Tersebar di {potret.ruang.length} ruang
-                                    </p>
-                                </div>
-                                <span className={`rounded-xl border px-3 py-1.5 font-mono text-xs font-semibold ${tema.kartuSub}`}>
-                                    {potret.angka.belum_mulai} belum mulai
-                                </span>
-                            </article>
-
-                            <article className={`flex items-center justify-between gap-3 rounded-2xl border p-4 ${tema.kartu}`}>
-                                <div>
-                                    <p className={`text-[11px] font-bold uppercase tracking-wider ${tema.teks3}`}>
-                                        Sedang Mengerjakan
-                                    </p>
-                                    <p className="mt-1 font-mono text-3xl font-extrabold text-sky-400">
-                                        {potret.angka.mengerjakan}
-                                    </p>
-                                    <p className={`mt-0.5 text-xs ${tema.teks3}`}>
-                                        Peserta aktif di ruang
-                                    </p>
-                                </div>
-                                <span
-                                    className={
-                                        'rounded-xl border px-3 py-1.5 font-mono text-xs font-bold ' +
-                                        (gelap
-                                            ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
-                                            : 'border-sky-300 bg-sky-50 text-sky-700')
-                                    }
-                                >
-                                    {persenMengerjakan}%
-                                </span>
-                            </article>
-
-                            <article className={`flex items-center justify-between gap-3 rounded-2xl border p-4 ${tema.kartu}`}>
-                                <div>
-                                    <p className={`text-[11px] font-bold uppercase tracking-wider ${tema.teks3}`}>
-                                        Sudah Selesai
-                                    </p>
-                                    <p className="mt-1 font-mono text-3xl font-extrabold text-emerald-400">
-                                        {potret.angka.selesai}
-                                    </p>
-                                    <p className={`mt-0.5 text-xs ${tema.teks3}`}>
-                                        Berita acara selesai: {potret.laporan.selesai}/{potret.laporan.total}
-                                    </p>
-                                </div>
-                                <span
-                                    className={
-                                        'rounded-xl border px-3 py-1.5 font-mono text-xs font-bold ' +
-                                        (gelap
-                                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                                            : 'border-emerald-300 bg-emerald-50 text-emerald-700')
-                                    }
-                                >
-                                    {persenSelesai}%
-                                </span>
-                            </article>
-
-                            <article
-                                className={
-                                    'flex items-center justify-between gap-3 rounded-2xl border p-4 ' +
-                                    (totalKendala > 0
-                                        ? gelap
-                                            ? 'border-rose-500/55 bg-rose-950/35'
-                                            : 'border-rose-300 bg-rose-50'
-                                        : tema.kartu)
-                                }
-                            >
-                                <div>
-                                    <p className={`text-[11px] font-bold uppercase tracking-wider ${tema.teks3}`}>
-                                        Terkunci / Putus
-                                    </p>
-                                    <p
-                                        className={
-                                            'mt-1 font-mono text-3xl font-extrabold ' +
-                                            (totalKendala > 0 ? 'text-rose-400' : tema.teks3)
-                                        }
-                                    >
-                                        {totalKendala}
-                                    </p>
-                                    <p className={`mt-0.5 text-xs ${tema.teks3}`}>
-                                        {potret.angka.terkunci} terkunci · {potret.angka.terputus}{' '}
-                                        terputus
-                                    </p>
-                                </div>
-                                <SparklineKendala nilai={riwayatKendala} gelap={gelap} />
-                            </article>
+                    {/* Bagian Bawah: Ringkasan Peserta + 3 Kolom Informasi */}
+                    <section
+                        className="grid grid-cols-2 divide-x divide-y divide-[var(--tv-line)] rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface)] lg:grid-cols-4 lg:divide-y-0"
+                        aria-label="Ringkasan Peserta"
+                    >
+                        <div className="px-4 py-3">
+                            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--tv-ink-3)]">
+                                Total peserta
+                            </p>
+                            <p className="mt-1 font-mono text-2xl font-bold text-[var(--tv-ink)] lg:text-3xl">
+                                {potret.angka.peserta}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--tv-ink-3)]">
+                                {potret.angka.belum_mulai} belum mulai
+                            </p>
                         </div>
 
-                        {/* Baris 2: Progres Sesi & Berita Acara Pengawas */}
-                        {potret.ada && (
-                            <div
-                                className={`grid grid-cols-1 gap-4 rounded-2xl border px-4 py-3 md:grid-cols-2 ${tema.kartu}`}
+                        <div className="px-4 py-3">
+                            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--tv-ink-3)]">
+                                Sedang mengerjakan
+                            </p>
+                            <p
+                                className="mt-1 font-mono text-2xl font-bold lg:text-3xl"
+                                style={{ color: 'var(--tv-accent)' }}
                             >
-                                <div>
-                                    <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
-                                        <span className="font-semibold">
-                                            Progres Penyelesaian Peserta ({judulSesi(potret.sesi)})
-                                        </span>
-                                        <span className="font-mono font-bold text-sky-400">
-                                            {persenSelesai}% selesai · {persenMengerjakan}% aktif
-                                        </span>
-                                    </div>
-                                    <div
-                                        className={`flex h-2 w-full overflow-hidden rounded-full ${tema.barBg}`}
-                                    >
-                                        <div
-                                            className="bg-emerald-500 transition-all"
-                                            style={{ width: `${persenSelesai}%` }}
-                                        />
-                                        <div
-                                            className="bg-sky-500 transition-all"
-                                            style={{ width: `${persenMengerjakan}%` }}
-                                        />
-                                    </div>
-                                </div>
+                                {potret.angka.mengerjakan}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--tv-ink-3)]">
+                                Aktif di {potret.ruang.length} ruang
+                            </p>
+                        </div>
 
-                                <div>
-                                    <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
-                                        <span className="font-semibold">
-                                            Kelengkapan Berita Acara Pengawas
-                                        </span>
-                                        <span className="font-mono font-bold text-emerald-400">
-                                            {potret.laporan.selesai} / {potret.laporan.total} ruang (
-                                            {persenBa}%)
-                                        </span>
-                                    </div>
-                                    <div
-                                        className={`flex h-2 w-full overflow-hidden rounded-full ${tema.barBg}`}
-                                    >
-                                        <div
-                                            className="bg-emerald-500 transition-all"
-                                            style={{ width: `${persenBa}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Baris 3: 3 Panel Informasi Bawah */}
-                        <div className="grid flex-1 grid-cols-1 gap-3.5 lg:grid-cols-12">
-                            {/* Panel 1: Sinyal Teknisi / Panitia */}
-                            <section
-                                className={
-                                    'flex flex-col rounded-2xl border p-4 lg:col-span-4 ' +
-                                    (sinyal.length > 0
-                                        ? gelap
-                                            ? 'border-rose-500/60 bg-rose-950/35'
-                                            : 'border-rose-300 bg-rose-50'
-                                        : tema.kartu)
-                                }
+                        <div className="px-4 py-3">
+                            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--tv-ink-3)]">
+                                Sudah selesai
+                            </p>
+                            <p
+                                className="mt-1 font-mono text-2xl font-bold lg:text-3xl"
+                                style={{ color: 'var(--tv-ok)' }}
                             >
-                                <div className="mb-2.5 flex items-center justify-between gap-2">
-                                    <h2
-                                        className={
-                                            'flex items-center gap-2 text-xs font-bold uppercase tracking-wider ' +
-                                            (sinyal.length > 0
-                                                ? gelap
-                                                    ? 'text-rose-300'
-                                                    : 'text-rose-700'
-                                                : 'opacity-80')
-                                        }
-                                    >
-                                        {sinyal.length > 0 && (
-                                            <span className="inline-block size-2 animate-ping rounded-full bg-rose-400" />
-                                        )}
-                                        Sinyal Teknisi / Panitia
-                                    </h2>
-                                    <span
-                                        className={
-                                            'rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ' +
-                                            (sinyal.length > 0
-                                                ? gelap
-                                                    ? 'bg-rose-500/25 text-rose-200'
-                                                    : 'bg-rose-100 text-rose-700'
-                                                : tema.kartuSub)
-                                        }
-                                    >
-                                        {sinyal.length} aktif
-                                    </span>
-                                </div>
+                                {potret.angka.selesai}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--tv-ink-3)]">
+                                Berita acara {potret.laporan.selesai}/{potret.laporan.total}
+                            </p>
+                        </div>
 
-                                {sinyal.length === 0 ? (
-                                    <div
-                                        className={
-                                            'flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed p-5 text-center ' +
-                                            (gelap
-                                                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
-                                                : 'border-emerald-300 bg-emerald-50 text-emerald-800')
-                                        }
-                                    >
-                                        <p className="text-sm font-bold">
-                                            Semua Ruang Terpantau Aman
-                                        </p>
-                                        <p className={`mt-1 text-xs ${tema.teks3}`}>
-                                            Tidak ada sinyal bantuan teknisi atau panitia yang
-                                            sedang aktif.
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <div className="space-y-2">
-                                        {sinyal.slice(0, 3).map((s) => (
-                                            <article
-                                                key={s.id}
-                                                className={
-                                                    'rounded-xl border px-3 py-2 ' +
-                                                    (gelap
-                                                        ? 'border-rose-500/40 bg-rose-500/10'
-                                                        : 'border-rose-300 bg-white')
-                                                }
-                                            >
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <p
-                                                        className={`truncate text-sm font-bold ${
-                                                            gelap
-                                                                ? 'text-rose-200'
-                                                                : 'text-rose-800'
-                                                        }`}
-                                                    >
-                                                        {s.ruang}
-                                                        {s.lokasi ? ` · ${s.lokasi}` : ''} —{' '}
-                                                        {s.label}
-                                                    </p>
-                                                    {s.jam && (
-                                                        <span
-                                                            className={`shrink-0 font-mono text-[11px] ${
-                                                                gelap
-                                                                    ? 'text-rose-300'
-                                                                    : 'text-rose-600'
-                                                            }`}
-                                                        >
-                                                            {s.jam}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                {(s.catatan || s.pelapor) && (
-                                                    <p
-                                                        className={`mt-0.5 truncate text-xs ${
-                                                            gelap
-                                                                ? 'text-rose-100/80'
-                                                                : 'text-ink-2'
-                                                        }`}
-                                                    >
-                                                        {[
-                                                            s.catatan,
-                                                            s.pelapor
-                                                                ? `Pelapor: ${s.pelapor}`
-                                                                : null,
-                                                        ]
-                                                            .filter(Boolean)
-                                                            .join(' · ')}
-                                                    </p>
-                                                )}
-                                            </article>
-                                        ))}
-                                        {sinyal.length > 3 && (
-                                            <p className="text-right font-mono text-[11px] text-rose-400">
-                                                +{sinyal.length - 3} sinyal lainnya menunggu
-                                                penanganan
-                                            </p>
-                                        )}
-                                    </div>
-                                )}
-                            </section>
-
-                            {/* Panel 2: Pengumuman Panitia */}
-                            <section
-                                className={`flex flex-col rounded-2xl border p-4 lg:col-span-4 ${tema.kartu}`}
+                        <div
+                            style={
+                                totalKendala > 0
+                                    ? { backgroundColor: 'var(--tv-bad-bg)' }
+                                    : undefined
+                            }
+                            className="px-4 py-3"
+                        >
+                            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--tv-ink-3)]">
+                                Terkunci / putus
+                            </p>
+                            <p
+                                className="mt-1 font-mono text-2xl font-bold lg:text-3xl"
+                                style={{
+                                    color: totalKendala > 0 ? 'var(--tv-bad)' : 'var(--tv-ink-3)',
+                                }}
                             >
-                                <div className="mb-2.5 flex items-center justify-between gap-2">
-                                    <h2 className="text-xs font-bold uppercase tracking-wider opacity-80">
-                                        Pengumuman Panitia
-                                    </h2>
-                                    <span
-                                        className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${tema.kartuSub}`}
-                                    >
-                                        {pengumuman.length} info
-                                    </span>
-                                </div>
-                                {pengumuman.length === 0 ? (
-                                    <p className={`text-sm ${tema.teks3}`}>
-                                        Tidak ada pengumuman aktif saat ini.
-                                    </p>
-                                ) : (
-                                    <div className="space-y-2.5">
-                                        {pengumuman.map((p) => (
-                                            <article
-                                                key={p.id}
-                                                className={
-                                                    'rounded-xl border px-3.5 py-2.5 ' +
-                                                    (p.nada === 'penting'
-                                                        ? gelap
-                                                            ? 'border-amber-500/50 bg-amber-500/10'
-                                                            : 'border-amber-300 bg-amber-50'
-                                                        : gelap
-                                                          ? 'border-sky-500/35 bg-sky-500/10'
-                                                          : 'border-sky-300 bg-sky-50')
-                                                }
-                                            >
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <p className="text-sm font-semibold">
-                                                        {p.judul}
-                                                    </p>
-                                                    {p.dibuat && (
-                                                        <span
-                                                            className={`shrink-0 font-mono text-[11px] ${tema.teks3}`}
-                                                        >
-                                                            {p.dibuat}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <p
-                                                    className={`mt-1 line-clamp-3 text-xs leading-relaxed ${tema.teks2}`}
-                                                >
-                                                    {p.isi}
-                                                </p>
-                                            </article>
-                                        ))}
-                                    </div>
-                                )}
-                            </section>
-
-                            {/* Panel 3: Sesi Berikutnya & QR Pantau HP */}
-                            <section
-                                className={`flex flex-col justify-between gap-3 rounded-2xl border p-4 lg:col-span-4 ${tema.kartu}`}
-                            >
-                                <div>
-                                    <div className="mb-2.5 flex items-center justify-between gap-2">
-                                        <h2 className="text-xs font-bold uppercase tracking-wider opacity-80">
-                                            Sesi Berikutnya
-                                        </h2>
-                                        <span
-                                            className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${tema.kartuSub}`}
-                                        >
-                                            {sesi_berikutnya.length} jadwal
-                                        </span>
-                                    </div>
-                                    {sesi_berikutnya.length === 0 ? (
-                                        <p className={`text-sm ${tema.teks3}`}>
-                                            Belum ada jadwal sesi berikutnya.
-                                        </p>
-                                    ) : (
-                                        <ul className="space-y-2">
-                                            {sesi_berikutnya.map((s) => (
-                                                <li
-                                                    key={s.id}
-                                                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${tema.kartuSub}`}
-                                                >
-                                                    <div className="min-w-0">
-                                                        <p className="truncate text-sm font-semibold">
-                                                            {s.mapel || s.ujian || 'Ujian'}
-                                                        </p>
-                                                        <p className={`text-xs ${tema.teks3}`}>
-                                                            {s.hari} · {s.label}
-                                                        </p>
-                                                    </div>
-                                                    <span className="shrink-0 font-mono text-xs font-bold text-sky-400">
-                                                        {s.jam}
-                                                    </span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    )}
-                                </div>
-
-                                {qrDataUrl && (
-                                    <div
-                                        className={`flex items-center gap-3 rounded-xl border border-dashed px-3 py-2 ${tema.kartuSub}`}
-                                    >
-                                        <img
-                                            src={qrDataUrl}
-                                            alt={`QR Pantau Publik /pantau/${slug}`}
-                                            className="h-12 w-12 shrink-0 rounded-md bg-white p-0.5"
-                                        />
-                                        <div className="min-w-0">
-                                            <p className="truncate text-xs font-semibold">
-                                                Pantau Cepat via HP
-                                            </p>
-                                            <p className={`truncate font-mono text-[11px] ${tema.teks3}`}>
-                                                /pantau/{slug}
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
-                            </section>
+                                {totalKendala}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--tv-ink-3)]">
+                                {potret.angka.terkunci} terkunci, {potret.angka.terputus} putus
+                            </p>
                         </div>
                     </section>
+
+                    <div className="grid flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
+                        {/* Sinyal Teknisi / Panitia */}
+                        <section
+                            style={
+                                sinyal.length > 0
+                                    ? {
+                                          backgroundColor: 'var(--tv-bad-bg)',
+                                          borderColor: 'var(--tv-bad)',
+                                      }
+                                    : undefined
+                            }
+                            className="flex flex-col rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface)] p-4 lg:col-span-4"
+                        >
+                            <div className="mb-3 flex items-baseline justify-between gap-2">
+                                <h2
+                                    className="font-display text-xs font-bold uppercase tracking-wider"
+                                    style={{
+                                        color:
+                                            sinyal.length > 0
+                                                ? 'var(--tv-bad)'
+                                                : 'var(--tv-ink-2)',
+                                    }}
+                                >
+                                    Sinyal teknisi &amp; panitia
+                                </h2>
+                                <span className="font-mono text-xs text-[var(--tv-ink-3)]">
+                                    {sinyal.length} aktif
+                                </span>
+                            </div>
+
+                            {sinyal.length === 0 ? (
+                                <p className="text-sm text-[var(--tv-ink-3)]">
+                                    Tidak ada sinyal teknisi atau panitia yang aktif saat ini.
+                                </p>
+                            ) : (
+                                <div className="space-y-2">
+                                    {sinyal.slice(0, 4).map((s) => (
+                                        <article
+                                            key={s.id}
+                                            style={{ borderColor: 'var(--tv-bad)' }}
+                                            className="rounded-lg border bg-[var(--tv-surface)] px-3 py-2"
+                                        >
+                                            <div className="flex items-baseline justify-between gap-2">
+                                                <p className="truncate text-sm font-semibold text-[var(--tv-ink)]">
+                                                    {s.ruang}
+                                                    {s.lokasi ? ` · ${s.lokasi}` : ''} · {s.label}
+                                                </p>
+                                                {s.jam && (
+                                                    <span className="shrink-0 font-mono text-[11px] text-[var(--tv-ink-3)]">
+                                                        {s.jam}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {(s.catatan || s.pelapor) && (
+                                                <p className="mt-0.5 truncate text-xs text-[var(--tv-ink-2)]">
+                                                    {[
+                                                        s.catatan,
+                                                        s.pelapor ? `Pelapor: ${s.pelapor}` : null,
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(' · ')}
+                                                </p>
+                                            )}
+                                        </article>
+                                    ))}
+                                    {sinyal.length > 4 && (
+                                        <p
+                                            className="text-right font-mono text-xs"
+                                            style={{ color: 'var(--tv-bad)' }}
+                                        >
+                                            +{sinyal.length - 4} sinyal lainnya menunggu
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                        </section>
+
+                        {/* Pengumuman Panitia */}
+                        <section className="flex flex-col rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface)] p-4 lg:col-span-4">
+                            <h2 className="font-display mb-3 text-xs font-bold uppercase tracking-wider text-[var(--tv-ink-2)]">
+                                Pengumuman panitia
+                            </h2>
+                            {pengumuman.length === 0 ? (
+                                <p className="text-sm text-[var(--tv-ink-3)]">
+                                    Belum ada pengumuman aktif saat ini.
+                                </p>
+                            ) : (
+                                <div className="space-y-2.5">
+                                    {pengumuman.map((p) => (
+                                        <article
+                                            key={p.id}
+                                            style={{
+                                                borderLeftColor:
+                                                    p.nada === 'penting'
+                                                        ? 'var(--tv-warn)'
+                                                        : 'var(--tv-accent)',
+                                            }}
+                                            className="rounded-lg border border-l-2 border-[var(--tv-line)] bg-[var(--tv-surface-2)] px-3 py-2.5"
+                                        >
+                                            <div className="flex items-baseline justify-between gap-2">
+                                                <p className="text-sm font-semibold text-[var(--tv-ink)]">
+                                                    {p.judul}
+                                                </p>
+                                                {p.dibuat && (
+                                                    <span className="shrink-0 font-mono text-[11px] text-[var(--tv-ink-3)]">
+                                                        {p.dibuat}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-[var(--tv-ink-2)]">
+                                                {p.isi}
+                                            </p>
+                                        </article>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+
+                        {/* Sesi Berikutnya & Tautan Pantau HP */}
+                        <section className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface)] p-4 lg:col-span-4">
+                            <div>
+                                <h2 className="font-display mb-3 text-xs font-bold uppercase tracking-wider text-[var(--tv-ink-2)]">
+                                    Sesi berikutnya
+                                </h2>
+                                {sesi_berikutnya.length === 0 ? (
+                                    <p className="text-sm text-[var(--tv-ink-3)]">
+                                        Belum ada jadwal sesi berikutnya.
+                                    </p>
+                                ) : (
+                                    <ul className="divide-y divide-[var(--tv-line)] rounded-lg border border-[var(--tv-line)] bg-[var(--tv-surface-2)]">
+                                        {sesi_berikutnya.map((s) => (
+                                            <li
+                                                key={s.id}
+                                                className="flex items-center justify-between gap-3 px-3 py-2"
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-sm font-semibold text-[var(--tv-ink)]">
+                                                        {s.mapel || s.ujian || 'Ujian'}
+                                                    </p>
+                                                    <p className="text-xs text-[var(--tv-ink-3)]">
+                                                        {s.hari} · {s.label}
+                                                    </p>
+                                                </div>
+                                                <span
+                                                    className="shrink-0 font-mono text-xs font-semibold"
+                                                    style={{ color: 'var(--tv-accent)' }}
+                                                >
+                                                    {s.jam}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
+
+                            {qrDataUrl && (
+                                <div className="flex items-center gap-3 border-t border-[var(--tv-line)] pt-3">
+                                    <img
+                                        src={qrDataUrl}
+                                        alt={`Kode QR menuju laman pantau publik /pantau/${slug}`}
+                                        width={48}
+                                        height={48}
+                                        className="h-12 w-12 shrink-0 rounded border border-[var(--tv-line)] bg-white p-0.5"
+                                    />
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-medium text-[var(--tv-ink)]">
+                                            Pantau melalui ponsel
+                                        </p>
+                                        <p className="truncate font-mono text-[11px] text-[var(--tv-ink-3)]">
+                                            /pantau/{slug}
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+                        </section>
+                    </div>
                 </main>
 
-                {/* Status Bawah */}
-                <footer
-                    className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-5 py-2 text-xs ${tema.footer}`}
-                >
-                    <span className="flex items-center gap-2">
-                        <span
-                            className={`inline-block size-2 rounded-full ${
-                                koneksiTertunda ? 'bg-amber-400' : 'bg-emerald-400'
-                            }`}
-                        />
+                <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--tv-line)] bg-[var(--tv-surface)] px-5 py-2 text-xs text-[var(--tv-ink-3)]">
+                    <span>
                         {galatKoneksi ? (
-                            <span className="text-amber-400">{galatKoneksi}</span>
+                            <span style={{ color: 'var(--tv-warn)' }}>{galatKoneksi}</span>
                         ) : (
                             <>
-                                Tersambung · diperbarui{' '}
-                                <span className="font-mono">{potret.diperbarui_jam}</span> · Berita
-                                acara selesai{' '}
-                                <span className="font-mono">
+                                {sedangMenyegarkan ? 'Menyegarkan' : 'Tersambung'} · diperbarui{' '}
+                                <span className="font-mono text-[var(--tv-ink-2)]">
+                                    {potret.diperbarui_jam}
+                                </span>{' '}
+                                · Berita acara selesai{' '}
+                                <span className="font-mono text-[var(--tv-ink-2)]">
                                     {potret.laporan.selesai}/{potret.laporan.total}
                                 </span>
                             </>

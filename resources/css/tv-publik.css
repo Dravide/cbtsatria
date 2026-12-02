@@ -1,4 +1,52 @@
-/* Carousel status ruang layar IFP / TV bergerak otomatis dari kiri ke kanan */
+/* Laman TV IFP publik: pakai palet resmi cbtsatria (Gelap dan Paper/Refract) + animasi carousel kiri ke kanan */
+
+.tv-ifp[data-tema='gelap'] {
+    --tv-bg: var(--gelap-paper, #12161f);
+    --tv-surface: var(--gelap-surface, #1a2029);
+    --tv-surface-2: var(--gelap-surface-2, #232b36);
+    --tv-line: var(--gelap-line, #39424f);
+    --tv-ink: var(--gelap-ink, #e2e8f1);
+    --tv-ink-2: var(--gelap-ink-2, #b3bdcc);
+    --tv-ink-3: var(--gelap-ink-3, #8b96a6);
+    --tv-accent: var(--gelap-accent, #7aa8f0);
+    --tv-accent-soft: var(--gelap-accent-soft, #1a2740);
+    --tv-ok: var(--gelap-ok, #6ecfa0);
+    --tv-ok-bg: var(--gelap-ok-bg, #122c22);
+    --tv-warn: var(--gelap-warn, #e0b062);
+    --tv-warn-bg: var(--gelap-warn-bg, #2e2413);
+    --tv-bad: var(--gelap-bad, #f08b93);
+    --tv-bad-bg: var(--gelap-bad-bg, #331a1d);
+    color-scheme: dark;
+}
+
+.tv-ifp[data-tema='terang'] {
+    --tv-bg: var(--color-paper, #eceff4);
+    --tv-surface: var(--color-surface, #ffffff);
+    --tv-surface-2: var(--color-surface-2, #e4e9f0);
+    --tv-line: var(--color-line, #d3d9e2);
+    --tv-ink: var(--color-ink, #161b24);
+    --tv-ink-2: var(--color-ink-2, #4a5565);
+    --tv-ink-3: #525d6d;
+    --tv-accent: var(--color-accent, #1e4fa3);
+    --tv-accent-soft: var(--color-accent-soft, #e3ebf9);
+    --tv-ok: var(--color-ok, #186b47);
+    --tv-ok-bg: var(--color-ok-bg, #e2f2e9);
+    --tv-warn: var(--color-warn, #8a5a06);
+    --tv-warn-bg: var(--color-warn-bg, #fbf0d9);
+    --tv-bad: var(--color-bad, #9b2530);
+    --tv-bad-bg: var(--color-bad-bg, #fae4e6);
+    color-scheme: light;
+}
+
+.tv-ifp button:not(:disabled),
+.tv-ifp a[href] {
+    cursor: pointer;
+}
+
+.tv-ifp button:disabled {
+    cursor: not-allowed;
+}
+
 @keyframes tv-marquee-ltr {
     0% {
         transform: translate3d(-50%, 0, 0);
@@ -24,5 +72,9 @@
 @media (prefers-reduced-motion: reduce) {
     .tv-carousel-viewport {
         overflow-x: auto !important;
+    }
+    .tv-carousel-track {
+        animation: none !important;
+        transform: none !important;
     }
 }
