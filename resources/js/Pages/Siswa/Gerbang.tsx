@@ -1,7 +1,8 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import KerangkaSiswa from '@/Layouts/KerangkaSiswa';
 import PemindaiQr, { bukaPengakuan } from '@/Components/PemindaiQr';
+import { escapeHtml, konfirmasi } from '@/Components/dialog';
 import { Field, kelasInput } from '@/Components/ui';
 import * as layar from '@/Components/layar';
 
@@ -54,6 +55,7 @@ export default function Gerbang({
     wajib_layar_penuh,
 }: Props) {
     const form = useForm({ token: '' });
+    const [mengonfirmasi, setMengonfirmasi] = useState(false);
 
     // Gunakan ref agar polling tidak memicu render ulang yang mengosongkan input token.
     const menyegar = useRef(false);
@@ -106,13 +108,86 @@ export default function Gerbang({
         };
     }, [menyegarSendiri]);
 
-    const kirim = (e: React.FormEvent) => {
+    const kirim = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        // requestFullscreen() wajib dipanggil dari gestur klik pengguna.
-        // Penolakan izin layar penuh tidak menahan pengiriman; pelanggaran dicatat di halaman pengerjaan.
-        if (wajib_layar_penuh) {
-            layar.minta();
+        if (form.processing || mengonfirmasi || (butuhToken && !ber_token)) {
+            return;
+        }
+
+        // Biarkan validasi server menangani token kosong langsung agar pesan galat tampil di kolom token.
+        if (butuhToken && form.data.token.trim() === '') {
+            form.post(`/siswa/ujian/${peserta.peserta_id}/gerbang`);
+
+            return;
+        }
+
+        const judulUjian = peserta.mapel ?? peserta.ujian ?? 'Ujian';
+        const subjudulUjian = [
+            peserta.ujian && peserta.ujian !== judulUjian ? peserta.ujian : null,
+            peserta.event,
+            peserta.paket ? `Paket ${peserta.paket}` : null,
+        ]
+            .filter(Boolean)
+            .join(' · ');
+
+        const infoSoal =
+            peserta.jumlah_soal !== null && peserta.jumlah_soal !== undefined
+                ? `${peserta.jumlah_soal} soal`
+                : '—';
+        const labelWaktu = melanjutkan && sisa_detik !== null ? 'Sisa waktu' : 'Durasi';
+        const nilaiWaktu =
+            melanjutkan && sisa_detik !== null
+                ? formatSisa(sisa_detik)
+                : peserta.durasi
+                  ? `${peserta.durasi} menit`
+                  : '—';
+
+        const catatan = melanjutkan
+            ? 'Jawaban Anda yang sudah tersimpan tetap aman. Waktu ujian terus berjalan hingga selesai.'
+            : 'Waktu ujian akan langsung berjalan setelah Anda menekan tombol mulai. Pastikan koneksi stabil dan tidak berpindah tab atau aplikasi.';
+        const catatanLayarPenuh = wajib_layar_penuh
+            ? ' Mode layar penuh akan diaktifkan.'
+            : '';
+
+        const html = `
+            <div class="swal-cbt-detail">
+                <div>
+                    <p class="swal-cbt-ujian">${escapeHtml(judulUjian)}</p>
+                    ${subjudulUjian ? `<p class="swal-cbt-subjudul">${escapeHtml(subjudulUjian)}</p>` : ''}
+                </div>
+                <div class="swal-cbt-ringkasan">
+                    <div class="swal-cbt-stat">
+                        <span class="swal-cbt-stat-label">Jumlah soal</span>
+                        <span class="swal-cbt-stat-nilai">${escapeHtml(infoSoal)}</span>
+                    </div>
+                    <div class="swal-cbt-stat swal-cbt-stat--accent">
+                        <span class="swal-cbt-stat-label">${labelWaktu}</span>
+                        <span class="swal-cbt-stat-nilai">${escapeHtml(nilaiWaktu)}</span>
+                    </div>
+                </div>
+                <p class="swal-cbt-catatan">${escapeHtml(catatan + catatanLayarPenuh)}</p>
+            </div>
+        `;
+
+        setMengonfirmasi(true);
+        const lanjut = await konfirmasi({
+            judul: melanjutkan ? 'Lanjutkan ujian sekarang?' : 'Mulai ujian sekarang?',
+            html,
+            ikon: 'question',
+            labelYa: melanjutkan ? 'Ya, lanjutkan ujian' : 'Ya, mulai ujian',
+            labelTidak: 'Batal',
+            // requestFullscreen() wajib dipanggil sinkron dari gestur klik tombol Ya.
+            sebelumYa: () => {
+                if (wajib_layar_penuh) {
+                    layar.minta();
+                }
+            },
+        });
+        setMengonfirmasi(false);
+
+        if (!lanjut) {
+            return;
         }
 
         // Validasi presensi, sesi, dan token dilakukan penuh di server.
@@ -155,7 +230,7 @@ export default function Gerbang({
                         <button
                             type="submit"
                             form="gerbang-mulai"
-                            disabled={form.processing || (butuhToken && !ber_token)}
+                            disabled={form.processing || mengonfirmasi || (butuhToken && !ber_token)}
                             className="tombol tombol--pri w-full"
                         >
                             {labelTombol}

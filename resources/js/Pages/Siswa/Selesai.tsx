@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import KerangkaSiswa from '@/Layouts/KerangkaSiswa';
+import { escapeHtml, konfirmasi } from '@/Components/dialog';
 import { Peringatan } from '@/Components/ui';
 
 /**
@@ -85,8 +86,109 @@ type Props = {
 
 export default function Selesai({ peserta, selesai, attempt, progres, belum_terjawab }: Props) {
     const [mengirim, setMengirim] = useState(false);
+    const [mengonfirmasi, setMengonfirmasi] = useState(false);
+    const [sisaDetik, setSisaDetik] = useState(attempt.sisa_detik);
+    const [sisaMinimal, setSisaMinimal] = useState(attempt.sisa_minimal_detik);
 
-    const kumpulkan = () => {
+    useEffect(() => {
+        setSisaDetik(attempt.sisa_detik);
+        setSisaMinimal(attempt.sisa_minimal_detik);
+    }, [attempt.id, attempt.sisa_detik, attempt.sisa_minimal_detik]);
+
+    useEffect(() => {
+        if (selesai || attempt.sisa_detik <= 0) {
+            return;
+        }
+
+        const timer = window.setInterval(() => {
+            setSisaDetik((v) => {
+                if (v <= 1) {
+                    window.clearInterval(timer);
+                    router.reload();
+
+                    return 0;
+                }
+
+                return v - 1;
+            });
+            setSisaMinimal((v) => Math.max(0, v - 1));
+        }, 1000);
+
+        return () => window.clearInterval(timer);
+    }, [selesai, attempt.id, attempt.sisa_detik]);
+
+    const belumBolehKumpul = sisaMinimal > 0;
+
+    const kumpulkan = async () => {
+        if (mengirim || mengonfirmasi || belumBolehKumpul) {
+            return;
+        }
+
+        const judulUjian = peserta.mapel ?? peserta.ujian ?? 'Ujian';
+        const subjudulUjian = [
+            peserta.ujian && peserta.ujian !== judulUjian ? peserta.ujian : null,
+            peserta.ruang ? `Ruang ${peserta.ruang}` : null,
+        ]
+            .filter(Boolean)
+            .join(' · ');
+
+        const adaKosongDialog = progres.kosong > 0;
+        const adaRaguDialog = progres.ditandai > 0;
+        const nomorKosong = belum_terjawab.map((b) => b.nomor);
+        const ringkasanNomorKosong =
+            nomorKosong.length <= 12
+                ? daftarNomor(nomorKosong)
+                : `${nomorKosong.slice(0, 10).join(', ')}, dan ${nomorKosong.length - 10} lainnya`;
+
+        const catatanStatus = adaKosongDialog
+            ? `<div class="swal-cbt-catatan swal-cbt-catatan--warn">Masih ada <b>${progres.kosong} soal</b> yang belum dikerjakan${nomorKosong.length > 0 ? ` (nomor ${escapeHtml(ringkasanNomorKosong)})` : ''}.</div>`
+            : adaRaguDialog
+              ? `<div class="swal-cbt-catatan swal-cbt-catatan--warn">Semua <b>${progres.total} soal</b> sudah dikerjakan, namun masih ada <b>${progres.ditandai} soal</b> yang ditandai ragu.</div>`
+              : `<div class="swal-cbt-catatan swal-cbt-catatan--ok">Semua <b>${progres.total} soal</b> sudah dikerjakan dan tidak ada yang ditandai ragu.</div>`;
+
+        const html = `
+            <div class="swal-cbt-detail">
+                <div>
+                    <p class="swal-cbt-ujian">${escapeHtml(judulUjian)}</p>
+                    ${subjudulUjian ? `<p class="swal-cbt-subjudul">${escapeHtml(subjudulUjian)}</p>` : ''}
+                </div>
+                <div class="swal-cbt-ringkasan">
+                    <div class="swal-cbt-stat swal-cbt-stat--ok">
+                        <span class="swal-cbt-stat-label">Sudah dikerjakan</span>
+                        <span class="swal-cbt-stat-nilai">${progres.terjawab} / ${progres.total} soal</span>
+                    </div>
+                    <div class="swal-cbt-stat ${adaKosongDialog ? 'swal-cbt-stat--warn' : ''}">
+                        <span class="swal-cbt-stat-label">Belum dikerjakan</span>
+                        <span class="swal-cbt-stat-nilai">${progres.kosong} soal</span>
+                    </div>
+                    <div class="swal-cbt-stat ${adaRaguDialog ? 'swal-cbt-stat--warn' : ''}">
+                        <span class="swal-cbt-stat-label">Ditandai ragu</span>
+                        <span class="swal-cbt-stat-nilai">${progres.ditandai} soal</span>
+                    </div>
+                    <div class="swal-cbt-stat swal-cbt-stat--accent">
+                        <span class="swal-cbt-stat-label">Sisa waktu</span>
+                        <span class="swal-cbt-stat-nilai">${escapeHtml(formatSisa(sisaDetik))}</span>
+                    </div>
+                </div>
+                ${catatanStatus}
+                <p class="swal-cbt-catatan">Setelah dikumpulkan, jawaban tidak dapat diubah lagi.</p>
+            </div>
+        `;
+
+        setMengonfirmasi(true);
+        const lanjut = await konfirmasi({
+            judul: 'Kumpulkan jawaban ujian?',
+            html,
+            ikon: adaKosongDialog ? 'warning' : 'question',
+            labelYa: 'Ya, kumpulkan jawaban',
+            labelTidak: 'Periksa kembali',
+        });
+        setMengonfirmasi(false);
+
+        if (!lanjut) {
+            return;
+        }
+
         setMengirim(true);
 
         // Bukan `router.post` dengan `preserveScroll` dan bukan `useForm`:
@@ -173,14 +275,12 @@ export default function Selesai({ peserta, selesai, attempt, progres, belum_terj
 
     /* ------------------------------------------------------------ Plate 26 */
 
-    const menitSisa = Math.floor(attempt.sisa_detik / 60);
+    const menitSisa = Math.floor(sisaDetik / 60);
     const adaKosong = belum_terjawab.length > 0;
 
     // Batas waktu MINIMAL. Server tetap menegakkannya di
     // `MesinUjian::kumpulkan()`; angka ini hanya supaya tombolnya tidak
     // menawarkan sesuatu yang akan ditolak.
-    const sisaMinimal = attempt.sisa_minimal_detik;
-    const belumBolehKumpul = sisaMinimal > 0;
     const menitMinimalTersisa = Math.ceil(sisaMinimal / 60);
 
     return (
@@ -190,19 +290,21 @@ export default function Selesai({ peserta, selesai, attempt, progres, belum_terj
             kiri={<span className="truncate text-[12px] text-ink-2">Selesai ujian</span>}
             kanan={
                 <span className="angka border border-line-2 bg-surface-2 px-2 py-0.5 text-[12px] text-ink-2">
-                    {formatSisa(attempt.sisa_detik)}
+                    {formatSisa(sisaDetik)}
                 </span>
             }
             aksiBawah={
                 <div className="space-y-1.5">
                     <button
                         type="button"
-                        onClick={kumpulkan}
+                        onClick={() => {
+                            void kumpulkan();
+                        }}
                         // Tombol MATI, bukan disembunyikan, selama waktu
                         // minimal belum terpenuhi - alasan yang sama dengan
                         // tombol gerbang yang mati: siswa harus tahu bahwa
                         // yang menahan adalah waktu, bukan haknya.
-                        disabled={mengirim || belumBolehKumpul}
+                        disabled={mengirim || mengonfirmasi || belumBolehKumpul}
                         className="tombol tombol--pri w-full"
                     >
                         {mengirim

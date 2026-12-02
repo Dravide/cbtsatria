@@ -87,9 +87,24 @@ function kelasPopup(nada: Nada): KelasPopup {
     return { ...KELAS, popup };
 }
 
+/** Escape karakter HTML sebelum menyisipkan teks dinamis ke opsi `html` dialog. */
+export function escapeHtml(teks: string): string {
+    return teks
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 export type OpsiKonfirmasi = {
     judul: string;
     pesan?: string;
+    /** Markup HTML terstruktur (pastikan teks dinamis sudah di-escape lewat `escapeHtml`). */
+    html?: string;
+    ikon?: 'warning' | 'question' | 'info';
+    /** Dipanggil sinkron pada klik tombol Ya (mis. untuk `requestFullscreen()`). */
+    sebelumYa?: () => void;
     /** Kata tombol yang menyetujui. Sebut AKIBATNYA, bukan "OK". */
     labelYa?: string;
     labelTidak?: string;
@@ -112,6 +127,9 @@ export type OpsiKonfirmasi = {
 export async function konfirmasi({
     judul,
     pesan,
+    html,
+    ikon,
+    sebelumYa,
     labelYa = 'Lanjutkan',
     labelTidak = 'Batal',
     nada = 'tanya',
@@ -120,11 +138,18 @@ export async function konfirmasi({
         ...DASAR,
         customClass: kelasPopup(nada),
         title: judul,
-        text: pesan,
-        icon: nada === 'bahaya' ? 'warning' : undefined,
+        ...(html !== undefined ? { html } : { text: pesan }),
+        icon: ikon ?? (nada === 'bahaya' ? 'warning' : undefined),
         showCancelButton: true,
         confirmButtonText: labelYa,
         cancelButtonText: labelTidak,
+        ...(sebelumYa
+            ? {
+                  preConfirm: () => {
+                      sebelumYa();
+                  },
+              }
+            : {}),
     });
 
     return hasil.isConfirmed;
