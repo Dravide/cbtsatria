@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { tanyaTeks } from '@/Components/dialog';
 import { Chip, Kotak, Tombol, TombolTautan, kelasInput } from '@/Components/ui';
@@ -25,9 +25,72 @@ type Props = {
     };
 };
 
+const SELANG_SEGARKAN_MS = 5_000;
+
 export default function MonitoringTerkunci({ event, baris, angka }: Props) {
     const [cari, setCari] = useState('');
     const [memproses, setMemproses] = useState(false);
+    const [autoSegar, setAutoSegar] = useState(true);
+    const [menyegarkan, setMenyegarkan] = useState(false);
+    const [diperbaruiPada, setDiperbaruiPada] = useState(() =>
+        new Date().toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+        }),
+    );
+    const sedangMenyegarRef = useRef(false);
+
+    const segarkanSekarang = useCallback(() => {
+        if (sedangMenyegarRef.current || memproses) {
+            return;
+        }
+
+        sedangMenyegarRef.current = true;
+        setMenyegarkan(true);
+
+        router.reload({
+            only: ['baris', 'angka'],
+            onSuccess: () => {
+                setDiperbaruiPada(
+                    new Date().toLocaleTimeString('id-ID', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                    }),
+                );
+            },
+            onFinish: () => {
+                sedangMenyegarRef.current = false;
+                setMenyegarkan(false);
+            },
+        });
+    }, [memproses]);
+
+    useEffect(() => {
+        if (!autoSegar) {
+            return;
+        }
+
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                segarkanSekarang();
+            }
+        }, SELANG_SEGARKAN_MS);
+
+        const saatTerlihat = () => {
+            if (document.visibilityState === 'visible') {
+                segarkanSekarang();
+            }
+        };
+
+        document.addEventListener('visibilitychange', saatTerlihat);
+
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', saatTerlihat);
+        };
+    }, [autoSegar, segarkanSekarang]);
 
     const bukaSemua = async () => {
         const alasan = await tanyaTeks({
@@ -110,13 +173,32 @@ export default function MonitoringTerkunci({ event, baris, angka }: Props) {
 
             <div className="mb-3">
                 <Kotak>
-                    <input
-                        type="search"
-                        value={cari}
-                        onChange={(e) => setCari(e.target.value)}
-                        placeholder="Cari nama siswa, ruang (R-01), sesi, atau mapel..."
-                        className={kelasInput + ' max-w-md'}
-                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <input
+                            type="search"
+                            value={cari}
+                            onChange={(e) => setCari(e.target.value)}
+                            placeholder="Cari nama siswa, ruang (R-01), sesi, atau mapel..."
+                            className={kelasInput + ' max-w-md'}
+                        />
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-3">
+                            <span className="font-mono text-[11px]">
+                                Diperbarui {diperbaruiPada}
+                            </span>
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-wf border border-line bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-ink-2">
+                                <input
+                                    type="checkbox"
+                                    checked={autoSegar}
+                                    onChange={(e) => setAutoSegar(e.target.checked)}
+                                    className="rounded border-line-2 text-accent"
+                                />
+                                Otomatis (5d)
+                            </label>
+                            <Tombol onClick={segarkanSekarang} disabled={menyegarkan || memproses}>
+                                {menyegarkan ? 'Menyegarkan...' : 'Segarkan'}
+                            </Tombol>
+                        </div>
+                    </div>
                 </Kotak>
             </div>
 

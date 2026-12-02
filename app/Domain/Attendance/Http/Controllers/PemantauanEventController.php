@@ -570,18 +570,72 @@ class PemantauanEventController
     {
         Gate::authorize('view', $event);
 
-        $ruangan = $this->ruangan($event);
-        $attempt = $this->attemptTerakhir($ruangan->flatMap->participants->pluck('id'));
-        $daftar = $this->daftarTerkunci($ruangan, $attempt);
+        $daftar = $this->daftarTerkunciLangsung($event);
 
         return Inertia::render('Admin/Event/MonitoringTerkunci', [
             'event' => $this->ringkas($event),
             'baris' => $daftar,
             'angka' => [
                 'terkunci' => count($daftar),
-                'ruang_terdampak' => collect($daftar)->pluck('ruang_id')->unique()->count(),
+                'ruang_terdampak' => collect($daftar)->pluck('ruang_id')->filter()->unique()->count(),
             ],
         ]);
+    }
+
+    /**
+     * Ambil daftar peserta terkunci langsung lewat indeks `(school_id, status)` pada `exam_attempts`
+     * agar pembaruan berkala di laman Siswa Terkunci tidak memuat seluruh peserta event.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function daftarTerkunciLangsung(SchoolEvent $event): array
+    {
+        $terkunci = ExamAttempt::query()
+            ->where('status', ExamAttempt::STATUS_DIKUNCI)
+            ->whereHas('penempatan.exam', fn ($q) => $q->where('event_id', $event->id))
+            ->whereNotExists(function ($q): void {
+                $q->selectRaw('1')
+                    ->from('exam_attempts as lebih_baru')
+                    ->whereColumn('lebih_baru.exam_participant_id', 'exam_attempts.exam_participant_id')
+                    ->whereColumn('lebih_baru.attempt_number', '>', 'exam_attempts.attempt_number');
+            })
+            ->with([
+                'penempatan:id,exam_id,student_id,exam_session_id,exam_session_room_id',
+                'penempatan.student:id,name',
+                'penempatan.session:id,exam_id,session_number',
+                'penempatan.session.exam:id,title,subject_id',
+                'penempatan.session.exam.subject:id,name',
+                'penempatan.room:id,event_room_id',
+                'penempatan.room.eventRoom:id,room_id',
+                'penempatan.room.eventRoom.room:id,code',
+            ])
+            ->orderByDesc('locked_at')
+            ->orderByDesc('id')
+            ->get();
+
+        return $terkunci
+            ->map(function (ExamAttempt $att): ?array {
+                $p = $att->penempatan;
+
+                if ($p === null) {
+                    return null;
+                }
+
+                return [
+                    'peserta_id' => $p->id,
+                    'nama' => $p->student?->name ?? 'Peserta',
+                    'ruang_id' => $p->exam_session_room_id,
+                    'ruang' => $p->room?->eventRoom?->room?->code ?? 'R-?',
+                    'sesi' => $p->session?->label() ?? '—',
+                    'ujian' => $p->session?->exam?->subject?->name ?? $p->session?->exam?->title,
+                    'alasan' => $att->lock_reason,
+                    'pelanggaran' => (int) $att->violation_count,
+                    'dikunci_jam' => $att->locked_at?->format('H:i:s'),
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     /**
