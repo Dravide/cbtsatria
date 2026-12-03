@@ -10,57 +10,56 @@ use Illuminate\Support\Facades\Schema;
  */
 return new class extends Migration
 {
+    /** @var array<string, array<string, array<int, string>>> */
+    private const INDEKS = [
+        'school_events' => [
+            'event_jadwal_status_idx' => ['status', 'start_at', 'end_at'],
+        ],
+        'exam_sessions' => [
+            'sesi_kedaluwarsa_idx' => ['status', 'hard_end_at'],
+            'sesi_sekolah_jadwal_idx' => ['school_id', 'status', 'access_opens_at'],
+        ],
+        'exam_participants' => [
+            'peserta_siswa_status_idx' => ['school_id', 'student_id', 'status'],
+            'peserta_ruang_status_idx' => ['school_id', 'exam_session_room_id', 'status'],
+            'peserta_siswa_idx' => ['student_id'],
+        ],
+        'exam_attempts' => [
+            'attempt_status_denyut_idx' => ['school_id', 'status', 'last_heartbeat_at'],
+            'attempt_peserta_idx' => ['exam_participant_id', 'attempt_number'],
+        ],
+        'attendance_records' => [
+            'kehadiran_peserta_idx' => ['exam_participant_id'],
+        ],
+    ];
+
     public function up(): void
     {
-        Schema::table('school_events', function (Blueprint $table) {
-            $table->index(['status', 'start_at', 'end_at'], 'event_jadwal_status_idx');
-        });
+        foreach (self::INDEKS as $tabel => $daftar) {
+            foreach ($daftar as $nama => $kolom) {
+                if (Schema::hasIndex($tabel, $nama) || Schema::hasIndex($tabel, $kolom)) {
+                    continue;
+                }
 
-        Schema::table('exam_sessions', function (Blueprint $table) {
-            $table->index(['status', 'hard_end_at'], 'sesi_kedaluwarsa_idx');
-            $table->index(['school_id', 'status', 'access_opens_at'], 'sesi_sekolah_jadwal_idx');
-        });
-
-        Schema::table('exam_participants', function (Blueprint $table) {
-            $table->index(['school_id', 'student_id', 'status'], 'peserta_siswa_status_idx');
-            $table->index(['school_id', 'exam_session_room_id', 'status'], 'peserta_ruang_status_idx');
-            $table->index(['student_id'], 'peserta_siswa_idx');
-        });
-
-        Schema::table('exam_attempts', function (Blueprint $table) {
-            $table->index(['school_id', 'status', 'last_heartbeat_at'], 'attempt_status_denyut_idx');
-            $table->index(['exam_participant_id', 'attempt_number'], 'attempt_peserta_idx');
-        });
-
-        Schema::table('attendance_records', function (Blueprint $table) {
-            $table->index(['exam_participant_id'], 'kehadiran_peserta_idx');
-        });
+                Schema::table($tabel, function (Blueprint $table) use ($kolom, $nama): void {
+                    $table->index($kolom, $nama);
+                });
+            }
+        }
     }
 
     public function down(): void
     {
-        Schema::table('attendance_records', function (Blueprint $table) {
-            $table->dropIndex('kehadiran_peserta_idx');
-        });
+        foreach (array_reverse(self::INDEKS, true) as $tabel => $daftar) {
+            foreach (array_reverse(array_keys($daftar)) as $nama) {
+                if (! Schema::hasIndex($tabel, $nama)) {
+                    continue;
+                }
 
-        Schema::table('exam_attempts', function (Blueprint $table) {
-            $table->dropIndex('attempt_peserta_idx');
-            $table->dropIndex('attempt_status_denyut_idx');
-        });
-
-        Schema::table('exam_participants', function (Blueprint $table) {
-            $table->dropIndex('peserta_siswa_idx');
-            $table->dropIndex('peserta_ruang_status_idx');
-            $table->dropIndex('peserta_siswa_status_idx');
-        });
-
-        Schema::table('exam_sessions', function (Blueprint $table) {
-            $table->dropIndex('sesi_sekolah_jadwal_idx');
-            $table->dropIndex('sesi_kedaluwarsa_idx');
-        });
-
-        Schema::table('school_events', function (Blueprint $table) {
-            $table->dropIndex('event_jadwal_status_idx');
-        });
+                Schema::table($tabel, function (Blueprint $table) use ($nama): void {
+                    $table->dropIndex($nama);
+                });
+            }
+        }
     }
 };
