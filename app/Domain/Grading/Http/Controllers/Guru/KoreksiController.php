@@ -166,14 +166,14 @@ class KoreksiController
             $kueriAntrean,
             $request,
             cariDi: [],
-            bolehDiurut: ['id'],
+            bolehDiurut: ['student_answers.id'],
             // Tanpa penyaring: saringan "belum dinilai" menuntut kolom yang
             // tidak ada di `student_answers`, dan TabelQuery menyaring dengan
             // kesamaan kolom. Yang benar-benar menyaring status adalah
-            // `whereNotIn` pada daftar antrean di `berikutnya()` - satu
-            // tempat, sama dengan yang dipakai tombol "lanjut".
-            urutBawaan: 'id',
+            // `LEFT JOIN essay_gradings` pada daftar antrean & `berikutnya()`.
+            urutBawaan: 'student_answers.id',
             arahBawaan: 'asc',
+            kunciStabil: 'student_answers.id',
         );
 
         // Satu kueri untuk seluruh koreksi di halaman ini, bukan satu per
@@ -191,9 +191,14 @@ class KoreksiController
         $sisaId = $kelasFilterIds === []
             ? []
             : $this->jawabanUraian($ujian, $kelasFilterIds)
-                ->whereNotIn('id', EssayGrading::query()->select('student_answer_id'))
-                ->orderBy('id')
-                ->pluck('id')
+                ->setEagerLoads([])
+                ->leftJoin('essay_gradings', function ($join): void {
+                    $join->on('essay_gradings.student_answer_id', '=', 'student_answers.id')
+                        ->on('essay_gradings.school_id', '=', 'student_answers.school_id');
+                })
+                ->whereNull('essay_gradings.id')
+                ->orderBy('student_answers.id')
+                ->pluck('student_answers.id')
                 ->map(fn ($id) => (int) $id)
                 ->all();
 
@@ -424,8 +429,10 @@ class KoreksiController
 
         // Hanya id jawaban uraian MILIK ujian dan kelas yang diampu guru ini, terurut seperti antreannya.
         $jawabanIds = $this->jawabanUraian($ujian, $kelasDiampuIds)
-            ->whereIn('id', array_map('intval', $data['jawaban']))
-            ->pluck('id')
+            ->setEagerLoads([])
+            ->whereIn('student_answers.id', array_map('intval', $data['jawaban']))
+            ->orderBy('student_answers.id')
+            ->pluck('student_answers.id')
             ->map(fn ($id) => (int) $id)
             ->all();
 
@@ -501,7 +508,11 @@ class KoreksiController
         // Id yang SAH dibatasi ke jawaban uraian ujian dan kelas yang diampu guru ini. Tanpa penyaringan
         // ini, kiriman yang mengarang id jawaban ujian/kelas lain akan tersimpan
         // lewat jalur yang tidak memeriksa kepemilikannya.
-        $idSah = $this->jawabanUraian($ujian, $kelasDiampuIds)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $idSah = $this->jawabanUraian($ujian, $kelasDiampuIds)
+            ->setEagerLoads([])
+            ->pluck('student_answers.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
 
         $tersimpan = 0;
         $gagal = 0;
@@ -577,28 +588,18 @@ class KoreksiController
      */
     private function jawabanUraian(Exam $ujian, ?array $kelasIds = null)
     {
-        return StudentAnswer::query()
-            ->whereHas('butir', fn ($q) => $q
-                // Ujiannya disaring lewat SNAPSHOT soalnya, bukan lewat
-                // `attempt_questions`: tabel itu menyimpan `exam_question_id`,
-                // dan tidak punya `exam_id` sama sekali - menyaring `exam_id`
-                // di sana bukan sekadar salah, ia galat SQL yang muncul hanya
-                // saat Guru pertama kali mengoreksi.
-                ->whereHas('soal', fn ($s) => $s
-                    ->where('exam_id', $ujian->id)
-                    ->where('jenis', 'uraian')))
-            ->when($kelasIds !== null, function (Builder $q) use ($kelasIds): void {
-                if ($kelasIds === []) {
-                    $q->whereRaw('1 = 0');
-
-                    return;
-                }
-
-                $q->whereHas(
-                    'butir.attempt.penempatan.pesertaEvent',
-                    fn (Builder $p) => $p->whereIn('class_id', $kelasIds),
-                );
+        $query = StudentAnswer::query()
+            ->join('attempt_questions', function ($join): void {
+                $join->on('attempt_questions.id', '=', 'student_answers.attempt_question_id')
+                    ->on('attempt_questions.school_id', '=', 'student_answers.school_id');
             })
+            ->join('exam_questions', function ($join): void {
+                $join->on('exam_questions.id', '=', 'attempt_questions.exam_question_id')
+                    ->on('exam_questions.school_id', '=', 'attempt_questions.school_id');
+            })
+            ->where('exam_questions.exam_id', $ujian->id)
+            ->where('exam_questions.jenis', 'uraian')
+            ->select('student_answers.*')
             ->with([
                 'butir:id,exam_attempt_id,exam_question_id,display_order',
                 'butir.soal:id,exam_id,judul,jenis,bobot,rubrik_json',
@@ -610,8 +611,30 @@ class KoreksiController
                 'butir.attempt.penempatan.pesertaEvent:id,student_id,class_id',
                 'butir.attempt.penempatan.pesertaEvent.student:id,name',
                 'butir.attempt.penempatan.pesertaEvent.kelas:id,name',
-            ])
-            ->orderBy('id');
+            ]);
+
+        if ($kelasIds !== null) {
+            if ($kelasIds === []) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            $query
+                ->join('exam_attempts', function ($join): void {
+                    $join->on('exam_attempts.id', '=', 'attempt_questions.exam_attempt_id')
+                        ->on('exam_attempts.school_id', '=', 'attempt_questions.school_id');
+                })
+                ->join('exam_participants', function ($join): void {
+                    $join->on('exam_participants.id', '=', 'exam_attempts.exam_participant_id')
+                        ->on('exam_participants.school_id', '=', 'exam_attempts.school_id');
+                })
+                ->join('event_participants', function ($join): void {
+                    $join->on('event_participants.id', '=', 'exam_participants.event_participant_id')
+                        ->on('event_participants.school_id', '=', 'exam_participants.school_id');
+                })
+                ->whereIn('event_participants.class_id', $kelasIds);
+        }
+
+        return $query;
     }
 
     /** Satu baris antrean. */
@@ -877,42 +900,31 @@ class KoreksiController
             return null;
         }
 
-        $sudah = EssayGrading::query()->select('student_answer_id');
-
-        // Ujiannya disaring lewat snapshot soal - lihat catatan di
-        // `jawabanUraian()`. Kedua kueri di bawah memakai penyaring yang sama
-        // persis, karena "berikutnya" yang memakai cakupan berbeda dari
-        // daftarnya akan mengarahkan Guru ke jawaban ujian lain.
-        $dalamUjian = fn ($q) => $q->whereHas('soal', fn ($s) => $s
-            ->where('exam_id', $ujian->id)
-            ->where('jenis', 'uraian'));
-
-        $kueri = StudentAnswer::query()
-            ->whereHas('butir', $dalamUjian)
-            ->when($kelasIds !== null, function (Builder $q) use ($kelasIds): void {
-                if ($kelasIds === []) {
-                    $q->whereRaw('1 = 0');
-
-                    return;
-                }
-
-                $q->whereHas(
-                    'butir.attempt.penempatan.pesertaEvent',
-                    fn (Builder $p) => $p->whereIn('class_id', $kelasIds),
-                );
+        $kueri = $this->jawabanUraian($ujian, $kelasIds)
+            ->setEagerLoads([])
+            ->leftJoin('essay_gradings', function ($join): void {
+                $join->on('essay_gradings.student_answer_id', '=', 'student_answers.id')
+                    ->on('essay_gradings.school_id', '=', 'student_answers.school_id');
             })
-            ->whereKeyNot($sekarang->id)
-            ->whereNotIn('id', $sudah);
+            ->where('student_answers.id', '!=', $sekarang->id)
+            ->whereNull('essay_gradings.id');
 
-        return (clone $kueri)
-            ->where('id', '>', $sekarang->id)
-            ->orderBy('id')
-            ->value('id')
-            // Bila tidak ada yang lebih besar, mulai dari awal antrean -
-            // jawaban yang dilewati Guru tetap bisa dikoreksi tanpa kembali
-            // ke daftar.
-            ?? (clone $kueri)
-                ->orderBy('id')
-                ->value('id');
+        $lanjut = (clone $kueri)
+            ->where('student_answers.id', '>', $sekarang->id)
+            ->orderBy('student_answers.id')
+            ->value('student_answers.id');
+
+        if ($lanjut !== null) {
+            return (int) $lanjut;
+        }
+
+        // Bila tidak ada yang lebih besar, mulai dari awal antrean -
+        // jawaban yang dilewati Guru tetap bisa dikoreksi tanpa kembali
+        // ke daftar.
+        $awal = (clone $kueri)
+            ->orderBy('student_answers.id')
+            ->value('student_answers.id');
+
+        return $awal === null ? null : (int) $awal;
     }
 }

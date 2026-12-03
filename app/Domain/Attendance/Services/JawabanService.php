@@ -5,6 +5,7 @@ namespace App\Domain\Attendance\Services;
 use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Models\StudentAnswer;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +69,7 @@ class JawabanService
     ): StudentAnswer {
         $this->pastikanMilikAttempt($attempt, $butir);
 
+        // `attempts: 3` menangani deadlock InnoDB gap-lock (1213) ketika simpanan pertama dan autosave tiba bersamaan.
         $hasil = DB::transaction(function () use ($attempt, $butir, $isi, $versi, $ditandai) {
             $baris = StudentAnswer::query()
                 ->where('attempt_question_id', $butir->id)
@@ -94,18 +96,29 @@ class JawabanService
                     $this->bentrok();
                 }
 
-                return StudentAnswer::create([
-                    'school_id' => $attempt->school_id,
-                    'attempt_question_id' => $butir->id,
-                    'answer_json' => $this->bersihkan($isi),
-                    'saved_at' => now(),
-                    'version' => 1,
-                    'ditandai' => $ditandai ?? false,
-                    // is_correct dan score_awarded sengaja TIDAK diisi:
-                    // null berarti "belum dinilai", dan penilaian otomatis
-                    // adalah Fase 8. Menulisnya sekarang berarti menjawab
-                    // pertanyaan yang belum boleh dijawab.
-                ]);
+                try {
+                    return StudentAnswer::create([
+                        'school_id' => $attempt->school_id,
+                        'attempt_question_id' => $butir->id,
+                        'answer_json' => $this->bersihkan($isi),
+                        'saved_at' => now(),
+                        'version' => 1,
+                        'ditandai' => $ditandai ?? false,
+                        // is_correct dan score_awarded sengaja TIDAK diisi:
+                        // null berarti "belum dinilai", dan penilaian otomatis
+                        // adalah Fase 8. Menulisnya sekarang berarti menjawab
+                        // pertanyaan yang belum boleh dijawab.
+                    ]);
+                } catch (UniqueConstraintViolationException) {
+                    if ($versi !== null) {
+                        $this->bentrok();
+                    }
+
+                    $baris = StudentAnswer::query()
+                        ->where('attempt_question_id', $butir->id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
+                }
             }
 
             if ($versi !== null && $versi !== $baris->version) {
@@ -120,7 +133,7 @@ class JawabanService
             ])->save();
 
             return $baris;
-        });
+        }, 3);
 
         Cache::forget("attempt_progres:{$attempt->id}");
 
@@ -146,20 +159,27 @@ class JawabanService
                 ->first();
 
             if ($baris === null) {
-                return StudentAnswer::create([
-                    'school_id' => $attempt->school_id,
-                    'attempt_question_id' => $butir->id,
-                    'answer_json' => null,
-                    'saved_at' => now(),
-                    'version' => 1,
-                    'ditandai' => $ditandai,
-                ]);
+                try {
+                    return StudentAnswer::create([
+                        'school_id' => $attempt->school_id,
+                        'attempt_question_id' => $butir->id,
+                        'answer_json' => null,
+                        'saved_at' => now(),
+                        'version' => 1,
+                        'ditandai' => $ditandai,
+                    ]);
+                } catch (UniqueConstraintViolationException) {
+                    $baris = StudentAnswer::query()
+                        ->where('attempt_question_id', $butir->id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
+                }
             }
 
             $baris->forceFill(['ditandai' => $ditandai])->save();
 
             return $baris;
-        });
+        }, 3);
 
         Cache::forget("attempt_progres:{$attempt->id}");
 

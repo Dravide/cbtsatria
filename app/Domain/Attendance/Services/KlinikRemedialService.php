@@ -77,12 +77,35 @@ class KlinikRemedialService
      */
     private function kandidatSalah(int $studentId): Collection
     {
-        return AttemptQuestion::query()
-            ->whereHas('attempt', function ($q) use ($studentId) {
-                $q->whereIn('status', [ExamAttempt::STATUS_DIKIRIM, ExamAttempt::STATUS_KEDALUWARSA])
-                    ->whereHas('penempatan', fn ($p) => $p->where('student_id', $studentId))
-                    ->whereHas('penempatan.exam.event', fn ($e) => $e->whereNotNull('results_published_at'));
+        // Mulai dari tabel kecil milik 1 siswa (`exam_participants -> exam_attempts`)
+        // agar siswa yang belum punya hasil terbit tidak memicu scan penuh pada
+        // ratusan ribu baris `attempt_questions`.
+        $attemptIds = ExamAttempt::query()
+            ->join('exam_participants', function ($join): void {
+                $join->on('exam_participants.id', '=', 'exam_attempts.exam_participant_id')
+                    ->on('exam_participants.school_id', '=', 'exam_attempts.school_id');
             })
+            ->join('exams', function ($join): void {
+                $join->on('exams.id', '=', 'exam_participants.exam_id')
+                    ->on('exams.school_id', '=', 'exam_participants.school_id');
+            })
+            ->join('school_events', function ($join): void {
+                $join->on('school_events.id', '=', 'exams.event_id')
+                    ->on('school_events.school_id', '=', 'exams.school_id');
+            })
+            ->where('exam_participants.student_id', $studentId)
+            ->whereIn('exam_attempts.status', [ExamAttempt::STATUS_DIKIRIM, ExamAttempt::STATUS_KEDALUWARSA])
+            ->whereNotNull('school_events.results_published_at')
+            ->orderByDesc('exam_attempts.id')
+            ->limit(25)
+            ->pluck('exam_attempts.id');
+
+        if ($attemptIds->isEmpty()) {
+            return collect();
+        }
+
+        return AttemptQuestion::query()
+            ->whereIn('attempt_questions.exam_attempt_id', $attemptIds)
             ->whereHas('jawaban', fn ($j) => $j->where('is_correct', false))
             ->whereHas('soal', fn ($s) => $s->where('jenis', 'pilihan_ganda'))
             ->with([
