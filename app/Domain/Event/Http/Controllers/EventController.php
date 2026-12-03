@@ -57,7 +57,11 @@ class EventController
 
         // Sinkronkan status otomatis sebelum menghitung tab & menampilkan daftar.
         SchoolEvent::query()
-            ->whereNotIn('status', [EventStatus::Archived->value, EventStatus::Cancelled->value])
+            ->whereNotIn('status', [
+                EventStatus::Archived->value,
+                EventStatus::Cancelled->value,
+                EventStatus::Completed->value,
+            ])
             ->get()
             ->each(fn (SchoolEvent $e) => $status->sinkronkanOtomatis($e));
 

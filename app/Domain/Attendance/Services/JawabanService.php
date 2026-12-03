@@ -6,6 +6,7 @@ use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Models\StudentAnswer;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -67,7 +68,7 @@ class JawabanService
     ): StudentAnswer {
         $this->pastikanMilikAttempt($attempt, $butir);
 
-        return DB::transaction(function () use ($attempt, $butir, $isi, $versi, $ditandai) {
+        $hasil = DB::transaction(function () use ($attempt, $butir, $isi, $versi, $ditandai) {
             $baris = StudentAnswer::query()
                 ->where('attempt_question_id', $butir->id)
                 ->lockForUpdate()
@@ -120,6 +121,10 @@ class JawabanService
 
             return $baris;
         });
+
+        Cache::forget("attempt_progres:{$attempt->id}");
+
+        return $hasil;
     }
 
     /**
@@ -134,7 +139,7 @@ class JawabanService
     {
         $this->pastikanMilikAttempt($attempt, $butir);
 
-        return DB::transaction(function () use ($attempt, $butir, $ditandai) {
+        $hasil = DB::transaction(function () use ($attempt, $butir, $ditandai) {
             $baris = StudentAnswer::query()
                 ->where('attempt_question_id', $butir->id)
                 ->lockForUpdate()
@@ -155,6 +160,10 @@ class JawabanService
 
             return $baris;
         });
+
+        Cache::forget("attempt_progres:{$attempt->id}");
+
+        return $hasil;
     }
 
     /**
@@ -169,17 +178,19 @@ class JawabanService
      */
     public function progres(ExamAttempt $attempt): array
     {
-        $stat = $this->progresMassal((int) $attempt->school_id, [(int) $attempt->id])[(int) $attempt->id] ?? [
-            'total' => 0,
-            'terjawab' => 0,
-            'kosong' => 0,
-            'ditandai' => 0,
-        ];
+        return Cache::remember("attempt_progres:{$attempt->id}", 60, function () use ($attempt): array {
+            $stat = $this->progresMassal((int) $attempt->school_id, [(int) $attempt->id])[(int) $attempt->id] ?? [
+                'total' => 0,
+                'terjawab' => 0,
+                'kosong' => 0,
+                'ditandai' => 0,
+            ];
 
-        return [
-            ...$stat,
-            'ringkas' => $stat['terjawab'].' / '.$stat['total'].' terjawab',
-        ];
+            return [
+                ...$stat,
+                'ringkas' => $stat['terjawab'].' / '.$stat['total'].' terjawab',
+            ];
+        });
     }
 
     /**

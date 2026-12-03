@@ -15,6 +15,7 @@ use App\Domain\Grading\Models\ExamResult;
 use App\Domain\Identity\Models\User;
 use App\Domain\Tenancy\Models\School;
 use App\Domain\Tenancy\Services\SchoolResolver;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -64,6 +65,8 @@ beforeEach(function () {
 /** Jumlah kueri yang dijalankan satu permintaan GET. */
 function hitungKueri(TestCase $test, string $url): int
 {
+    Cache::flush();
+
     $kueri = 0;
 
     DB::listen(function () use (&$kueri) {

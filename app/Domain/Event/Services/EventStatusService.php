@@ -185,6 +185,10 @@ class EventStatusService
 
     private function tentukanStatusOtomatis(SchoolEvent $event, CarbonInterface $sekarang): EventStatus
     {
+        if ($event->status === EventStatus::Completed) {
+            return EventStatus::Completed;
+        }
+
         if ($event->end_at !== null && $sekarang->gt($event->end_at)) {
             return EventStatus::Completed;
         }
@@ -195,7 +199,7 @@ class EventStatusService
 
         // Sebelum jadwal mulai (atau jadwal belum diisi): pertahankan status
         // bila Admin sudah memindahkannya manual ke Berjalan/Selesai.
-        if (in_array($event->status, [EventStatus::Ongoing, EventStatus::Completed], true)) {
+        if ($event->status === EventStatus::Ongoing) {
             return $event->status;
         }
 

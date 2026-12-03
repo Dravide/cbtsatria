@@ -12,7 +12,7 @@ use App\Domain\Tenancy\Models\School;
 use App\Domain\Tenancy\Support\IdentitasAplikasi;
 use App\Models\PlatformAnnouncement;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Session;
 use Inertia\Middleware;
 
@@ -113,7 +113,11 @@ class HandleInertiaRequests extends Middleware
             // adalah label "TA 2026/2027", dan mengirim seluruh model berarti
             // mengirim kolom yang tidak dipakai ke setiap respons.
             'tahunAktif' => fn () => $user
-                ? AcademicYear::query()->where('is_active', true)->value('name')
+                ? Cache::remember(
+                    "tahun_aktif:{$user->school_id}",
+                    120,
+                    fn () => AcademicYear::query()->where('is_active', true)->value('name'),
+                )
                 : null,
 
             // Event yang terakhir dibuka - anatomi wireframe butir 2.
@@ -317,23 +321,41 @@ class HandleInertiaRequests extends Middleware
             return [];
         }
 
-        if (! Schema::hasTable('platform_announcements')) {
-            return [];
-        }
+        $semua = Cache::remember('platform_announcements:active', 60, function (): array {
+            try {
+                return PlatformAnnouncement::query()
+                    ->berlaku()
+                    ->orderByRaw('CASE nada WHEN ? THEN 0 ELSE 1 END', [PlatformAnnouncement::NADA_PENTING])
+                    ->orderByDesc('created_at')
+                    ->limit(2)
+                    ->get(['id', 'title', 'body', 'nada', 'expires_at'])
+                    ->map(fn (PlatformAnnouncement $a) => [
+                        'id' => (int) $a->id,
+                        'judul' => $a->title,
+                        'isi' => $a->body,
+                        'nada' => $a->nada,
+                        'expires_at' => $a->expires_at?->getTimestamp(),
+                    ])
+                    ->values()
+                    ->all();
+            } catch (\Throwable) {
+                return [];
+            }
+        });
 
-        return PlatformAnnouncement::query()
-            ->berlaku()
-            ->orderByRaw('CASE nada WHEN ? THEN 0 ELSE 1 END', [PlatformAnnouncement::NADA_PENTING])
-            ->orderByDesc('created_at')
-            ->limit(2)
-            ->get(['id', 'title', 'body', 'nada'])
-            ->map(fn (PlatformAnnouncement $a) => [
-                'id' => (int) $a->id,
-                'judul' => $a->title,
-                'isi' => $a->body,
-                'nada' => $a->nada,
-            ])
-            ->values()
-            ->all();
+        $sekarangTs = now()->getTimestamp();
+
+        return array_values(array_map(
+            fn (array $a) => [
+                'id' => $a['id'],
+                'judul' => $a['judul'],
+                'isi' => $a['isi'],
+                'nada' => $a['nada'],
+            ],
+            array_filter(
+                $semua,
+                fn (array $a) => $a['expires_at'] === null || $a['expires_at'] > $sekarangTs,
+            ),
+        ));
     }
 }

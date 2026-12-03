@@ -75,22 +75,31 @@ class JadwalSiswaController extends SiswaDasar
             ])
             ->get();
 
-        $attempt = ExamAttempt::query()
-            ->whereIn('exam_participant_id', $penempatan->pluck('id'))
-            ->orderBy('attempt_number')
-            ->get()
-            ->groupBy('exam_participant_id')
-            ->map(fn ($baris) => $baris->last());
+        if ($penempatan->isEmpty()) {
+            $attempt = collect();
+            $presensi = collect();
+            $infoSoalPeta = [];
+        } else {
+            $pesertaIds = $penempatan->pluck('id');
 
-        // Presensi seluruh penempatan anak ini, SATU kueri. Dipakai baris
-        // jadwal (status kehadiran) dan ringkasan di atas daftar.
-        $presensi = AttendanceRecord::query()
-            ->whereIn('exam_participant_id', $penempatan->pluck('id'))
-            ->get()
-            ->keyBy('exam_participant_id');
+            $attempt = ExamAttempt::query()
+                ->whereIn('exam_participant_id', $pesertaIds)
+                ->orderBy('attempt_number')
+                ->get()
+                ->groupBy('exam_participant_id')
+                ->map(fn ($baris) => $baris->last());
+
+            // Presensi seluruh penempatan anak ini, SATU kueri. Dipakai baris
+            // jadwal (status kehadiran) dan ringkasan di atas daftar.
+            $presensi = AttendanceRecord::query()
+                ->whereIn('exam_participant_id', $pesertaIds)
+                ->get()
+                ->keyBy('exam_participant_id');
+
+            $infoSoalPeta = $this->infoSoalPenempatan($penempatan);
+        }
 
         $sekarang = now();
-        $infoSoalPeta = $this->infoSoalPenempatan($penempatan);
 
         $baris = $penempatan
             ->map(fn (ExamParticipant $p) => $this->bentukBaris(
@@ -128,21 +137,23 @@ class JadwalSiswaController extends SiswaDasar
             $utama['tempat'] = $pesertaUtama === null ? null : $tempatUjian->untuk($pesertaUtama);
         }
 
+        $penggunaId = $request->user()->id;
+
         return Inertia::render('Siswa/Jadwal', [
             'nama' => $request->user()->name,
             'kelas' => $penempatan->first()?->pesertaEvent?->kelas?->name,
             'sekarang' => $sekarang->toIso8601String(),
             'utama' => $utama,
             'jadwal' => $baris->all(),
-            'nilai_keluar' => $this->adaNilaiKeluar($request->user()->id),
-            'remedial_tersedia' => count($remedial->untukSiswa($request->user()->id)),
+            'nilai_keluar' => fn () => $this->adaNilaiKeluar($penggunaId),
+            'remedial_tersedia' => fn () => count($remedial->untukSiswa($penggunaId)),
             'pengumuman' => $this->pengumumanBerlaku($penempatan),
 
             // Tab "Main" di tabbar - lihat `SiswaDasar::luangTerbuka()`.
             // Dikirim sebagai boolean karena tabbar hanya perlu tahu AKAN ADA
             // atau TIDAK, bukan jam berapa jedanya berakhir (itu urusan laman
             // permainannya sendiri).
-            'luang' => $this->luangTerbuka($request),
+            'luang' => fn () => $this->luangTerbuka($request),
 
             // Ringkasan kemajuan ujian anak ini - dihitung dari baris yang
             // SAMA dengan daftar di bawahnya. Angka di atas daftar yang

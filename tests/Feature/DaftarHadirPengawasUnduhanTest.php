@@ -163,9 +163,13 @@ it('mengunduh PDF daftar hadir pengawas per sesi beserta tanda tangan digital da
 
     $respon->assertOk();
 
+    $pdfBinary = $respon->getContent();
+    preg_match('/\/MediaBox\s*\[\s*[0-9.]+\s+[0-9.]+\s+([0-9.]+)\s+([0-9.]+)\s*\]/', $pdfBinary, $ukuran);
+
     expect($respon->headers->get('content-type'))->toContain('application/pdf')
         ->and($respon->headers->get('content-disposition'))->toContain('daftar-hadir-pengawas-')
-        ->and(substr($respon->getContent(), 0, 4))->toBe('%PDF');
+        ->and(substr($pdfBinary, 0, 4))->toBe('%PDF')
+        ->and((float) ($ukuran[1] ?? 0))->toBeGreaterThan((float) ($ukuran[2] ?? 0));
 
     $dataPdf = app(DaftarHadirPengawasPdf::class)->dataUntukPdf($data['event'], $data['sesi']->id);
 

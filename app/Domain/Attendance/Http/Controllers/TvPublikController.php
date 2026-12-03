@@ -55,13 +55,15 @@ class TvPublikController
             return response()->json(['pesan' => 'Layar tidak ditemukan.'], 404);
         }
 
-        return response()->json($this->susunMuatan($sekolah));
+        return response()->json($this->susunMuatan($sekolah, true));
     }
 
     /** @return array<string, mixed> */
-    private function susunMuatan(School $sekolah): array
+    private function susunMuatan(School $sekolah, bool $gunakanCache = false): array
     {
-        $potret = $this->pantau->susun($sekolah);
+        $potret = $gunakanCache
+            ? $this->pantau->susunTercache($sekolah)
+            : $this->pantau->susun($sekolah);
 
         // Ketika sesi sudah selesai (tidak ada sesi berjalan maupun berikutnya),
         // layar TV kembali ke angka 0 dan mengosongkan daftar ruang.

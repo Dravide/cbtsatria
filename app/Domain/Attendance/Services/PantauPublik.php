@@ -16,6 +16,7 @@ use App\Domain\Exam\Models\ExamSessionRoom;
 use App\Domain\Exam\Models\SupervisionAssignment;
 use App\Domain\Tenancy\Models\School;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Pantau publik aktivitas ujian - `/pantau/{slug}`.
@@ -93,6 +94,21 @@ class PantauPublik
     }
 
     /**
+     * Potret lengkap papan untuk polling berkala `/denyut`, di-cache singkat
+     * agar puluhan layar pantau/TV berbagi satu kueri agregasi.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function susunTercache(School $sekolah): ?array
+    {
+        if ($sekolah->papan_slug === null) {
+            return null;
+        }
+
+        return Cache::remember("pantau_sekolah:{$sekolah->id}", 4, fn (): ?array => $this->susun($sekolah));
+    }
+
+    /**
      * Potret papan pantau untuk SATU event tertentu.
      *
      * @return array<string, mixed>
@@ -131,6 +147,18 @@ class PantauPublik
             $sesi,
             $daftarSesi,
         );
+    }
+
+    /**
+     * Potret papan pantau event untuk polling `/denyut`, di-cache singkat 4 detik.
+     *
+     * @return array<string, mixed>
+     */
+    public function susunEventTercache(SchoolEvent $event, ?int $sesiId = null): array
+    {
+        $kunci = "pantau_event:{$event->id}:".($sesiId ?? 'auto');
+
+        return Cache::remember($kunci, 4, fn (): array => $this->susunEvent($event, $sesiId));
     }
 
     /**

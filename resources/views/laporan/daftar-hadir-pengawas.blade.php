@@ -1,5 +1,5 @@
 {{--
-    Daftar Hadir Pengawas per Sesi (A4 Portrait).
+    Daftar Hadir Pengawas per Sesi (A4 Landscape).
     Format kolom: No | Nama | Ruang | Kelas | Kehadiran | Tanda Tangan.
 --}}
 <!DOCTYPE html>
@@ -139,7 +139,7 @@
         .ttd-img {
             display: block;
             margin: 0 auto;
-            max-width: 30mm;
+            max-width: 38mm;
             max-height: 11mm;
         }
 
@@ -265,12 +265,12 @@
             <table class="daftar">
                 <thead>
                     <tr>
-                        <th class="c" style="width: 8mm;">No</th>
-                        <th style="width: 42mm;">Nama</th>
-                        <th style="width: 30mm;">Ruang</th>
-                        <th style="width: 34mm;">Kelas</th>
-                        <th style="width: 40mm;">Kehadiran</th>
-                        <th class="c" style="width: 34mm;">Tanda Tangan</th>
+                        <th class="c" style="width: 4%;">No</th>
+                        <th style="width: 24%;">Nama</th>
+                        <th style="width: 14%;">Ruang</th>
+                        <th style="width: 19%;">Kelas</th>
+                        <th style="width: 21%;">Kehadiran</th>
+                        <th class="c" style="width: 18%;">Tanda Tangan</th>
                     </tr>
                 </thead>
                 <tbody>

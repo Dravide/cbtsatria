@@ -76,7 +76,7 @@ class PantauPublikController
     {
         $sekolah = $this->sekolah($slug);
 
-        return response()->json($this->pantau->susun($sekolah));
+        return response()->json($this->pantau->susunTercache($sekolah));
     }
 
     /**
@@ -107,7 +107,7 @@ class PantauPublikController
         $eventModel = $this->eventSekolah($sekolah, $event);
         $sesiId = $request->integer('sesi') ?: null;
 
-        return response()->json($this->pantau->susunEvent($eventModel, $sesiId));
+        return response()->json($this->pantau->susunEventTercache($eventModel, $sesiId));
     }
 
     /**
@@ -139,7 +139,7 @@ class PantauPublikController
         Gate::authorize('view', $event);
         $sesiId = $request->integer('sesi') ?: null;
 
-        return response()->json($this->pantau->susunEvent($event, $sesiId));
+        return response()->json($this->pantau->susunEventTercache($event, $sesiId));
     }
 
     /**

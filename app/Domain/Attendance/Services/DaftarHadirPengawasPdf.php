@@ -408,7 +408,7 @@ final class DaftarHadirPengawasPdf
                 'nip' => $kepsekNip !== '' ? $kepsekNip : null,
             ],
             'dicetak' => now()->locale('id')->translatedFormat('d M Y H:i'),
-        ])->setPaper('a4', 'portrait')->output();
+        ])->setPaper('a4', 'landscape')->output();
     }
 
     public function namaBerkas(SchoolEvent $event, ?int $sesiId = null): string

@@ -4,6 +4,7 @@ namespace App\Domain\Tenancy\Support;
 
 use App\Domain\Tenancy\Models\School;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Identitas yang terpasang di kepala dokumen: nama, deskripsi, warna tema, ikon.
@@ -71,7 +72,34 @@ final class IdentitasAplikasi
      */
     public static function nilai(?School $sekolah = null): array
     {
-        $tersimpan = ($sekolah ?? self::sekolah())?->branding ?? [];
+        if ($sekolah === null) {
+            $pengguna = app(AuthFactory::class)->guard('web')->user();
+            $kunci = $pengguna?->school_id !== null
+                ? "identitas_aplikasi:{$pengguna->school_id}"
+                : 'identitas_aplikasi:default';
+
+            return Cache::remember($kunci, 120, fn (): array => self::susunNilai(self::sekolah()));
+        }
+
+        return self::susunNilai($sekolah);
+    }
+
+    /**
+     * @return array{
+     *     nama: string,
+     *     deskripsi: string,
+     *     warna: string,
+     *     nama_pendek: string,
+     *     ikon: array<int, array{src: string, sizes: string, type: string}>,
+     *     apple: string,
+     *     favicon: string|null,
+     *     favicon_png: string|null,
+     *     logo: string|null
+     * }
+     */
+    private static function susunNilai(?School $sekolah): array
+    {
+        $tersimpan = $sekolah?->branding ?? [];
 
         $nama = trim((string) ($tersimpan['nama'] ?? ''));
 

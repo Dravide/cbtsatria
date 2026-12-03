@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Tahun ajaran - mis. "2026/2027".
@@ -36,6 +37,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class AcademicYear extends Model
 {
     use BelongsToSchool, HasFactory;
+
+    protected static function booted(): void
+    {
+        $lupakan = fn (self $tahun) => Cache::forget("tahun_aktif:{$tahun->school_id}");
+
+        static::saved($lupakan);
+        static::deleted($lupakan);
+    }
 
     protected function casts(): array
     {

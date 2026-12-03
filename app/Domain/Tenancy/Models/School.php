@@ -5,6 +5,7 @@ namespace App\Domain\Tenancy\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Sekolah - batas isolasi data paling luar.
@@ -47,6 +48,17 @@ use Illuminate\Database\Eloquent\Model;
 class School extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        $lupakan = function (self $sekolah): void {
+            Cache::forget("identitas_aplikasi:{$sekolah->id}");
+            Cache::forget('identitas_aplikasi:default');
+        };
+
+        static::saved($lupakan);
+        static::deleted($lupakan);
+    }
 
     protected function casts(): array
     {

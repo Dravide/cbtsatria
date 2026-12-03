@@ -20,9 +20,26 @@ class SinkronStatusEvent extends Command
     public function handle(EventStatusService $status, SchoolResolver $resolver): int
     {
         $berubah = 0;
+        $sekarang = now();
 
+        // Penjadwal tiap menit cukup memproses event yang ambang waktunya sudah lewat
+        // (`start_at <= now` menuju Berjalan, atau `end_at < now` menuju Selesai).
+        // Menghitung kesiapan penuh (`Draft`/`Persiapan`/`Siap`) setiap menit pada seluruh
+        // event menyebabkan `KonflikJadwal` mengonsumsi CPU tinggi tanpa perubahan data.
         $events = SchoolEvent::tanpaTenant()
-            ->whereNotIn('status', [EventStatus::Archived->value, EventStatus::Cancelled->value])
+            ->whereNotIn('status', [
+                EventStatus::Archived->value,
+                EventStatus::Cancelled->value,
+                EventStatus::Completed->value,
+            ])
+            ->where(function ($query) use ($sekarang) {
+                $query
+                    ->where(fn ($q) => $q->whereNotNull('end_at')->where('end_at', '<', $sekarang))
+                    ->orWhere(fn ($q) => $q
+                        ->whereNotNull('start_at')
+                        ->where('start_at', '<=', $sekarang)
+                        ->where('status', '!=', EventStatus::Ongoing->value));
+            })
             ->get();
 
         foreach ($events as $event) {
@@ -30,7 +47,7 @@ class SinkronStatusEvent extends Command
             $resolver->tetapkan($event->school_id);
 
             try {
-                $baru = $status->sinkronkanOtomatis($event);
+                $baru = $status->sinkronkanOtomatis($event, $sekarang);
 
                 if ($baru->status !== $asal) {
                     $berubah++;
