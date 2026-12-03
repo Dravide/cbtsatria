@@ -780,7 +780,7 @@ export default function Builder({
                         <RubrikBuilder
                             rubrik={rubrik}
                             padaUbah={setRubrik}
-                            galat={galat('rubrik') ?? galat('answer_key_json')}
+                            galat={galatAwalan('rubrik', 'answer_key_json')}
                             // Server menolak rubrik yang jumlahnya berbeda dari
                             // bobot butir (lihat `SkemaJenisSoal`). Angka bobot
                             // yang belum diisi berarti 1 - nilai yang sama yang

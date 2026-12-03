@@ -815,18 +815,22 @@ export function RubrikBuilder({
 
             <div className="space-y-3">
                 {rubrik.map((r, i) => (
-                    <div key={i} className="grid gap-2 sm:grid-cols-[1fr_1fr_7rem_auto]">
-                        <input
+                    <div key={i} className="grid items-start gap-2 sm:grid-cols-[1fr_1fr_7rem_auto]">
+                        <textarea
                             value={r.criterion}
                             onChange={(e) => ubah(i, { criterion: e.target.value })}
+                            rows={3}
+                            maxLength={5000}
                             placeholder="Kriteria, mis. langkah lengkap"
-                            className={kelasInput}
+                            className={`${kelasInput} min-h-[4.5rem] resize-y leading-relaxed`}
                         />
-                        <input
+                        <textarea
                             value={r.description}
                             onChange={(e) => ubah(i, { description: e.target.value })}
+                            rows={3}
+                            maxLength={10000}
                             placeholder="Keterangan (opsional)"
-                            className={kelasInput}
+                            className={`${kelasInput} min-h-[4.5rem] resize-y leading-relaxed`}
                         />
                         <input
                             value={r.max_score}

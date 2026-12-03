@@ -403,6 +403,56 @@ it('menolak rubrik uraian yang jumlahnya tidak sama dengan bobotnya', function (
     expect(Question::query()->where('question_type', 'uraian')->count())->toBe(1);
 });
 
+it('menerima kriteria dan keterangan rubrik uraian yang panjang', function () {
+    $kriteriaPanjang = str_repeat('Menjelaskan langkah penyelesaian dengan runtut dan tepat. ', 25);
+    $keteranganPanjang = str_repeat('Skor penuh diberikan jika seluruh tahapan beserta satuannya ditulis lengkap. ', 30);
+
+    masukBank($this, $this->guruA)->post('/guru/bank-soal', payloadSoal([
+        'subject_id' => $this->mapel->id,
+        'question_type' => 'uraian',
+        'answer_key_json' => null,
+        'scoring_config_json' => ['bobot' => 10],
+        'opsi' => [],
+        'rubrik' => [
+            [
+                'criterion' => $kriteriaPanjang,
+                'description' => $keteranganPanjang,
+                'max_score' => 10,
+                'position' => 0,
+            ],
+        ],
+    ]))->assertSessionHasNoErrors();
+
+    $soal = Question::query()->with('rubrik')->where('question_type', 'uraian')->firstOrFail();
+
+    expect($soal->rubrik)->toHaveCount(1)
+        ->and($soal->rubrik->first()->criterion)->toBe(trim($kriteriaPanjang))
+        ->and($soal->rubrik->first()->description)->toBe(trim($keteranganPanjang));
+
+    $kriteriaUbah = str_repeat('Menyertakan rumus dan kesimpulan akhir yang jelas. ', 40);
+
+    masukBank($this, $this->guruA)->put("/guru/bank-soal/{$soal->id}", payloadSoal([
+        'subject_id' => $this->mapel->id,
+        'code' => $soal->code,
+        'question_type' => 'uraian',
+        'answer_key_json' => null,
+        'scoring_config_json' => ['bobot' => 10],
+        'opsi' => [],
+        'rubrik' => [
+            [
+                'criterion' => $kriteriaUbah,
+                'description' => $keteranganPanjang,
+                'max_score' => 10,
+                'position' => 0,
+            ],
+        ],
+    ]))->assertSessionHasNoErrors();
+
+    $soal->refresh()->load('rubrik');
+
+    expect($soal->rubrik->first()->criterion)->toBe(trim($kriteriaUbah));
+});
+
 it('menolak bobot nol', function () {
     $respons = masukBank($this, $this->guruA)->post('/guru/bank-soal', payloadSoal([
         'subject_id' => $this->mapel->id,

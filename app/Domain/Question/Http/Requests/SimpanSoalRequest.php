@@ -126,8 +126,8 @@ class SimpanSoalRequest extends FormRequest
             'butir.*.position' => ['nullable', 'integer', 'min:0'],
 
             'rubrik' => ['nullable', 'array', 'max:20'],
-            'rubrik.*.criterion' => ['required', 'string', 'max:255'],
-            'rubrik.*.description' => ['nullable', 'string', 'max:1000'],
+            'rubrik.*.criterion' => ['required', 'string', 'max:5000'],
+            'rubrik.*.description' => ['nullable', 'string', 'max:10000'],
             'rubrik.*.max_score' => ['required', 'numeric', 'gt:0'],
             'rubrik.*.position' => ['nullable', 'integer', 'min:0'],
 
@@ -156,6 +156,7 @@ class SimpanSoalRequest extends FormRequest
             'prompt_json.teks' => 'teks soal',
             'scoring_config_json.bobot' => 'bobot',
             'rubrik.*.criterion' => 'nama kriteria',
+            'rubrik.*.description' => 'keterangan kriteria',
             'rubrik.*.max_score' => 'skor maksimum',
         ];
     }
