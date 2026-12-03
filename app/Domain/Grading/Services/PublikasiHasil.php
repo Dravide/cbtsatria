@@ -4,7 +4,9 @@ namespace App\Domain\Grading\Services;
 
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Audit\Services\ActivityLogger;
+use App\Domain\Event\Models\EventNotification;
 use App\Domain\Event\Models\SchoolEvent;
+use App\Domain\Event\Services\NotifikasiEventService;
 use App\Domain\Grading\Enums\StatusNilai;
 use App\Domain\Grading\Models\ExamResult;
 use App\Domain\Identity\Models\User;
@@ -104,6 +106,14 @@ class PublikasiHasil
                 ->count(),
         ]);
 
+        $this->catatNotifikasi(
+            $event,
+            EventNotification::TINGKAT_INFO,
+            'Hasil ujian dipublikasikan',
+            "Hasil {$event->name} diterbitkan oleh {$admin->name} dan koreksi dikunci.",
+            'HASIL TERBIT',
+        );
+
         return $event->refresh();
     }
 
@@ -140,6 +150,14 @@ class PublikasiHasil
             $this->log->log('hasil_ditarik', $event, ['alasan' => $alasan]);
         });
 
+        $this->catatNotifikasi(
+            $event,
+            EventNotification::TINGKAT_WARN,
+            'Publikasi hasil ditarik',
+            "Publikasi hasil {$event->name} ditarik oleh {$admin->name} — {$alasan}.",
+            'TARIK HASIL',
+        );
+
         return $event->refresh();
     }
 
@@ -166,7 +184,34 @@ class PublikasiHasil
             'hasil_terbit' => $event->hasilTerbit(),
         ]);
 
+        $this->catatNotifikasi(
+            $event,
+            EventNotification::TINGKAT_WARN,
+            'Koreksi ujian dibuka kembali',
+            "Kunci koreksi {$event->name} dibuka oleh {$admin->name} — {$alasan}.",
+            'BUKA KOREKSI',
+        );
+
         return $event->refresh();
+    }
+
+    private function catatNotifikasi(
+        SchoolEvent $event,
+        string $tingkat,
+        string $judul,
+        string $pesan,
+        string $konteksLabel,
+    ): void {
+        app(NotifikasiEventService::class)->catat([
+            'school_id' => (int) $event->school_id,
+            'event_id' => (int) $event->id,
+            'jenis' => EventNotification::JENIS_OPERASIONAL_EVENT,
+            'tingkat' => $tingkat,
+            'judul' => $judul,
+            'pesan' => $pesan,
+            'konteks_label' => $konteksLabel,
+            'tautan' => "/admin/events/{$event->id}/hasil",
+        ]);
     }
 
     /**

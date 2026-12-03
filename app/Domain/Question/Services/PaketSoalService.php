@@ -3,6 +3,7 @@
 namespace App\Domain\Question\Services;
 
 use App\Domain\Audit\Services\ActivityLogger;
+use App\Domain\Question\Contracts\PencatatDampakPerubahanSoal;
 use App\Domain\Question\Enums\StatusPaket;
 use App\Domain\Question\Models\Question;
 use App\Domain\Question\Models\QuestionPackage;
@@ -137,7 +138,7 @@ class PaketSoalService
      */
     public function tambahButir(QuestionPackage $paket, array $questionIds, ?array $poin = null): int
     {
-        return DB::transaction(function () use ($paket, $questionIds, $poin) {
+        $ditambah = DB::transaction(function () use ($paket, $questionIds, $poin) {
             // Soal diambil lewat kueri ter-scope, bukan lewat findOrFail
             // berulang: satu kueri untuk semuanya, dan soal dari sekolah lain
             // tidak ditemukan sama sekali - bukan ditolak setelah ditemukan.
@@ -198,6 +199,12 @@ class PaketSoalService
 
             return $ditambah;
         });
+
+        if ($ditambah > 0) {
+            $this->kabariPerubahanPaket($paket, "menambahkan {$ditambah} butir ke paket");
+        }
+
+        return $ditambah;
     }
 
     /**
@@ -214,6 +221,10 @@ class PaketSoalService
         ]);
 
         $butir->question?->touch();
+
+        if ($butir->paket !== null) {
+            $this->kabariPerubahanPaket($butir->paket, 'mengubah bobot/urutan butir paket');
+        }
 
         return $butir;
     }
@@ -240,6 +251,8 @@ class PaketSoalService
 
             $this->logger->log('Menyusun ulang butir paket', $paket, ['nama' => $paket->name]);
         });
+
+        $this->kabariPerubahanPaket($paket, 'mengubah urutan butir paket');
     }
 
     /** Keluarkan satu butir dari paket - soalnya tetap ada di bank soal. */
@@ -253,6 +266,8 @@ class PaketSoalService
             $this->logger->log('Mengeluarkan butir dari paket', $paket, ['nama' => $paket->name]);
 
             $this->turunkanBilaKosong($paket);
+
+            $this->kabariPerubahanPaket($paket, 'mengeluarkan butir dari paket');
         }
     }
 
@@ -289,6 +304,13 @@ class PaketSoalService
     {
         if ($paket->status === StatusPaket::Siap && $paket->butir()->count() === 0) {
             $paket->update(['status' => StatusPaket::Draft->value]);
+        }
+    }
+
+    private function kabariPerubahanPaket(QuestionPackage $paket, string $aksi): void
+    {
+        if (app()->bound(PencatatDampakPerubahanSoal::class)) {
+            app(PencatatDampakPerubahanSoal::class)->catatPaketDiubah($paket, $aksi);
         }
     }
 }

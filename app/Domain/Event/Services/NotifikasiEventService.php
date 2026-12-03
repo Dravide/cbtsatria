@@ -45,6 +45,52 @@ class NotifikasiEventService
         ]);
     }
 
+    /**
+     * Catat notifikasi dengan jeda anti-duplikasi untuk kejadian berulang yang identik.
+     *
+     * @param  array{
+     *   school_id: int,
+     *   event_id: int,
+     *   exam_session_id?: int|null,
+     *   exam_session_room_id?: int|null,
+     *   jenis: string,
+     *   tingkat: string,
+     *   judul: string,
+     *   pesan: string,
+     *   konteks_label?: string|null,
+     *   tautan?: string|null,
+     * }  $data
+     */
+    public function catatJikaBelumAda(array $data, int $jedaDetik = 60): ?EventNotification
+    {
+        if (! $this->aktifUntuk((int) $data['school_id'], $data['jenis'])) {
+            return null;
+        }
+
+        $konteks = isset($data['konteks_label']) ? mb_substr((string) $data['konteks_label'], 0, 60) : null;
+
+        $sudahAda = EventNotification::withoutGlobalScope(\App\Domain\Tenancy\Scopes\SchoolScope::class)
+            ->where('school_id', (int) $data['school_id'])
+            ->where('event_id', $data['event_id'])
+            ->where('jenis', $data['jenis'])
+            ->when(
+                isset($data['exam_session_room_id']),
+                fn ($q) => $q->where('exam_session_room_id', $data['exam_session_room_id']),
+            )
+            ->when(
+                $konteks !== null,
+                fn ($q) => $q->where('konteks_label', $konteks),
+            )
+            ->where('created_at', '>=', now()->subSeconds($jedaDetik))
+            ->exists();
+
+        if ($sudahAda) {
+            return null;
+        }
+
+        return $this->catat($data);
+    }
+
     public function aktifUntuk(int $schoolId, string $jenis): bool
     {
         $sekolah = School::query()->find($schoolId);
@@ -55,6 +101,10 @@ class NotifikasiEventService
             EventNotification::JENIS_PELANGGARAN => (bool) ($pengaturan['notifikasi_pelanggaran'] ?? true),
             EventNotification::JENIS_TERPUTUS => (bool) ($pengaturan['notifikasi_terputus_massal'] ?? true),
             EventNotification::JENIS_INSIDEN => (bool) ($pengaturan['notifikasi_insiden'] ?? true),
+            EventNotification::JENIS_PERUBAHAN_SOAL => (bool) ($pengaturan['notifikasi_perubahan_soal'] ?? true),
+            EventNotification::JENIS_TINDAKAN_PESERTA => (bool) ($pengaturan['notifikasi_tindakan_peserta'] ?? true),
+            EventNotification::JENIS_BERITA_ACARA => (bool) ($pengaturan['notifikasi_berita_acara'] ?? true),
+            EventNotification::JENIS_OPERASIONAL_EVENT => (bool) ($pengaturan['notifikasi_operasional_event'] ?? true),
             default => true,
         };
     }

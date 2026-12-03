@@ -35,6 +35,14 @@ class EventNotification extends Model
 
     public const JENIS_INSIDEN = 'insiden';
 
+    public const JENIS_PERUBAHAN_SOAL = 'perubahan_soal';
+
+    public const JENIS_TINDAKAN_PESERTA = 'tindakan_peserta';
+
+    public const JENIS_BERITA_ACARA = 'berita_acara';
+
+    public const JENIS_OPERASIONAL_EVENT = 'operasional_event';
+
     public const TINGKAT_BAD = 'bad';
 
     public const TINGKAT_WARN = 'warn';

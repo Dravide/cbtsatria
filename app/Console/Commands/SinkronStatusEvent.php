@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Attendance\Services\DeteksiTerputusMassal;
 use App\Domain\Event\Enums\EventStatus;
 use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Event\Services\EventStatusService;
@@ -17,7 +18,7 @@ class SinkronStatusEvent extends Command
 
     protected $description = 'Perbarui status event otomatis berdasarkan jadwal mulai/selesai dan kesiapan';
 
-    public function handle(EventStatusService $status, SchoolResolver $resolver): int
+    public function handle(EventStatusService $status, SchoolResolver $resolver, DeteksiTerputusMassal $deteksiPutus): int
     {
         $berubah = 0;
         $sekarang = now();
@@ -56,6 +57,8 @@ class SinkronStatusEvent extends Command
                 $resolver->forget();
             }
         }
+
+        $deteksiPutus->periksa();
 
         $this->info("Sinkronisasi selesai: {$berubah} event diperbarui.");
 

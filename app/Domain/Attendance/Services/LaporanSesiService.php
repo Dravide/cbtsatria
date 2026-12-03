@@ -7,6 +7,8 @@ use App\Domain\Attendance\Enums\SisiFoto;
 use App\Domain\Attendance\Models\SessionReport;
 use App\Domain\Attendance\Models\SessionReportFile;
 use App\Domain\Attendance\Models\SessionReportSignature;
+use App\Domain\Event\Models\EventNotification;
+use App\Domain\Event\Services\NotifikasiEventService;
 use App\Domain\Exam\Models\ExamSessionRoom;
 use Carbon\Carbon;
 use DomainException;
@@ -236,6 +238,14 @@ class LaporanSesiService
             'pelaku_label' => $konteks->pelakuLabel(),
         ])->save();
 
+        $this->kirimNotifikasi(
+            $laporan,
+            EventNotification::TINGKAT_INFO,
+            'Berita acara ruang dikirim',
+            "Berita acara selesai dikirim oleh {$konteks->pelakuLabel()}.",
+            'BERITA ACARA',
+        );
+
         return $laporan;
     }
 
@@ -254,7 +264,46 @@ class LaporanSesiService
             'submitted_at' => null,
         ])->save();
 
+        $this->kirimNotifikasi(
+            $laporan,
+            EventNotification::TINGKAT_WARN,
+            'Berita acara dibuka kembali',
+            'Berita acara dibuka kembali ke draf untuk perbaikan.',
+            'BA DIBUKA',
+        );
+
         return $laporan;
+    }
+
+    private function kirimNotifikasi(
+        SessionReport $laporan,
+        string $tingkat,
+        string $judul,
+        string $detail,
+        string $awalanKonteks,
+    ): void {
+        $laporan->loadMissing('ruangSesi.session.exam:id,event_id', 'ruangSesi.eventRoom.room:id,code');
+
+        $ruang = $laporan->ruangSesi;
+        $eventId = $ruang?->session?->exam?->event_id;
+        if ($eventId === null) {
+            return;
+        }
+
+        $kode = $ruang->eventRoom?->room?->code ?? 'Ruang';
+
+        app(NotifikasiEventService::class)->catat([
+            'school_id' => (int) $laporan->school_id,
+            'event_id' => (int) $eventId,
+            'exam_session_id' => $ruang->exam_session_id,
+            'exam_session_room_id' => $ruang->id,
+            'jenis' => EventNotification::JENIS_BERITA_ACARA,
+            'tingkat' => $tingkat,
+            'judul' => $judul,
+            'pesan' => "{$kode}: {$detail}",
+            'konteks_label' => "{$awalanKonteks} · {$kode}",
+            'tautan' => "/admin/events/{$eventId}/monitoring/ruang/{$ruang->id}",
+        ]);
     }
 
     /**

@@ -7,6 +7,8 @@ use App\Domain\Attendance\Contracts\PenilaiPengerjaan;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Models\ExamViolation;
 use App\Domain\Attendance\Support\TanggaPelanggaran;
+use App\Domain\Event\Models\EventNotification;
+use App\Domain\Event\Services\NotifikasiEventService;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -64,7 +66,7 @@ class PengendaliPengerjaan
             throw new RuntimeException('Pengerjaan ini sudah dibatalkan sebelumnya.');
         }
 
-        return DB::transaction(function () use ($attempt, $pelaku, $alasan) {
+        $nomor = DB::transaction(function () use ($attempt, $pelaku, $alasan) {
             $terkunci = ExamAttempt::query()
                 ->whereKey($attempt->getKey())
                 ->lockForUpdate()
@@ -95,6 +97,16 @@ class PengendaliPengerjaan
 
             return $nomor;
         });
+
+        $this->kirimNotifikasiTindakan(
+            $attempt,
+            EventNotification::TINGKAT_WARN,
+            'Pengerjaan peserta direset',
+            "Attempt #{$nomor} direset oleh {$pelaku} — {$alasan}.",
+            'RESET',
+        );
+
+        return $nomor;
     }
 
     /**
@@ -125,6 +137,14 @@ class PengendaliPengerjaan
                 'pesan' => $pesan,
             ], $pelakuId);
         });
+
+        $this->kirimNotifikasiTindakan(
+            $attempt,
+            EventNotification::TINGKAT_BAD,
+            'Peserta diblokir manual',
+            "Diblokir oleh {$pelaku}: {$pesan}.",
+            'BLOKIR',
+        );
     }
 
     /**
@@ -166,7 +186,54 @@ class PengendaliPengerjaan
         // Hitung nilai setelah status `dikirim` tersimpan dan transaksi selesai.
         $this->penilai->nilai($selesai);
 
+        $this->kirimNotifikasiTindakan(
+            $selesai,
+            EventNotification::TINGKAT_WARN,
+            'Pengerjaan diselesaikan paksa',
+            "Diselesaikan oleh {$pelaku} — {$alasan}.",
+            'SELESAI PAKSA',
+        );
+
         return $selesai;
+    }
+
+    private function kirimNotifikasiTindakan(
+        ExamAttempt $attempt,
+        string $tingkat,
+        string $judul,
+        string $detail,
+        string $awalanKonteks,
+    ): void {
+        $attempt->loadMissing([
+            'penempatan.student:id,name',
+            'penempatan.session:id,exam_id',
+            'penempatan.session.exam:id,event_id',
+            'penempatan.room.eventRoom.room:id,code',
+        ]);
+
+        $peserta = $attempt->penempatan;
+        $eventId = $peserta?->session?->exam?->event_id;
+        if ($eventId === null) {
+            return;
+        }
+
+        $nama = $peserta->student?->name ?? 'Peserta';
+        $ruang = $peserta->room?->eventRoom?->room?->code;
+
+        app(NotifikasiEventService::class)->catat([
+            'school_id' => (int) $attempt->school_id,
+            'event_id' => (int) $eventId,
+            'exam_session_id' => $peserta->exam_session_id,
+            'exam_session_room_id' => $peserta->exam_session_room_id,
+            'jenis' => EventNotification::JENIS_TINDAKAN_PESERTA,
+            'tingkat' => $tingkat,
+            'judul' => $judul,
+            'pesan' => "{$nama}: {$detail}",
+            'konteks_label' => $ruang ? "{$awalanKonteks} · {$ruang}" : $awalanKonteks,
+            'tautan' => $peserta->exam_session_room_id
+                ? "/admin/events/{$eventId}/monitoring/ruang/{$peserta->exam_session_room_id}"
+                : "/admin/events/{$eventId}/monitoring",
+        ]);
     }
 
     /**

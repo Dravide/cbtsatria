@@ -15,6 +15,7 @@ use App\Domain\Attendance\Models\SessionReportFile;
 use App\Domain\Attendance\Models\SessionReportSignature;
 use App\Domain\Attendance\Policies\AttendancePolicy;
 use App\Domain\Attendance\Services\DenyutService;
+use App\Domain\Attendance\Services\DeteksiTerputusMassal;
 use App\Domain\Attendance\Services\InsidenService;
 use App\Domain\Attendance\Services\JawabanService;
 use App\Domain\Attendance\Services\JendelaLuang;
@@ -92,6 +93,7 @@ class AttendanceServiceProvider extends ServiceProvider
         $this->app->singleton(PencatatPelanggaran::class);
         $this->app->singleton(JawabanService::class);
         $this->app->singleton(DenyutService::class);
+        $this->app->singleton(DeteksiTerputusMassal::class);
 
         // Permainan waktu luang. Ketiganya singleton dengan alasan yang sama
         // seperti di atas: satu permintaan siswa menyentuh jendelanya,

@@ -78,6 +78,10 @@ final class PengaturanBawaan
         'notifikasi_pelanggaran' => true,
         'notifikasi_terputus_massal' => true,
         'notifikasi_insiden' => true,
+        'notifikasi_perubahan_soal' => true,
+        'notifikasi_tindakan_peserta' => true,
+        'notifikasi_berita_acara' => true,
+        'notifikasi_operasional_event' => true,
         'notifikasi_suara' => false,
 
         // Penandatangan dokumen cetak (kartu peserta, dsb.).

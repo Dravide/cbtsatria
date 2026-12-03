@@ -3,6 +3,7 @@
 namespace App\Domain\Event\Services;
 
 use App\Domain\Event\Enums\EventStatus;
+use App\Domain\Event\Models\EventNotification;
 use App\Domain\Event\Models\SchoolEvent;
 use Carbon\CarbonInterface;
 use DomainException;
@@ -79,11 +80,15 @@ class EventStatusService
         // Transaksi: status dan jejaknya adalah satu perubahan. Event yang
         // berpindah tanpa jejaknya berarti pertanyaan "sejak kapan event ini
         // siap" tidak punya jawaban.
-        return DB::transaction(function () use ($event, $tujuan) {
+        $terbaru = DB::transaction(function () use ($event, $tujuan) {
             $event->forceFill(['status' => $tujuan])->save();
 
             return $event->refresh();
         });
+
+        $this->catatNotifikasiStatus($terbaru, $asal, $tujuan);
+
+        return $terbaru;
     }
 
     /**
@@ -175,12 +180,54 @@ class EventStatusService
         $target = $this->tentukanStatusOtomatis($event, $sekarang);
 
         if ($target !== $event->status) {
+            $asal = $event->status;
             $event->forceFill(['status' => $target])->save();
+            $terbaru = $event->refresh();
 
-            return $event->refresh();
+            $this->catatNotifikasiStatus($terbaru, $asal, $target, true);
+
+            return $terbaru;
         }
 
         return $event;
+    }
+
+    private function catatNotifikasiStatus(
+        SchoolEvent $event,
+        EventStatus $asal,
+        EventStatus $tujuan,
+        bool $otomatis = false,
+    ): void {
+        if ($asal === $tujuan) {
+            return;
+        }
+
+        $signifikan = in_array($tujuan, [EventStatus::Ongoing, EventStatus::Completed, EventStatus::Cancelled], true)
+            || $asal === EventStatus::Archived;
+
+        if (! $signifikan) {
+            return;
+        }
+
+        [$tingkat, $judul, $konteks] = match (true) {
+            $tujuan === EventStatus::Cancelled => [EventNotification::TINGKAT_BAD, 'Event dibatalkan', 'EVENT BATAL'],
+            $asal === EventStatus::Archived => [EventNotification::TINGKAT_WARN, 'Event dibuka dari arsip', 'PULIH ARSIP'],
+            $tujuan === EventStatus::Ongoing => [EventNotification::TINGKAT_INFO, 'Event ujian dimulai', 'EVENT BERJALAN'],
+            default => [EventNotification::TINGKAT_INFO, 'Event ujian selesai', 'EVENT SELESAI'],
+        };
+
+        $sumber = $otomatis ? 'otomatis oleh jadwal' : 'oleh pengelola';
+
+        app(NotifikasiEventService::class)->catat([
+            'school_id' => (int) $event->school_id,
+            'event_id' => (int) $event->id,
+            'jenis' => EventNotification::JENIS_OPERASIONAL_EVENT,
+            'tingkat' => $tingkat,
+            'judul' => $judul,
+            'pesan' => "Status {$event->name} berpindah dari {$asal->label()} menjadi {$tujuan->label()} ({$sumber}).",
+            'konteks_label' => $konteks,
+            'tautan' => "/admin/events/{$event->id}",
+        ]);
     }
 
     private function tentukanStatusOtomatis(SchoolEvent $event, CarbonInterface $sekarang): EventStatus

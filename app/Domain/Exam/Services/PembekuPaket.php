@@ -2,7 +2,9 @@
 
 namespace App\Domain\Exam\Services;
 
+use App\Domain\Event\Models\EventNotification;
 use App\Domain\Event\Models\SchoolEvent;
+use App\Domain\Event\Services\NotifikasiEventService;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Question\Enums\JenisSoal;
@@ -354,7 +356,7 @@ class PembekuPaket
                 ->get()
                 ->keyBy(fn (QuestionPackageItem $item) => $item->question_package_id.':'.$item->question_id);
 
-        return DB::transaction(function () use ($event, $snapshots, $soalPeta, $itemPeta, $questionId, $paksa): int {
+        $diperbarui = DB::transaction(function () use ($event, $snapshots, $soalPeta, $itemPeta, $questionId, $paksa): int {
             $sekarang = now();
             $diperbarui = 0;
             $examIdsDiperbarui = [];
@@ -404,6 +406,21 @@ class PembekuPaket
 
             return $diperbarui;
         });
+
+        if ($diperbarui > 0) {
+            app(NotifikasiEventService::class)->catat([
+                'school_id' => (int) $event->school_id,
+                'event_id' => (int) $event->id,
+                'jenis' => EventNotification::JENIS_OPERASIONAL_EVENT,
+                'tingkat' => EventNotification::TINGKAT_INFO,
+                'judul' => 'Soal ujian disinkronkan',
+                'pesan' => "{$diperbarui} butir snapshot soal diperbarui dari bank soal".($paksa ? ' (sinkronisasi paksa)' : '').'.',
+                'konteks_label' => 'SINKRON SOAL',
+                'tautan' => "/admin/events/{$event->id}/mapel/soal",
+            ]);
+        }
+
+        return $diperbarui;
     }
 
     /**

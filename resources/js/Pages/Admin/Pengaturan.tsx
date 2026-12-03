@@ -47,6 +47,10 @@ type Props = {
         notifikasi_pelanggaran: boolean;
         notifikasi_terputus_massal: boolean;
         notifikasi_insiden: boolean;
+        notifikasi_perubahan_soal: boolean;
+        notifikasi_tindakan_peserta: boolean;
+        notifikasi_berita_acara: boolean;
+        notifikasi_operasional_event: boolean;
         notifikasi_suara: boolean;
         kepala_sekolah: string;
         kepala_sekolah_nip: string;
@@ -407,6 +411,26 @@ export default function Pengaturan({ pengaturan, ai }: Props) {
                                         label="Laporan insiden baru dari Pengawas"
                                         nilai={data.notifikasi_insiden}
                                         padaUbah={(v) => setData('notifikasi_insiden', v)}
+                                    />
+                                    <Centang
+                                        label="Perubahan soal atau paket saat ujian berjalan/selesai"
+                                        nilai={data.notifikasi_perubahan_soal}
+                                        padaUbah={(v) => setData('notifikasi_perubahan_soal', v)}
+                                    />
+                                    <Centang
+                                        label="Tindakan peserta & ruang (buka kunci, reset, blokir, pindah ruang)"
+                                        nilai={data.notifikasi_tindakan_peserta}
+                                        padaUbah={(v) => setData('notifikasi_tindakan_peserta', v)}
+                                    />
+                                    <Centang
+                                        label="Berita acara ruang dikirim atau dibuka kembali pengawas"
+                                        nilai={data.notifikasi_berita_acara}
+                                        padaUbah={(v) => setData('notifikasi_berita_acara', v)}
+                                    />
+                                    <Centang
+                                        label="Perubahan status event, sinkronisasi soal, dan publikasi hasil"
+                                        nilai={data.notifikasi_operasional_event}
+                                        padaUbah={(v) => setData('notifikasi_operasional_event', v)}
                                     />
                                     <Centang
                                         label="Bunyi peringatan pelan untuk kejadian kritis"

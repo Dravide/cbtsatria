@@ -4,6 +4,8 @@ namespace App\Domain\Attendance\Services;
 
 use App\Domain\Attendance\Models\AttendanceRecord;
 use App\Domain\Attendance\Models\ExamAttempt;
+use App\Domain\Event\Models\EventNotification;
+use App\Domain\Event\Services\NotifikasiEventService;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamSessionRoom;
 use App\Domain\Exam\Services\PetaKursiEvent;
@@ -151,6 +153,43 @@ final class PindahRuangDaruratService
                 'emergency_moved_at' => now(),
             ])->save();
         });
+
+        $this->catatNotifikasiPindah($peserta, $ruangAsal, $ruangTujuan, $mode, $nomorPc, $alasanBersih);
+    }
+
+    private function catatNotifikasiPindah(
+        ExamParticipant $peserta,
+        ExamSessionRoom $ruangAsal,
+        ExamSessionRoom $ruangTujuan,
+        string $mode,
+        ?int $nomorPc,
+        string $alasan,
+    ): void {
+        $peserta->loadMissing('student:id,name', 'session.exam:id,event_id');
+        $ruangAsal->loadMissing('eventRoom.room:id,code');
+
+        $eventId = $peserta->session?->exam?->event_id;
+        if ($eventId === null) {
+            return;
+        }
+
+        $nama = $peserta->student?->name ?? 'Peserta';
+        $kodeAsal = $ruangAsal->eventRoom?->room?->code ?? "R-{$ruangAsal->id}";
+        $kodeTujuan = $ruangTujuan->eventRoom?->room?->code ?? "R-{$ruangTujuan->id}";
+        $perangkat = $mode === self::MODE_PC ? "PC {$nomorPc}" : 'HP';
+
+        app(NotifikasiEventService::class)->catat([
+            'school_id' => (int) $peserta->school_id,
+            'event_id' => (int) $eventId,
+            'exam_session_id' => $ruangTujuan->exam_session_id,
+            'exam_session_room_id' => $ruangTujuan->id,
+            'jenis' => EventNotification::JENIS_TINDAKAN_PESERTA,
+            'tingkat' => EventNotification::TINGKAT_WARN,
+            'judul' => 'Pindah ruang darurat',
+            'pesan' => "{$nama} dipindah {$kodeAsal} → {$kodeTujuan} ({$perangkat}): {$alasan}",
+            'konteks_label' => "PINDAH · {$kodeTujuan}",
+            'tautan' => "/admin/events/{$eventId}/monitoring/ruang/{$ruangTujuan->id}",
+        ]);
     }
 
     /**

@@ -148,6 +148,44 @@ class PencatatPelanggaran
         });
     }
 
+    private function kirimNotifikasiPembukaan(
+        ExamAttempt $attempt,
+        string $pelakuLabel,
+        string $alasan,
+    ): void {
+        $attempt->loadMissing([
+            'penempatan.student:id,name',
+            'penempatan.session:id,exam_id',
+            'penempatan.session.exam:id,event_id',
+            'penempatan.room.eventRoom.room:id,code',
+        ]);
+
+        $peserta = $attempt->penempatan;
+        $eventId = $peserta?->session?->exam?->event_id;
+        if ($eventId === null) {
+            return;
+        }
+
+        $nama = $peserta->student?->name ?? 'Peserta';
+        $ruang = $peserta->room?->eventRoom?->room?->code;
+        $alasanTeks = trim($alasan) !== '' ? ' — '.trim($alasan) : '';
+
+        app(NotifikasiEventService::class)->catat([
+            'school_id' => (int) $attempt->school_id,
+            'event_id' => (int) $eventId,
+            'exam_session_id' => $peserta->exam_session_id,
+            'exam_session_room_id' => $peserta->exam_session_room_id,
+            'jenis' => EventNotification::JENIS_TINDAKAN_PESERTA,
+            'tingkat' => EventNotification::TINGKAT_INFO,
+            'judul' => 'Kunci peserta dibuka',
+            'pesan' => "{$nama} dibuka kuncinya oleh {$pelakuLabel}{$alasanTeks}.",
+            'konteks_label' => $ruang ? "BUKA KUNCI · {$ruang}" : 'BUKA KUNCI',
+            'tautan' => $peserta->exam_session_room_id
+                ? "/admin/events/{$eventId}/monitoring/ruang/{$peserta->exam_session_room_id}"
+                : "/admin/events/{$eventId}/monitoring",
+        ]);
+    }
+
     private function kirimNotifikasi(
         ExamAttempt $attempt,
         string $jenis,
@@ -203,7 +241,7 @@ class PencatatPelanggaran
         string $alasan,
         ?int $pelakuId = null,
     ): ExamViolation {
-        return DB::transaction(function () use ($attempt, $pelakuLabel, $alasan, $pelakuId) {
+        $baris = DB::transaction(function () use ($attempt, $pelakuLabel, $alasan, $pelakuId) {
             $terkunci = ExamAttempt::query()
                 ->whereKey($attempt->getKey())
                 ->lockForUpdate()
@@ -258,6 +296,10 @@ class PencatatPelanggaran
 
             return $baris;
         });
+
+        $this->kirimNotifikasiPembukaan($attempt, $pelakuLabel, $alasan);
+
+        return $baris;
     }
 
     /**

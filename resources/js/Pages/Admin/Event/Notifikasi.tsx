@@ -77,13 +77,17 @@ export default function EventNotifikasi({ event, angka, baris, saring }: Props) 
                     <select
                         value={saring.jenis}
                         onChange={(e) => terapkan({ jenis: e.target.value })}
-                        className={kelasInput + ' w-48'}
+                        className={kelasInput + ' w-56'}
                     >
                         <option value="">Semua jenis</option>
                         <option value="terkunci">Peserta terkunci</option>
                         <option value="pelanggaran">Mendekati ambang</option>
                         <option value="terputus_massal">Terputus massal</option>
                         <option value="insiden">Insiden pengawas</option>
+                        <option value="perubahan_soal">Perubahan soal/paket</option>
+                        <option value="tindakan_peserta">Tindakan peserta/ruang</option>
+                        <option value="berita_acara">Berita acara ruang</option>
+                        <option value="operasional_event">Status &amp; hasil event</option>
                     </select>
 
                     <select

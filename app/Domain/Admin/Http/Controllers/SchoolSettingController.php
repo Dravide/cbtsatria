@@ -99,11 +99,26 @@ class SchoolSettingController
             'notifikasi_pelanggaran' => ['required', 'boolean'],
             'notifikasi_terputus_massal' => ['required', 'boolean'],
             'notifikasi_insiden' => ['required', 'boolean'],
+            'notifikasi_perubahan_soal' => ['sometimes', 'boolean'],
+            'notifikasi_tindakan_peserta' => ['sometimes', 'boolean'],
+            'notifikasi_berita_acara' => ['sometimes', 'boolean'],
+            'notifikasi_operasional_event' => ['sometimes', 'boolean'],
             'notifikasi_suara' => ['required', 'boolean'],
 
             'kepala_sekolah' => ['nullable', 'string', 'max:120'],
             'kepala_sekolah_nip' => ['nullable', 'string', 'max:40'],
         ]);
+
+        foreach ([
+            'notifikasi_perubahan_soal',
+            'notifikasi_tindakan_peserta',
+            'notifikasi_berita_acara',
+            'notifikasi_operasional_event',
+        ] as $kunciOpsional) {
+            if (! array_key_exists($kunciOpsional, $data)) {
+                $data[$kunciOpsional] = (bool) ($sekolah->settings[$kunciOpsional] ?? PengaturanBawaan::NILAI[$kunciOpsional]);
+            }
+        }
 
         $data['kepala_sekolah'] = (string) ($data['kepala_sekolah'] ?? '');
         $data['kepala_sekolah_nip'] = (string) ($data['kepala_sekolah_nip'] ?? '');

@@ -3,6 +3,7 @@
 namespace App\Domain\Question\Services;
 
 use App\Domain\Audit\Services\ActivityLogger;
+use App\Domain\Question\Contracts\PencatatDampakPerubahanSoal;
 use App\Domain\Question\Enums\JenisSoal;
 use App\Domain\Question\Enums\StatusSoal;
 use App\Domain\Question\Models\Question;
@@ -165,6 +166,10 @@ class BankSoalService
 
             return $soal->fresh(['options', 'items', 'rubrik', 'media']);
         });
+
+        $this->kabariPerubahanSoal($terbaru, 'memperbarui soal');
+
+        return $terbaru;
     }
 
     /**
@@ -176,7 +181,7 @@ class BankSoalService
      */
     public function perbarui(Question $soal, array $data): Question
     {
-        return DB::transaction(function () use ($soal, $data) {
+        $terbaru = DB::transaction(function () use ($soal, $data) {
             $jenis = JenisSoal::from($data['question_type'] ?? $soal->question_type->value);
             $bersih = $this->bersihkan($data);
 
@@ -260,6 +265,10 @@ class BankSoalService
 
             return $soal->fresh(['options', 'items', 'rubrik', 'media']);
         });
+
+        $this->kabariPerubahanSoal($terbaru, 'memperbarui soal');
+
+        return $terbaru;
     }
 
     /**
@@ -336,7 +345,16 @@ class BankSoalService
 
         $this->logger->log('Mengarsipkan soal', $soal, ['kode' => $soal->code]);
 
+        $this->kabariPerubahanSoal($soal, 'mengarsipkan soal');
+
         return $soal;
+    }
+
+    private function kabariPerubahanSoal(Question $soal, string $aksi): void
+    {
+        if (app()->bound(PencatatDampakPerubahanSoal::class)) {
+            app(PencatatDampakPerubahanSoal::class)->catatSoalDiubah($soal, $aksi);
+        }
     }
 
     /* ------------------------------------------------------- Mekanisme */
