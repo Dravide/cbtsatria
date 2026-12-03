@@ -64,16 +64,34 @@ class GerbangSiswaController extends SiswaDasar
     {
         $peserta = $this->milikSaya($peserta);
 
-        $peserta->loadMissing([
-            'exam.subject:id,name,grade_level',
-            // `enforce_fullscreen` milik EVENT - lihat `aturan()` di bawah,
-            // dan `KerjakanSiswaController` yang memakai prop yang sama.
-            'exam.event:id,name,enforce_fullscreen,detect_split_screen,detect_float_window,show_watermark',
-            'exam.classes.kelas:id,grade_level',
-            'pesertaEvent.kelas:id,name,grade_level',
-            'session',
-            'room.eventRoom.room:id,code,name',
-        ]);
+        $partialHeader = (string) $request->header('X-Inertia-Partial-Data', '');
+        $partialKeys = $partialHeader !== ''
+            ? array_filter(array_map('trim', explode(',', $partialHeader)))
+            : [];
+        $butuhDetailPenuh = $partialKeys === []
+            || in_array('peserta', $partialKeys, true)
+            || in_array('aturan', $partialKeys, true);
+
+        if ($butuhDetailPenuh) {
+            $peserta->loadMissing([
+                'exam.subject:id,name,grade_level',
+                // `enforce_fullscreen` milik EVENT - lihat `aturan()` di bawah,
+                // dan `KerjakanSiswaController` yang memakai prop yang sama.
+                'exam.event:id,name,enforce_fullscreen,detect_split_screen,detect_float_window,show_watermark',
+                'exam.classes.kelas:id,grade_level',
+                'pesertaEvent.kelas:id,name,grade_level',
+                'session',
+                'room.eventRoom.room:id,code,name',
+                'originRoom:id,event_room_id',
+            ]);
+        } else {
+            $peserta->loadMissing([
+                'exam:id,event_id,allow_late_entry,max_attempts',
+                'exam.event:id,enforce_fullscreen',
+                'session',
+                'room:id,event_room_id,wave_number,access_opens_at,hard_end_at',
+            ]);
+        }
 
         $layak = $this->kelayakan->periksa($peserta);
         $berjalan = $this->kelayakan->attemptBerjalan($peserta);

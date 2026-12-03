@@ -71,7 +71,8 @@ class JadwalSiswaController extends SiswaDasar
                 'exam.classes.kelas:id,grade_level',
                 'pesertaEvent.kelas:id,name,grade_level',
                 'session',
-                'room.eventRoom.room:id,code,name,location',
+                'room.eventRoom.room:id,code,name,location,capacity',
+                'originRoom:id,event_room_id',
             ])
             ->get();
 

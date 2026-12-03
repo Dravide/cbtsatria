@@ -6,6 +6,7 @@ use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Question\Models\QuestionMedia;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -62,26 +63,42 @@ class ExamMediaSiswaController
 {
     public function tampilkan(
         Request $request,
-        ExamParticipant $peserta,
-        ExamQuestion $soal,
-        QuestionMedia $media,
+        string|int $peserta,
+        string|int $soal,
+        string|int $media,
     ): StreamedResponse {
+        if (! ctype_digit((string) $peserta) || ! ctype_digit((string) $soal) || ! ctype_digit((string) $media)) {
+            abort(404);
+        }
+
+        $pesertaId = (int) $peserta;
+        $soalId = (int) $soal;
+        $mediaId = (int) $media;
+        $user = $request->user();
+        $schoolId = (int) $user->school_id;
+
+        $infoPeserta = $this->infoPeserta($schoolId, $pesertaId);
+
         // 1 - kepemilikan penempatan.
-        if ((int) $peserta->student_id !== (int) $request->user()->id) {
+        if ($infoPeserta === null || $infoPeserta['student_id'] !== (int) $user->id) {
             abort(404);
         }
 
-        // 2 - snapshot yang sama ujiannya dengan penempatan.
-        if ((int) $soal->exam_id !== (int) $peserta->exam_id) {
+        $examId = $infoPeserta['exam_id'];
+        $petaMedia = $this->petaMediaUjian($schoolId, $examId);
+
+        // 2 & 3 - snapshot milik ujian yang sama dan berkas tercantum di snapshot butir tersebut.
+        if (! isset($petaMedia[$soalId][$mediaId])) {
             abort(404);
         }
 
-        // 3 - berkasnya memang dikirim ke butir ini.
-        if (! $this->tercantumDiSnapshot($soal, $media->id)) {
+        $infoBerkas = $this->infoBerkas($schoolId, $mediaId);
+
+        if ($infoBerkas === null) {
             abort(404);
         }
 
-        $jalur = $media->storage_path;
+        $jalur = $infoBerkas['storage_path'];
 
         if ($jalur === null || ! Storage::disk('local')->exists($jalur)) {
             abort(404, 'Berkasnya tidak ada di penyimpanan.');
@@ -89,45 +106,114 @@ class ExamMediaSiswaController
 
         return Storage::disk('local')->response(
             $jalur,
-            $media->nama_asli ?? basename($jalur),
+            $infoBerkas['nama_asli'] ?? basename($jalur),
             [
-                'Content-Type' => $media->mime_type ?? 'application/octet-stream',
+                'Content-Type' => $infoBerkas['mime_type'] ?? 'application/octet-stream',
                 'Cache-Control' => 'private, max-age=86400, immutable',
             ],
         );
     }
 
     /**
-     * Apakah id berkas ini ada di `media_json` butir tersebut.
-     *
-     * Dibandingkan pada ID, bukan pada jalur simpan: yang dikirim ke peramban
-     * adalah daftar penunjuk (`PembekuPaket::media()`), dan jalur simpan
-     * sengaja TIDAK ikut ke sana - nama berkas di disk adalah nama yang tidak
-     * boleh diketahui siapa pun yang tidak berhak membacanya.
+     * @return array{student_id: int, exam_id: int}|null
      */
-    private function tercantumDiSnapshot(ExamQuestion $soal, int $idMedia): bool
+    private function infoPeserta(int $schoolId, int $pesertaId): ?array
     {
-        // Media tingkat SOAL.
-        $daftar = $soal->media_json ?? [];
-
-        foreach ($daftar as $berkas) {
-            if (is_array($berkas) && (int) ($berkas['id'] ?? 0) === $idMedia) {
-                return true;
-            }
+        $kunci = "cbt:peserta_media:{$schoolId}:{$pesertaId}";
+        $tersimpan = Cache::get($kunci);
+        if (is_array($tersimpan)) {
+            return $tersimpan;
         }
 
-        // Media PILIHAN JAWABAN - tinggal di dalam `media` masing-masing opsi.
-        // Tanpa cabang ini, gambar yang menempel pada pilihan tak akan pernah
-        // lolos pemeriksaan, dan soal yang gambarnya ada di pilihan B tampil
-        // tanpa gambarnya di layar siswa.
-        foreach ($soal->opsi_json ?? [] as $opsi) {
-            foreach ((is_array($opsi) ? ($opsi['media'] ?? []) : []) as $berkas) {
-                if (is_array($berkas) && (int) ($berkas['id'] ?? 0) === $idMedia) {
-                    return true;
+        $baris = ExamParticipant::query()
+            ->where('school_id', $schoolId)
+            ->whereKey($pesertaId)
+            ->first(['student_id', 'exam_id']);
+
+        if ($baris === null) {
+            return null;
+        }
+
+        $data = [
+            'student_id' => (int) $baris->student_id,
+            'exam_id' => (int) $baris->exam_id,
+        ];
+
+        Cache::put($kunci, $data, 600);
+
+        return $data;
+    }
+
+    /**
+     * Peta `[exam_question_id => [media_id => true]]` seluruh soal pada satu ujian.
+     *
+     * @return array<int, array<int, bool>>
+     */
+    private function petaMediaUjian(int $schoolId, int $examId): array
+    {
+        return Cache::remember(
+            ExamQuestion::kunciCacheMedia($schoolId, $examId),
+            600,
+            function () use ($schoolId, $examId): array {
+                $daftar = ExamQuestion::query()
+                    ->where('school_id', $schoolId)
+                    ->where('exam_id', $examId)
+                    ->get(['id', 'media_json', 'opsi_json']);
+
+                $peta = [];
+
+                foreach ($daftar as $butir) {
+                    $idButir = (int) $butir->id;
+                    $peta[$idButir] = [];
+
+                    foreach ($butir->media_json ?? [] as $berkas) {
+                        if (is_array($berkas) && isset($berkas['id'])) {
+                            $peta[$idButir][(int) $berkas['id']] = true;
+                        }
+                    }
+
+                    foreach ($butir->opsi_json ?? [] as $opsi) {
+                        foreach ((is_array($opsi) ? ($opsi['media'] ?? []) : []) as $berkas) {
+                            if (is_array($berkas) && isset($berkas['id'])) {
+                                $peta[$idButir][(int) $berkas['id']] = true;
+                            }
+                        }
+                    }
                 }
-            }
+
+                return $peta;
+            },
+        );
+    }
+
+    /**
+     * @return array{storage_path: ?string, nama_asli: ?string, mime_type: ?string}|null
+     */
+    private function infoBerkas(int $schoolId, int $mediaId): ?array
+    {
+        $kunci = "cbt:qmedia_meta:{$schoolId}:{$mediaId}";
+        $tersimpan = Cache::get($kunci);
+        if (is_array($tersimpan)) {
+            return $tersimpan;
         }
 
-        return false;
+        $baris = QuestionMedia::query()
+            ->where('school_id', $schoolId)
+            ->whereKey($mediaId)
+            ->first(['storage_path', 'nama_asli', 'mime_type']);
+
+        if ($baris === null) {
+            return null;
+        }
+
+        $data = [
+            'storage_path' => $baris->storage_path,
+            'nama_asli' => $baris->nama_asli,
+            'mime_type' => $baris->mime_type,
+        ];
+
+        Cache::put($kunci, $data, 600);
+
+        return $data;
     }
 }

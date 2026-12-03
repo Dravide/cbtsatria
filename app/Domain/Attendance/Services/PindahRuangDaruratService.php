@@ -154,6 +154,9 @@ final class PindahRuangDaruratService
             ])->save();
         });
 
+        PetaKursiEvent::lupakanCacheRuang((int) $ruangAsal->event_room_id);
+        PetaKursiEvent::lupakanCacheRuang((int) $ruangTujuan->event_room_id);
+
         $this->catatNotifikasiPindah($peserta, $ruangAsal, $ruangTujuan, $mode, $nomorPc, $alasanBersih);
     }
 

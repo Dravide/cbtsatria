@@ -344,7 +344,7 @@ class KerjakanSiswaController extends SiswaDasar
             'terjawab' => $tersimpan->terjawab(),
             'ditandai' => (bool) $tersimpan->ditandai,
             'progres' => $this->jawaban->progres($attempt),
-            'status' => ExamAttempt::query()->whereKey($attempt->id)->value('status'),
+            'status' => $attempt->status,
         ]);
     }
 

@@ -9,6 +9,7 @@ use App\Domain\Exam\Models\ExamEventShuffle;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamSessionRoom;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Penomoran kursi di tingkat ruang event (`event_room_id`), bukan per ruang sesi.
@@ -128,6 +129,13 @@ final class PetaKursiEvent
      *
      * @return array<int, int> student_id => kursi (mulai 1)
      */
+    public static function lupakanCacheRuang(int $eventRoomId): void
+    {
+        if ($eventRoomId > 0) {
+            Cache::forget("peta_kursi_ruang:{$eventRoomId}");
+        }
+    }
+
     public function kursi(int $eventRoomId): array
     {
         if ($eventRoomId <= 0) {
@@ -138,22 +146,34 @@ final class PetaKursiEvent
             return $this->kursiCache[$eventRoomId];
         }
 
-        if ($this->eventPunyaBenih($eventRoomId)) {
-            $aktual = $this->barisRingkas($eventRoomId)
-                ->filter(fn (ExamParticipant $p) => $p->status === ExamParticipant::STATUS_TERDAFTAR)
-                ->unique('student_id')
-                ->values();
+        $hitung = function () use ($eventRoomId): array {
+            if ($this->eventPunyaBenih($eventRoomId)) {
+                $aktual = $this->barisRingkas($eventRoomId)
+                    ->filter(fn (ExamParticipant $p) => $p->status === ExamParticipant::STATUS_TERDAFTAR)
+                    ->unique('student_id')
+                    ->values();
 
-            $anggota = $aktual->isNotEmpty() ? $aktual : $this->anggotaBenih($eventRoomId);
+                $anggota = $aktual->isNotEmpty() ? $aktual : $this->anggotaBenih($eventRoomId);
 
-            return $this->kursiCache[$eventRoomId] = $this->nomorDari($anggota);
+                return $this->nomorDari($anggota);
+            }
+
+            $penempatan = $this->barisRingkas($eventRoomId)->unique('student_id')->values();
+
+            return $this->kursi->beriNomor(
+                $this->kursi->urutkan($penempatan),
+                fn (ExamParticipant $p) => (int) $p->student_id,
+            );
+        };
+
+        if (app()->runningUnitTests()) {
+            return $this->kursiCache[$eventRoomId] = $hitung();
         }
 
-        $penempatan = $this->barisRingkas($eventRoomId)->unique('student_id')->values();
-
-        return $this->kursiCache[$eventRoomId] = $this->kursi->beriNomor(
-            $this->kursi->urutkan($penempatan),
-            fn (ExamParticipant $p) => (int) $p->student_id,
+        return $this->kursiCache[$eventRoomId] = Cache::remember(
+            "peta_kursi_ruang:{$eventRoomId}",
+            30,
+            $hitung,
         );
     }
 
@@ -200,6 +220,32 @@ final class PetaKursiEvent
      *
      * @return array<int, array{kursi: int, meja: int, kolom: int, baris: int, peserta: array<string, mixed>|null}>
      */
+    /**
+     * Denah kursi ringkas tanpa nama/NIS/kelas untuk laman siswa:
+     * langsung memakai jumlah penghuni dari peta `kursi()` tanpa query tambahan.
+     *
+     * @return array<int, array{kursi: int, meja: int, baris: int, kolom: int, terisi: bool}>
+     */
+    public function selTanpaIdentitas(int $eventRoomId, int $kapasitas): array
+    {
+        $terisiJumlah = count($this->kursi($eventRoomId));
+        $jumlah = max($kapasitas, $terisiJumlah);
+        $sel = [];
+
+        for ($nomor = 1; $nomor <= $jumlah; $nomor++) {
+            $meja = NomorKursi::meja($nomor);
+            $sel[] = [
+                'kursi' => $nomor,
+                'meja' => $meja,
+                'baris' => intdiv($meja - 1, NomorKursi::MEJA_PER_BARIS) + 1,
+                'kolom' => (($meja - 1) % NomorKursi::MEJA_PER_BARIS) + 1,
+                'terisi' => $nomor <= $terisiJumlah,
+            ];
+        }
+
+        return $sel;
+    }
+
     public function sel(int $eventRoomId, int $kapasitas): array
     {
         $anggota = $this->anggotaEfektifBenih($eventRoomId);

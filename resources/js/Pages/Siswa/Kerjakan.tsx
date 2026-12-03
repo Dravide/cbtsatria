@@ -552,8 +552,8 @@ export default function Kerjakan({
                 .catch(() => {});
         };
 
-        const jam = window.setInterval(() => {
-            if (pratinjau && mode_pratinjau) {
+        if (pratinjau && mode_pratinjau) {
+            const jamPratinjau = window.setInterval(() => {
                 fetch(mode_pratinjau.status_url, {
                     headers: { Accept: 'application/json' },
                 })
@@ -580,18 +580,29 @@ export default function Kerjakan({
                         }
                     })
                     .catch(() => {});
+            }, 15_000);
 
-                return;
-            }
-
-            kirimDenyut();
-        }, pratinjau ? 15_000 : SELANG_DENYUT);
-
-        if (!pratinjau) {
-            kirimDenyut();
+            return () => window.clearInterval(jamPratinjau);
         }
 
-        return () => window.clearInterval(jam);
+        // Sebar denyut awal (1.5–10 detik) dan beri jitter (30–36 detik) agar ribuan siswa
+        // yang masuk ke laman pengerjaan bersamaan tidak menembak PHP-FPM pada detik yang sama.
+        let aktifDenyut = true;
+        let timerDenyut = window.setTimeout(function putarDenyut() {
+            if (!aktifDenyut) {
+                return;
+            }
+            kirimDenyut();
+            timerDenyut = window.setTimeout(
+                putarDenyut,
+                SELANG_DENYUT + Math.floor(Math.random() * 6_000),
+            );
+        }, 1_500 + Math.floor(Math.random() * 8_500));
+
+        return () => {
+            aktifDenyut = false;
+            window.clearTimeout(timerDenyut);
+        };
     }, [kirimJson, mode_pratinjau, peserta.peserta_id, pratinjau]);
 
     // State diperlukan agar React merender ulang spanduk saat event fullscreenchange terjadi.
@@ -719,7 +730,7 @@ export default function Kerjakan({
         const jam = window.setInterval(() => {
             const isi = jawabanRef.current[id];
 
-            if (isi !== undefined) {
+            if (isi !== undefined && id in tertundaRef.current) {
                 simpan(id, isi, true);
             }
         }, simpan_tiap_detik * 1000);
@@ -811,10 +822,15 @@ export default function Kerjakan({
                 return;
             }
 
-            // Simpan butir saat ini sebelum berpindah agar tidak menunggu interval autosave.
+            // Simpan butir saat ini sebelum berpindah HANYA bila ada perubahan yang belum tersimpan ke server.
             const sekarang = butir[indeks];
 
-            if (sekarang && !sekarang.rusak && jawabanRef.current[sekarang.id] !== undefined) {
+            if (
+                sekarang &&
+                !sekarang.rusak &&
+                sekarang.id in tertundaRef.current &&
+                jawabanRef.current[sekarang.id] !== undefined
+            ) {
                 simpan(sekarang.id, jawabanRef.current[sekarang.id], true);
             }
 
@@ -958,7 +974,11 @@ export default function Kerjakan({
                                         return;
                                     }
 
-                                    if (aktif && jawabanRef.current[aktif.id]) {
+                                    if (
+                                        aktif &&
+                                        aktif.id in tertundaRef.current &&
+                                        jawabanRef.current[aktif.id] !== undefined
+                                    ) {
                                         await simpan(aktif.id, jawabanRef.current[aktif.id], false);
                                     }
                                     await kirimTertunda();

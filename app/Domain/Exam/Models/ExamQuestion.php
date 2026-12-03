@@ -144,12 +144,18 @@ class ExamQuestion extends Model
         return "cbt:exam_versi:{$schoolId}:{$examId}";
     }
 
+    public static function kunciCacheMedia(int $schoolId, int $examId): string
+    {
+        return "cbt:exam_q_media:{$schoolId}:{$examId}";
+    }
+
     public static function lupakanCacheUjian(int $schoolId, int $examId): void
     {
         Cache::forget(static::kunciCacheRingkas($schoolId, $examId, false));
         Cache::forget(static::kunciCacheRingkas($schoolId, $examId, true));
         Cache::forget(static::kunciCacheSiswa($schoolId, $examId));
         Cache::forget(static::kunciCacheVersi($schoolId, $examId));
+        Cache::forget(static::kunciCacheMedia($schoolId, $examId));
     }
 
     public function bobotBerlaku(): float

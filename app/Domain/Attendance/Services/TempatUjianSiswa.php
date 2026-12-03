@@ -192,7 +192,7 @@ final class TempatUjianSiswa
     private function denah(EventRoom $eventRoom, ?int $kursi): array
     {
         $kapasitas = min($eventRoom->kapasitasEfektif(), self::MAKS_KURSI_DENAH);
-        $baris = app(PetaKursiEvent::class)->sel((int) $eventRoom->id, $kapasitas);
+        $baris = app(PetaKursiEvent::class)->selTanpaIdentitas((int) $eventRoom->id, $kapasitas);
 
         return [
             'kapasitas' => $kapasitas,
@@ -203,7 +203,7 @@ final class TempatUjianSiswa
                 'meja' => (int) $s['meja'],
                 'baris' => (int) $s['baris'],
                 'kolom' => (int) $s['kolom'],
-                'terisi' => $s['peserta'] !== null,
+                'terisi' => (bool) $s['terisi'],
                 // `saya` dibandingkan dengan nomor kursi yang SAMA yang
                 // ditampilkan di blok di atasnya - dua angka yang menjawab
                 // "kursi mana saya" tidak boleh berasal dari dua hitungan.

@@ -5,6 +5,7 @@ namespace App\Domain\Identity\Actions;
 use App\Domain\Audit\Services\ActivityLogger;
 use App\Domain\Identity\Models\User;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
@@ -81,7 +82,12 @@ class AttemptLogin
 
         RateLimiter::clear($this->kunci($username));
 
-        $user->forceFill(['last_login_at' => now()])->save();
+        $pembaruan = ['last_login_at' => now()];
+        if (Hash::needsRehash($user->password)) {
+            $pembaruan['password'] = Hash::make($password);
+        }
+
+        $user->forceFill($pembaruan)->save();
 
         $this->logger->log('Login', $user);
 

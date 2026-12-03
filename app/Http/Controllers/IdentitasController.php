@@ -46,6 +46,6 @@ class IdentitasController
                 'theme_color' => $identitas['warna'],
                 'icons' => $identitas['ikon'],
             ])
-            ->header('Cache-Control', 'no-cache, must-revalidate');
+            ->header('Cache-Control', 'public, max-age=3600');
     }
 }

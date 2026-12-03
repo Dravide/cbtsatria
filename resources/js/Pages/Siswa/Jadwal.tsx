@@ -141,13 +141,35 @@ export default function Jadwal({
             return;
         }
 
-        const timer = window.setInterval(() => {
-            if (navigator.onLine) {
-                router.reload({ only: ['utama', 'jadwal', 'kemajuan', 'pengumuman'] });
-            }
-        }, 15000);
+        let aktifPolling = true;
+        let timer = 0;
 
-        return () => window.clearInterval(timer);
+        const jadwalkan = () => {
+            timer = window.setTimeout(() => {
+                if (!aktifPolling) {
+                    return;
+                }
+                if (navigator.onLine) {
+                    router.reload({
+                        only: ['utama', 'jadwal', 'kemajuan', 'pengumuman'],
+                        onFinish: () => {
+                            if (aktifPolling) {
+                                jadwalkan();
+                            }
+                        },
+                    });
+                    return;
+                }
+                jadwalkan();
+            }, 15_000 + Math.floor(Math.random() * 5_000));
+        };
+
+        jadwalkan();
+
+        return () => {
+            aktifPolling = false;
+            window.clearTimeout(timer);
+        };
     }, [utama?.peserta_id, utama?.boleh_mulai, utama?.terkunci, utama?.presensi.status]);
 
     // Kecualikan ujian yang sudah tampil di pita utama agar tidak dihitung ganda.
