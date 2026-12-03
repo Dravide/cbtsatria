@@ -12,8 +12,8 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 8.8px;
-            color: #161b24;
+            font-size: 9.5px;
+            color: #000000;
             line-height: 1.38;
         }
 
@@ -24,23 +24,23 @@
 
         .judul-dokumen h1 {
             margin: 0;
-            font-size: 12px;
+            font-size: 13px;
             letter-spacing: 0.03em;
             text-transform: uppercase;
-            color: #161b24;
+            color: #000000;
         }
 
         .judul-dokumen p {
             margin: 1mm 0 0;
-            font-size: 8.5px;
-            color: #4a5565;
+            font-size: 9px;
+            color: #1e293b;
         }
 
         table.identitas {
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 3mm;
-            font-size: 8.5px;
+            font-size: 9px;
         }
 
         table.identitas td {
@@ -50,7 +50,7 @@
 
         table.identitas .lbl {
             width: 30mm;
-            color: #4a5565;
+            color: #1e293b;
         }
 
         table.identitas .sep {
@@ -60,22 +60,22 @@
         table.kisi {
             width: 100%;
             border-collapse: collapse;
-            font-size: 8.2px;
+            font-size: 9px;
         }
 
         table.kisi th,
         table.kisi td {
-            border: 1px solid #4a5565;
+            border: 1px solid #334155;
             padding: 1.5mm 1.8mm;
             vertical-align: top;
         }
 
         table.kisi thead th {
-            background: #eef2f7;
-            color: #161b24;
+            background: #e2e8f0;
+            color: #000000;
             text-align: center;
             font-weight: bold;
-            font-size: 8px;
+            font-size: 8.5px;
         }
 
         table.kisi tbody tr {

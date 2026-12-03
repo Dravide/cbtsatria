@@ -14,9 +14,9 @@
         $temaGelap = (0.2126 * $kanal[0] + 0.7152 * $kanal[1] + 0.0722 * $kanal[2]) < 0.22;
     }
 
-    $headerTeks = $temaGelap ? '#ffffff' : '#161b24';
-    $headerSub = $temaGelap ? '#e3ebf9' : '#4a5565';
-    $lencanaBg = $temaGelap ? '#ffffff' : '#161b24';
+    $headerTeks = $temaGelap ? '#ffffff' : '#000000';
+    $headerSub = $temaGelap ? '#f1f5f9' : '#1e293b';
+    $lencanaBg = $temaGelap ? '#ffffff' : '#000000';
     $lencanaTeks = $temaGelap ? $warnaTema : '#ffffff';
 @endphp
 /* Token warna konsol Admin (resources/css/app.css) untuk DomPDF */
@@ -59,20 +59,20 @@
 }
 
 .pdf-kop-sekolah {
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: bold;
     color: {{ $headerTeks }};
     line-height: 1.25;
 }
 
 .pdf-kop-sub {
-    font-size: 8px;
+    font-size: 9px;
     color: {{ $headerSub }};
     margin-top: 0.6mm;
 }
 
 .pdf-kop-sub-kanan {
-    font-size: 7.5px;
+    font-size: 8.5px;
     color: {{ $headerSub }};
     margin-top: 1mm;
     line-height: 1.3;
@@ -82,7 +82,7 @@
     display: inline-block;
     padding: 1mm 2.5mm;
     border-radius: 1.5mm;
-    font-size: 7px;
+    font-size: 8px;
     font-weight: bold;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -91,18 +91,18 @@
 }
 
 .pdf-meta-bar {
-    background: #f2f4f8;
-    border: 1px solid #d3d9e2;
+    background: #f1f5f9;
+    border: 1px solid #475569;
     border-radius: 1.5mm;
     padding: 2.5mm 3.5mm;
     margin-bottom: 4mm;
-    font-size: 8.5px;
-    color: #4a5565;
+    font-size: 9.5px;
+    color: #1e293b;
     line-height: 1.45;
 }
 
 .pdf-meta-bar strong {
-    color: #161b24;
+    color: #000000;
 }
 
 .pdf-aksen {

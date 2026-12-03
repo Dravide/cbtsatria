@@ -12,15 +12,15 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 9.5px;
-            color: #161b24;
+            font-size: 10.5px;
+            color: #000000;
             line-height: 1.45;
         }
 
         .butir {
             margin-bottom: 4.5mm;
             padding-bottom: 3.5mm;
-            border-bottom: 1px solid #e6eaf0;
+            border-bottom: 1px solid #64748b;
             page-break-inside: avoid;
         }
 
@@ -42,25 +42,25 @@
             max-width: 100%;
             max-height: 60mm;
             border-radius: 1.5mm;
-            border: 1px solid #e6eaf0;
+            border: 1px solid #64748b;
         }
         .gambar-opsi { margin: 1.2mm 0 1mm 4mm; }
         .gambar-opsi img {
             max-width: 100%;
             max-height: 36mm;
             border-radius: 1.5mm;
-            border: 1px solid #e6eaf0;
+            border: 1px solid #64748b;
         }
 
         .kunci-box {
             margin-top: 2mm;
             padding: 2mm 3mm;
             background: #e2f2e9;
-            border: 1px solid #b7dfc9;
+            border: 1px solid #186b47;
             border-left: 3px solid #186b47;
             border-radius: 1.5mm;
-            font-size: 8.5px;
-            color: #161b24;
+            font-size: 9.5px;
+            color: #000000;
         }
 
         .kunci-box strong { color: #186b47; }

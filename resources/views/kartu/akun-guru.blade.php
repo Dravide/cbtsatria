@@ -19,13 +19,13 @@
             margin: 0;
             padding: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 9px;
-            color: #161b24;
+            font-size: 9.5px;
+            color: #000000;
             background: #ffffff;
         }
 
         .kartu {
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2.5mm;
             overflow: hidden;
             background: #ffffff;
@@ -47,25 +47,25 @@
         }
 
         .label {
-            font-size: 7.5px;
+            font-size: 8px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.6px;
-            color: #77808f;
+            color: #334155;
         }
 
         .nama {
             font-size: 17px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             margin: 0.8mm 0 1mm;
             line-height: 1.2;
         }
 
         .nip {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 8.5px;
-            color: #4a5565;
+            font-size: 9px;
+            color: #1e293b;
             margin: 0;
         }
 
@@ -75,9 +75,9 @@
             border-collapse: separate;
             border-spacing: 0;
             margin-bottom: 4.5mm;
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2mm;
-            background: #f2f4f8;
+            background: #f1f5f9;
         }
 
         .kredensial-sel {
@@ -88,14 +88,14 @@
         .kredensial-sel-kanan {
             padding: 3.5mm 4mm;
             vertical-align: top;
-            border-left: 1px solid #d3d9e2;
+            border-left: 1px solid #475569;
         }
 
         .nilai-akun {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
             font-size: 15px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             letter-spacing: 0.4px;
             margin-top: 1mm;
             word-break: break-all;
@@ -110,8 +110,8 @@
         }
 
         .catatan-kecil {
-            font-size: 7.5px;
-            color: #77808f;
+            font-size: 8px;
+            color: #334155;
             margin-top: 1mm;
         }
 
@@ -128,8 +128,8 @@
 
         .mapel-table td {
             padding: 1.6mm 0;
-            border-bottom: 1px solid #e6eaf0;
-            font-size: 8.5px;
+            border-bottom: 1px solid #64748b;
+            font-size: 9px;
             vertical-align: baseline;
         }
 
@@ -139,29 +139,29 @@
 
         .mapel-kode {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 8px;
-            color: #77808f;
+            font-size: 8.5px;
+            color: #334155;
             width: 16%;
             padding-right: 2mm;
         }
 
         .mapel-nama {
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
         }
 
         .mapel-kelas {
-            color: #4a5565;
+            color: #1e293b;
             text-align: right;
-            font-size: 8px;
+            font-size: 8.5px;
         }
 
         /* Kaki Kartu */
         .kaki {
-            border-top: 1px solid #e6eaf0;
+            border-top: 1px solid #475569;
             padding-top: 3mm;
-            font-size: 7.5px;
-            color: #4a5565;
+            font-size: 8px;
+            color: #1e293b;
             line-height: 1.45;
         }
 
@@ -169,13 +169,13 @@
             width: 100%;
             border-collapse: collapse;
             margin-top: 1.8mm;
-            font-size: 7px;
-            color: #77808f;
+            font-size: 7.5px;
+            color: #334155;
         }
 
         .url {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            color: #161b24;
+            color: #000000;
         }
     </style>
 </head>

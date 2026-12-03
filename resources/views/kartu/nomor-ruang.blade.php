@@ -12,7 +12,7 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            color: #161b24;
+            color: #000000;
         }
 
         .halaman {
@@ -24,7 +24,7 @@
         }
 
         .plakat {
-            border: 1.5px solid #c6cedb;
+            border: 1.5px solid #475569;
             border-radius: 3mm;
             overflow: hidden;
             background: #ffffff;
@@ -39,23 +39,23 @@
             display: inline-block;
             padding: 2mm 6mm;
             border-radius: 2mm;
-            background: #f2f4f8;
-            border: 1px solid #d3d9e2;
+            background: #f1f5f9;
+            border: 1px solid #475569;
             font-size: 16px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.8px;
-            color: #161b24;
+            color: #000000;
         }
 
         .ruang-label {
             margin-top: 8mm;
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 13px;
+            font-size: 13.5px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 3px;
-            color: #77808f;
+            color: #334155;
         }
 
         .ruang-kode {
@@ -71,21 +71,21 @@
             margin-top: 3mm;
             font-size: 24px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
         }
 
         .ruang-lokasi {
             margin-top: 1.5mm;
-            font-size: 13px;
-            color: #4a5565;
+            font-size: 13.5px;
+            color: #1e293b;
         }
 
         .catatan-blok {
             margin-top: 10mm;
             padding: 5mm 8mm;
             border-radius: 2.5mm;
-            background: #f2f4f8;
-            border: 1px solid #d3d9e2;
+            background: #f1f5f9;
+            border: 1px solid #475569;
         }
 
         .catatan-judul {

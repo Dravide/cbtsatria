@@ -289,7 +289,7 @@ class PembekuPaket
      * Pembaruan dilakukan di tempat (UPDATE, bukan DELETE+INSERT) agar ID snapshot yang sudah
      * terikat ke `attempt_questions` dan `student_answers` siswa tidak berubah saat ujian berjalan.
      */
-    public function segarkanDariBank(SchoolEvent $event, ?int $subjectId = null, ?int $questionId = null): int
+    public function segarkanDariBank(SchoolEvent $event, ?int $subjectId = null, ?int $questionId = null, bool $paksa = false): int
     {
         $eventExamIds = Exam::query()
             ->where('event_id', $event->id)
@@ -354,7 +354,7 @@ class PembekuPaket
                 ->get()
                 ->keyBy(fn (QuestionPackageItem $item) => $item->question_package_id.':'.$item->question_id);
 
-        return DB::transaction(function () use ($event, $snapshots, $soalPeta, $itemPeta, $questionId): int {
+        return DB::transaction(function () use ($event, $snapshots, $soalPeta, $itemPeta, $questionId, $paksa): int {
             $sekarang = now();
             $diperbarui = 0;
             $examIdsDiperbarui = [];
@@ -366,9 +366,10 @@ class PembekuPaket
                     continue;
                 }
 
-                // Pada penyegaran massal, hanya perbarui butir yang benar-benar lebih baru di bank soal.
+                // Pada penyegaran massal (non-paksa), hanya perbarui butir yang benar-benar lebih baru di bank soal.
                 if (
-                    $questionId === null
+                    ! $paksa
+                    && $questionId === null
                     && $eq->dibekukan_pada !== null
                     && $soal->updated_at !== null
                     && $soal->updated_at->getTimestamp() <= $eq->dibekukan_pada->getTimestamp()

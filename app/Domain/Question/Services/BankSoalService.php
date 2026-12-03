@@ -160,6 +160,9 @@ class BankSoalService
                 'jenis' => $jenis->value,
             ]);
 
+            // Pastikan updated_at soal ikut diperbarui walau hanya relasi anak (rubrik, opsi, butir, media) yang berubah.
+            $soal->touch();
+
             return $soal->fresh(['options', 'items', 'rubrik', 'media']);
         });
     }
@@ -251,6 +254,9 @@ class BankSoalService
                 (int) $soal->id,
                 (int) $soal->created_by,
             );
+
+            // Pastikan updated_at soal ikut diperbarui walau hanya relasi anak (rubrik, opsi, butir, media) yang berubah.
+            $soal->touch();
 
             return $soal->fresh(['options', 'items', 'rubrik', 'media']);
         });

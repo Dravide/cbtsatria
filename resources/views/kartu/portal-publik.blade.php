@@ -17,13 +17,13 @@
             margin: 0;
             padding: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 11px;
-            color: #161b24;
+            font-size: 11.5px;
+            color: #000000;
             background: #ffffff;
         }
 
         .poster {
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 3mm;
             overflow: hidden;
             background: #ffffff;
@@ -59,15 +59,15 @@
 
         .sub {
             margin: 0 0 6mm;
-            font-size: 11px;
-            color: #4a5565;
+            font-size: 11.5px;
+            color: #1e293b;
             line-height: 1.5;
         }
 
         .qr-panel {
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2.5mm;
-            background: #f2f4f8;
+            background: #f1f5f9;
             padding: 6.5mm 6mm 5.5mm;
             margin-bottom: 6.5mm;
         }
@@ -75,7 +75,7 @@
         .qr-box {
             display: inline-block;
             padding: 4mm;
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2mm;
             background: #ffffff;
         }

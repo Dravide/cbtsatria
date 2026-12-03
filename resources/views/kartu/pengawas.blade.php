@@ -17,7 +17,7 @@
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
             font-size: 9px;
-            color: #161b24;
+            color: #000000;
         }
 
         table.lembar { width: 100%; border-collapse: separate; border-spacing: 4mm 4mm; }
@@ -25,7 +25,7 @@
         td.kartu {
             width: 50%;
             height: 66mm;
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2.5mm;
             padding: 0;
             vertical-align: top;
@@ -42,34 +42,34 @@
         }
 
         .sekolah { font-size: 9.5px; font-weight: bold; line-height: 1.2; }
-        .npsn { font-size: 6.8px; margin-top: 0.4mm; }
-        .event { font-size: 6.8px; margin-top: 0.6mm; }
+        .npsn { font-size: 7px; margin-top: 0.4mm; }
+        .event { font-size: 7px; margin-top: 0.6mm; }
 
-        .nama { font-size: 13px; font-weight: bold; color: #161b24; margin: 0 0 0.8mm; }
+        .nama { font-size: 13px; font-weight: bold; color: #000000; margin: 0 0 0.8mm; }
 
         .jabatan {
             display: inline-block;
-            font-size: 6.8px;
+            font-size: 7px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            color: #4a5565;
-            background: #f2f4f8;
-            border: 1px solid #d3d9e2;
+            color: #1e293b;
+            background: #f1f5f9;
+            border: 1px solid #475569;
             border-radius: 1mm;
             padding: 0.5mm 1.8mm;
             margin: 0 0 2.5mm;
         }
 
-        .label { font-size: 6.8px; font-weight: bold; color: #77808f; text-transform: uppercase; letter-spacing: 0.4px; }
+        .label { font-size: 7px; font-weight: bold; color: #334155; text-transform: uppercase; letter-spacing: 0.4px; }
 
-        .cakupan { font-size: 8.5px; color: #161b24; margin-top: 0.5mm; }
+        .cakupan { font-size: 8.8px; color: #000000; margin-top: 0.5mm; }
 
         .kode-box {
             margin-top: 2.5mm;
             padding: 2mm 3mm;
-            background: #f2f4f8;
-            border: 1px solid #d3d9e2;
+            background: #f1f5f9;
+            border: 1px solid #475569;
             border-radius: 1.5mm;
         }
 
@@ -82,9 +82,9 @@
             margin-top: 0.4mm;
         }
 
-        .petunjuk { font-size: 6.5px; color: #77808f; margin: 1.2mm 0 0; line-height: 1.35; }
+        .petunjuk { font-size: 7px; color: #1e293b; margin: 1.2mm 0 0; line-height: 1.35; }
 
-        .akun { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 7px; color: #4a5565; }
+        .akun { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 7.5px; color: #0f172a; }
 
         .logo { max-height: 8.5mm; max-width: 18mm; display: block; }
     </style>

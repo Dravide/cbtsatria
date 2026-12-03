@@ -17,7 +17,7 @@
             padding: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
             font-size: 8.5px;
-            color: #161b24;
+            color: #000000;
         }
 
         .halaman { page-break-after: always; }
@@ -36,29 +36,29 @@
             vertical-align: top;
         }
 
-        td.kuadran.tl { padding: 0 4.5mm 4.5mm 0; border-right: 0.5pt dashed #b8c2d0; border-bottom: 0.5pt dashed #b8c2d0; }
-        td.kuadran.tr { padding: 0 0 4.5mm 4.5mm; border-bottom: 0.5pt dashed #b8c2d0; }
-        td.kuadran.bl { padding: 4.5mm 4.5mm 0 0; border-right: 0.5pt dashed #b8c2d0; }
+        td.kuadran.tl { padding: 0 4.5mm 4.5mm 0; border-right: 0.75pt dashed #64748b; border-bottom: 0.75pt dashed #64748b; }
+        td.kuadran.tr { padding: 0 0 4.5mm 4.5mm; border-bottom: 0.75pt dashed #64748b; }
+        td.kuadran.bl { padding: 4.5mm 4.5mm 0 0; border-right: 0.75pt dashed #64748b; }
         td.kuadran.br { padding: 4.5mm 0 0 4.5mm; }
 
         .kartu-box {
             height: 91mm;
-            border: 1px solid #4a5565;
+            border: 1px solid #1e293b;
             border-radius: 2mm;
             background: #ffffff;
             overflow: hidden;
         }
 
         .kartu-box.kosong {
-            border: 1px dashed #d3d9e2;
+            border: 1px dashed #64748b;
             background: #ffffff;
         }
 
         /* Kop kartu (monokrom hemat tinta) */
         .kartu-kop {
             background: #ffffff;
-            color: #161b24;
-            border-bottom: 1.5pt solid #161b24;
+            color: #000000;
+            border-bottom: 1.5pt solid #000000;
             padding: 2.2mm 3.5mm;
         }
 
@@ -68,34 +68,34 @@
         .kop-logo-box {
             display: inline-block;
             background: #ffffff;
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 1.2mm;
             padding: 0.6mm 1mm;
         }
 
         .kop-logo-img { max-height: 8.5mm; max-width: 12mm; display: block; }
-        .kop-sekolah { font-size: 9.8px; font-weight: bold; color: #161b24; line-height: 1.2; }
-        .kop-sub { font-size: 6.8px; color: #4a5565; margin-top: 0.3mm; }
+        .kop-sekolah { font-size: 9.8px; font-weight: bold; color: #000000; line-height: 1.2; }
+        .kop-sub { font-size: 7px; color: #1e293b; margin-top: 0.3mm; }
 
         .kop-lencana {
             display: inline-block;
             padding: 0.7mm 1.8mm;
             border-radius: 1mm;
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 6.5px;
+            font-size: 6.8px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.5px;
             background: #ffffff;
-            color: #161b24;
-            border: 1pt solid #161b24;
+            color: #000000;
+            border: 1pt solid #000000;
         }
 
         .kop-event {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 6.8px;
+            font-size: 7px;
             font-weight: bold;
-            color: #4a5565;
+            color: #1e293b;
             margin-top: 0.6mm;
         }
 
@@ -107,33 +107,33 @@
 
         .label-kecil {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 6.4px;
+            font-size: 6.8px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            color: #77808f;
+            color: #334155;
         }
 
         .nama-siswa {
             font-size: 11.5px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             margin: 0.5mm 0 1.2mm;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
 
-        table.meta-tbl { width: 100%; border-collapse: collapse; font-size: 8px; line-height: 1.35; }
+        table.meta-tbl { width: 100%; border-collapse: collapse; font-size: 8.2px; line-height: 1.35; }
         table.meta-tbl td { padding: 0.25mm 0; vertical-align: top; }
-        table.meta-tbl td.k { width: 19mm; color: #4a5565; }
-        table.meta-tbl td.v { color: #161b24; font-weight: bold; }
+        table.meta-tbl td.k { width: 19mm; color: #1e293b; }
+        table.meta-tbl td.v { color: #000000; font-weight: bold; }
         .mono { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
 
         /* Kotak Ruangan */
         .ruang-box {
             background: #ffffff;
-            border: 1px solid #9aa5b5;
+            border: 1px solid #475569;
             border-radius: 1.6mm;
             padding: 1.8mm 2mm;
             text-align: center;
@@ -143,7 +143,7 @@
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
             font-size: 13px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             margin-top: 0.4mm;
             line-height: 1.15;
         }
@@ -151,7 +151,7 @@
         .ruang-nama {
             font-size: 7.4px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             margin-top: 0.3mm;
             white-space: nowrap;
             overflow: hidden;
@@ -159,8 +159,8 @@
         }
 
         .ruang-lokasi {
-            font-size: 6.5px;
-            color: #4a5565;
+            font-size: 6.8px;
+            color: #1e293b;
             margin-top: 0.2mm;
             white-space: nowrap;
             overflow: hidden;
@@ -172,16 +172,16 @@
             padding: 0.6mm 1.2mm;
             border-radius: 1mm;
             background: #ffffff;
-            border: 1px solid #c6cedb;
+            border: 1px solid #475569;
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 7px;
+            font-size: 7.2px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
         }
 
         /* Garis pemisah & baris bawah */
         .pemisah {
-            border-top: 1px dashed #d3d9e2;
+            border-top: 1px dashed #64748b;
             margin: 1.8mm 0 1.6mm;
         }
 
@@ -190,7 +190,7 @@
 
         .kred-box {
             background: #ffffff;
-            border: 1px solid #9aa5b5;
+            border: 1px solid #475569;
             border-radius: 1.6mm;
             padding: 1.8mm 2.2mm;
         }
@@ -198,7 +198,7 @@
         table.kred-tbl { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 1.5mm 0; margin-top: 0.8mm; }
         table.kred-tbl td {
             background: #ffffff;
-            border: 1px solid #d3d9e2;
+            border: 1px solid #64748b;
             border-radius: 1mm;
             padding: 1mm 1.6mm;
             vertical-align: top;
@@ -206,17 +206,17 @@
 
         .kred-lbl {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 6px;
+            font-size: 6.4px;
             font-weight: bold;
             text-transform: uppercase;
-            color: #77808f;
+            color: #334155;
         }
 
         .kred-val {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
             font-size: 9.5px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             margin-top: 0.3mm;
             white-space: nowrap;
             overflow: hidden;
@@ -226,11 +226,11 @@
         .kred-val.ganti {
             font-size: 7.5px;
             font-weight: normal;
-            color: #77808f;
+            color: #334155;
             font-style: italic;
         }
 
-        .kred-note { font-size: 6.5px; color: #4a5565; margin-top: 1mm; line-height: 1.25; }
+        .kred-note { font-size: 6.8px; color: #1e293b; margin-top: 1mm; line-height: 1.25; }
 
         /* TTD Kepsek QR Code */
         table.ttd-tbl { width: 100%; border-collapse: collapse; }
@@ -239,29 +239,29 @@
         .qr-frame {
             width: 15.5mm;
             height: 15.5mm;
-            border: 1px solid #c6cedb;
+            border: 1px solid #475569;
             border-radius: 1.2mm;
             background: #ffffff;
             padding: 0.8mm;
         }
 
         .qr-img { width: 15.5mm; height: 15.5mm; display: block; }
-        .ttd-jabatan { font-size: 6.8px; color: #4a5565; }
+        .ttd-jabatan { font-size: 7px; color: #1e293b; }
         .ttd-badge {
             display: inline-block;
             margin: 0.5mm 0;
             padding: 0.3mm 1.2mm;
             border-radius: 0.8mm;
             background: #ffffff;
-            border: 1px solid #161b24;
+            border: 1px solid #000000;
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 5.8px;
+            font-size: 6px;
             font-weight: bold;
             text-transform: uppercase;
-            color: #161b24;
+            color: #000000;
         }
-        .ttd-nama { font-size: 7px; font-weight: bold; color: #161b24; line-height: 1.2; }
-        .ttd-nip { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 6px; color: #77808f; margin-top: 0.2mm; }
+        .ttd-nama { font-size: 7.2px; font-weight: bold; color: #000000; line-height: 1.2; }
+        .ttd-nip { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 6.4px; color: #334155; margin-top: 0.2mm; }
 
         /* Tata tertib ringkas di bagian bawah kartu */
         .tatib {

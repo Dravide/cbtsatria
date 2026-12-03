@@ -213,6 +213,8 @@ class PaketSoalService
             'position' => $urutan ?? $butir->position,
         ]);
 
+        $butir->question?->touch();
+
         return $butir;
     }
 

@@ -12,23 +12,23 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 9px;
-            color: #161b24;
+            font-size: 10px;
+            color: #000000;
         }
 
         table.data { width: 100%; border-collapse: collapse; margin-top: 2mm; }
         table.data th {
-            background: #edf1f7;
-            border: 1px solid #d3d9e2;
+            background: #e2e8f0;
+            border: 1px solid #475569;
             padding: 2mm;
             text-align: left;
-            font-size: 7.5px;
+            font-size: 8.5px;
             font-weight: bold;
-            color: #4a5565;
+            color: #0f172a;
             text-transform: uppercase;
             letter-spacing: 0.4px;
         }
-        table.data td { border: 1px solid #e6eaf0; padding: 1.8mm 2mm; vertical-align: top; }
+        table.data td { border: 1px solid #64748b; padding: 1.8mm 2mm; vertical-align: top; color: #000000; }
         .num { text-align: center; font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
         .mono { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
     </style>

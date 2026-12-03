@@ -26,9 +26,9 @@
                 $temaGelap = (0.2126 * $kanal[0] + 0.7152 * $kanal[1] + 0.0722 * $kanal[2]) < 0.22;
             }
 
-            $headerTeks = $temaGelap ? '#ffffff' : '#161b24';
-            $headerSub = $temaGelap ? '#e3ebf9' : '#4a5565';
-            $lencanaBg = $temaGelap ? '#ffffff' : '#161b24';
+            $headerTeks = $temaGelap ? '#ffffff' : '#000000';
+            $headerSub = $temaGelap ? '#f1f5f9' : '#1e293b';
+            $lencanaBg = $temaGelap ? '#ffffff' : '#000000';
             $lencanaTeks = $temaGelap ? $warnaTema : '#ffffff';
         @endphp
 
@@ -37,61 +37,61 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 11px;
+            font-size: 11.5px;
             line-height: 1.45;
-            color: #161b24;
+            color: #000000;
         }
 
         /* Kop Monokrom override bila mode hemat tinta dipilih */
         .kop-mono {
             background: #ffffff;
-            color: #161b24;
-            border: 1.5pt solid #161b24;
+            color: #000000;
+            border: 1.5pt solid #000000;
             border-bottom-width: 2.5pt;
             padding: 3mm 4mm;
             margin-bottom: 4mm;
         }
-        .kop-mono .pdf-kop-sekolah { color: #161b24; }
-        .kop-mono .pdf-kop-sub { color: #4a5565; }
-        .kop-mono .pdf-kop-lencana { background: #ffffff; color: #161b24; border: 1pt solid #161b24; }
+        .kop-mono .pdf-kop-sekolah { color: #000000; }
+        .kop-mono .pdf-kop-sub { color: #1e293b; }
+        .kop-mono .pdf-kop-lencana { background: #ffffff; color: #000000; border: 1pt solid #000000; }
 
         .doc-title {
             text-align: center;
             margin: 1.5mm 0 3mm;
             padding-bottom: 2mm;
-            border-bottom: 1px solid #d3d9e2;
+            border-bottom: 1px solid #475569;
         }
 
         .doc-title h1 {
             margin: 0;
-            font-size: 16.5px;
+            font-size: 17px;
             font-weight: bold;
             letter-spacing: 0.3px;
             text-transform: uppercase;
-            color: #161b24;
+            color: #000000;
         }
 
         .doc-title p {
             margin: 0.8mm 0 0;
-            font-size: 10px;
-            color: #4a5565;
+            font-size: 10.5px;
+            color: #1e293b;
         }
 
         .sec-head {
             margin: 3.2mm 0 1.2mm;
-            font-size: 11px;
+            font-size: 11.5px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.4px;
-            color: {{ $monokrom ? '#161b24' : $warnaTema }};
+            color: {{ $monokrom ? '#000000' : $warnaTema }};
         }
 
         ol.rule-list {
             margin: 0;
             padding-left: 5.5mm;
-            font-size: 10.5px;
+            font-size: 11px;
             line-height: 1.45;
-            color: #161b24;
+            color: #000000;
         }
 
         ol.rule-list li { margin-bottom: 1mm; }
@@ -99,9 +99,9 @@
         .info-box {
             margin-top: 3.5mm;
             padding: 2.5mm 3.5mm;
-            border: 1px solid {{ $monokrom ? '#161b24' : '#c6cedb' }};
+            border: 1px solid {{ $monokrom ? '#000000' : '#475569' }};
             border-radius: 1.5mm;
-            background: {{ $monokrom ? '#ffffff' : '#f2f4f8' }};
+            background: {{ $monokrom ? '#ffffff' : '#f1f5f9' }};
         }
 
         .info-box-title {
@@ -115,25 +115,25 @@
         }
 
         table.link-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
-        table.link-tbl td { vertical-align: top; padding: 0.8mm 2mm 0.8mm 0; font-size: 9.2px; }
-        .link-lbl { font-weight: bold; color: #161b24; }
+        table.link-tbl td { vertical-align: top; padding: 0.8mm 2mm 0.8mm 0; font-size: 9.8px; }
+        .link-lbl { font-weight: bold; color: #000000; }
         .link-url {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 8.5px;
-            color: #4a5565;
+            font-size: 9px;
+            color: #1e293b;
             word-break: break-all;
         }
 
         .doc-footer {
             margin-top: 4mm;
             padding-top: 2.5mm;
-            border-top: 1px dashed #c6cedb;
+            border-top: 1px dashed #475569;
         }
 
         table.footer-tbl { width: 100%; border-collapse: collapse; }
         table.footer-tbl td { vertical-align: bottom; padding: 0; }
 
-        .catatan { font-size: 9px; color: #4a5565; }
+        .catatan { font-size: 9.5px; color: #1e293b; }
 
         table.ttd-tbl { border-collapse: collapse; margin-left: auto; }
         table.ttd-tbl td { vertical-align: middle; padding: 0; }
@@ -141,16 +141,16 @@
         .qr-frame {
             width: 16mm;
             height: 16mm;
-            border: 1px solid #c6cedb;
+            border: 1px solid #475569;
             border-radius: 1.2mm;
             background: #ffffff;
             padding: 0.8mm;
         }
 
         .qr-img { width: 16mm; height: 16mm; display: block; }
-        .ttd-jabatan { font-size: 9px; color: #4a5565; }
-        .ttd-nama { font-size: 10px; font-weight: bold; color: #161b24; margin-top: 0.6mm; }
-        .ttd-nip { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 8.2px; color: #77808f; margin-top: 0.3mm; }
+        .ttd-jabatan { font-size: 9.5px; color: #1e293b; }
+        .ttd-nama { font-size: 10.5px; font-weight: bold; color: #000000; margin-top: 0.6mm; }
+        .ttd-nip { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 8.8px; color: #334155; margin-top: 0.3mm; }
     </style>
 </head>
 <body>
@@ -160,7 +160,7 @@
                 <tr>
                     @if (! empty($sekolah['logo']))
                         <td style="width: 16mm; vertical-align: middle; padding-right: 3mm;">
-                            <span class="pdf-logo-bingkai" style="border: 1px solid #d3d9e2;">
+                            <span class="pdf-logo-bingkai" style="border: 1px solid #475569;">
                                 <img class="pdf-kop-logo-img" src="{{ $sekolah['logo'] }}" alt="">
                             </span>
                         </td>

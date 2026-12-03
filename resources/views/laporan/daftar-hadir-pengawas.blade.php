@@ -16,8 +16,8 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 9px;
-            color: #161b24;
+            font-size: 10px;
+            color: #000000;
         }
 
         .halaman { page-break-after: always; }
@@ -39,17 +39,17 @@
 
         .doc-judul {
             margin: 0 0 1mm;
-            font-size: 13px;
+            font-size: 14px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.3px;
-            color: #161b24;
+            color: #000000;
         }
 
         .doc-sub {
             margin: 0;
-            font-size: 8.5px;
-            color: #4a5565;
+            font-size: 9.5px;
+            color: #1e293b;
             line-height: 1.4;
         }
 
@@ -90,22 +90,22 @@
         }
 
         table.daftar th {
-            background: {{ $monokrom ? '#ffffff' : '#edf1f7' }};
-            border: 1px solid {{ $monokrom ? '#161b24' : '#c6cedb' }};
+            background: {{ $monokrom ? '#ffffff' : '#e2e8f0' }};
+            border: 1px solid {{ $monokrom ? '#000000' : '#475569' }};
             padding: 2mm 1.8mm;
-            font-size: 7.8px;
+            font-size: 8.5px;
             font-weight: bold;
-            color: {{ $monokrom ? '#161b24' : '#4a5565' }};
+            color: {{ $monokrom ? '#000000' : '#0f172a' }};
             text-align: left;
             text-transform: uppercase;
             letter-spacing: 0.35px;
         }
 
         table.daftar td {
-            border: 1px solid {{ $monokrom ? '#4a5565' : '#d3d9e2' }};
+            border: 1px solid {{ $monokrom ? '#1e293b' : '#64748b' }};
             padding: 2mm 1.8mm;
-            font-size: 8.6px;
-            color: #161b24;
+            font-size: 9.5px;
+            color: #000000;
             vertical-align: middle;
             line-height: 1.3;
         }
@@ -116,8 +116,8 @@
         .sub-meta {
             display: block;
             margin-top: 0.4mm;
-            font-size: 7.3px;
-            color: #4a5565;
+            font-size: 8px;
+            color: #1e293b;
         }
 
         .hadir-ok {
@@ -144,24 +144,24 @@
         }
 
         .ttd-kosong {
-            font-size: 7.3px;
-            color: #77808f;
+            font-size: 8px;
+            color: #334155;
             font-style: italic;
         }
 
         .kaki-ringkas {
             margin-top: 3.5mm;
             padding: 2.2mm 3.2mm;
-            background: {{ $monokrom ? '#ffffff' : '#f2f4f8' }};
-            border: 1px solid {{ $monokrom ? '#161b24' : '#d3d9e2' }};
+            background: {{ $monokrom ? '#ffffff' : '#f1f5f9' }};
+            border: 1px solid {{ $monokrom ? '#000000' : '#475569' }};
             border-radius: 1.5mm;
-            font-size: 8.3px;
-            color: #4a5565;
+            font-size: 9px;
+            color: #1e293b;
             line-height: 1.45;
         }
 
         .kaki-ringkas strong {
-            color: #161b24;
+            color: #000000;
         }
 
         table.pengesahan {
@@ -174,17 +174,17 @@
         table.pengesahan td {
             vertical-align: top;
             padding: 0;
-            font-size: 8.5px;
-            color: #4a5565;
+            font-size: 9px;
+            color: #1e293b;
         }
 
         .ttd-garis {
             margin-top: 15mm;
-            border-top: 1px solid #161b24;
+            border-top: 1px solid #000000;
             padding-top: 1mm;
             display: inline-block;
             min-width: 52mm;
-            color: #161b24;
+            color: #000000;
             font-weight: bold;
         }
 

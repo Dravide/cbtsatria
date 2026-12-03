@@ -16,8 +16,8 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 8.5px;
-            color: #161b24;
+            font-size: 9.5px;
+            color: #000000;
         }
 
         table.data {
@@ -26,22 +26,22 @@
         }
 
         table.data th {
-            background: #edf1f7;
-            border: 1px solid #d3d9e2;
+            background: #e2e8f0;
+            border: 1px solid #475569;
             padding: 2mm 2mm;
             text-align: left;
-            font-size: 7px;
+            font-size: 8px;
             font-weight: bold;
-            color: #4a5565;
+            color: #0f172a;
             text-transform: uppercase;
             letter-spacing: 0.4px;
         }
 
         table.data td {
-            border: 1px solid #e6eaf0;
+            border: 1px solid #64748b;
             padding: 1.6mm 2mm;
             text-align: left;
-            color: #161b24;
+            color: #000000;
         }
 
         .angka { text-align: right; font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
@@ -49,11 +49,11 @@
         .catatan {
             margin-top: 3.5mm;
             padding: 2mm 3mm;
-            background: #f2f4f8;
-            border: 1px solid #d3d9e2;
+            background: #f1f5f9;
+            border: 1px solid #475569;
             border-radius: 1.5mm;
-            font-size: 7.5px;
-            color: #4a5565;
+            font-size: 8.5px;
+            color: #1e293b;
         }
     </style>
 </head>

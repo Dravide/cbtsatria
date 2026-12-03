@@ -79,5 +79,5 @@ interface ButirSoalPerMapel
      * Memperbarui kolom isi di tempat tanpa menghapus baris snapshot agar
      * `attempt_questions` dan jawaban siswa yang sedang berjalan tetap utuh.
      */
-    public function segarkanDariBank(SchoolEvent $event, ?int $subjectId = null, ?int $questionId = null): int;
+    public function segarkanDariBank(SchoolEvent $event, ?int $subjectId = null, ?int $questionId = null, bool $paksa = false): int;
 }

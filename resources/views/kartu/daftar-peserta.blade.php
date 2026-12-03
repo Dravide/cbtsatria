@@ -16,7 +16,7 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            color: #161b24;
+            color: #000000;
             font-size: 10px;
         }
 
@@ -31,8 +31,8 @@
 
         .logo { max-height: 8mm; max-width: 18mm; display: block; }
 
-        .judul { font-size: 12.5px; font-weight: bold; color: #161b24; margin: 0 0 0.3mm; }
-        .anak { font-size: 8.5px; color: #4a5565; margin: 0; }
+        .judul { font-size: 13px; font-weight: bold; color: #000000; margin: 0 0 0.3mm; }
+        .anak { font-size: 9px; color: #1e293b; margin: 0; }
 
         table.daftar {
             width: 100%;
@@ -40,23 +40,23 @@
         }
 
         table.daftar th {
-            background: #edf1f7;
-            border: 1px solid #d3d9e2;
+            background: #e2e8f0;
+            border: 1px solid #475569;
             padding: 1mm 1.5mm;
-            font-size: 8px;
+            font-size: 8.5px;
             font-weight: bold;
-            color: #4a5565;
+            color: #0f172a;
             text-align: left;
             text-transform: uppercase;
             letter-spacing: 0.3px;
         }
 
         table.daftar td {
-            border: 1px solid #e6eaf0;
+            border: 1px solid #64748b;
             padding: 0.55mm 1.5mm;
             font-size: 10px;
             line-height: 1.1;
-            color: #161b24;
+            color: #000000;
             vertical-align: middle;
         }
 
@@ -78,9 +78,9 @@
         .kaki {
             margin-top: 1.5mm;
             padding-top: 1mm;
-            border-top: 1px solid #e6eaf0;
-            font-size: 8px;
-            color: #77808f;
+            border-top: 1px solid #475569;
+            font-size: 8.5px;
+            color: #1e293b;
         }
 
         .kaki-table {

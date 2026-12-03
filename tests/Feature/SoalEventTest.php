@@ -544,3 +544,56 @@ it('menolak peran selain Admin untuk menyegarkan snapshot soal', function () {
         ->post("/admin/events/{$this->event->id}/mapel/soal/segarkan")
         ->assertForbidden();
 });
+
+it('menandai snapshot basi bila hanya rubrik uraian yang diperbarui dan mendukung paksa=1', function () {
+    $paket = paketDuaButir($this->guru, $this->mapel);
+    $this->baris->forceFill(['question_package_id' => $paket->id])->save();
+
+    $ujian = Exam::factory()->untukEvent($this->event)->create([
+        'subject_id' => $this->mapel->id,
+        'question_package_id' => $paket->id,
+    ]);
+
+    app(PembekuPaket::class)->bekukan($ujian);
+
+    $this->travel(1)->minutes();
+
+    $uraian = Question::query()->where('code', 'Q-UR-1')->sole();
+
+    app(\App\Domain\Question\Services\BankSoalService::class)->perbarui($uraian, [
+        'subject_id' => $this->mapel->id,
+        'question_type' => JenisSoal::Uraian->value,
+        'rubrik' => [
+            ['criterion' => 'Rubrik baru 1', 'description' => 'Langkah lengkap', 'max_score' => 6],
+            ['criterion' => 'Rubrik baru 2', 'description' => 'Kesimpulan benar', 'max_score' => 4],
+        ],
+    ]);
+
+    $props = masukSoal($this, $this->admin)
+        ->get("/admin/events/{$this->event->id}/mapel/soal")
+        ->viewData('page')['props'];
+
+    expect($props['angka']['basi'])->toBe(1)
+        ->and($props['kelompok'][0]['baris'][1]['basi'])->toBeTrue();
+
+    // Uji sinkron paksa walau waktu tidak lebih baru.
+    ExamQuestion::query()
+        ->where('exam_id', $ujian->id)
+        ->where('question_id', $uraian->id)
+        ->update(['dibekukan_pada' => now()->addMinute()]);
+
+    masukSoal($this, $this->admin)
+        ->post("/admin/events/{$this->event->id}/mapel/soal/segarkan", [
+            'subject_id' => $this->mapel->id,
+            'paksa' => true,
+        ])
+        ->assertRedirect();
+
+    $snapUr = ExamQuestion::query()
+        ->where('exam_id', $ujian->id)
+        ->where('question_id', $uraian->id)
+        ->sole();
+
+    expect(collect($snapUr->rubrik_json)->pluck('kriteria')->all())
+        ->toBe(['Rubrik baru 1', 'Rubrik baru 2']);
+});

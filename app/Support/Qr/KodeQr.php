@@ -47,7 +47,7 @@ final class KodeQr
      * modulnya sampai batas yang membuat pemindai ponsel murah kesulitan -
      * dan yang memindai di sini adalah ponsel biasa, bukan pemindai khusus.
      */
-    public static function dataUri(string $isi, int $ukuran = 320): string
+    public static function dataUri(string $isi, int $ukuran = 480): string
     {
         $qr = new QrCode(
             data: $isi,

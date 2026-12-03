@@ -12,8 +12,8 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 8px;
-            color: #161b24;
+            font-size: 9px;
+            color: #000000;
         }
 
         .sesi-blok {
@@ -21,16 +21,16 @@
         }
 
         .sesi-kepala {
-            background: #edf1f7;
-            border: 1px solid #d3d9e2;
+            background: #e2e8f0;
+            border: 1px solid #475569;
             border-bottom: none;
             padding: 1.2mm 2mm;
-            font-size: 8px;
+            font-size: 9px;
             page-break-after: avoid;
         }
 
         .sesi-kepala strong {
-            color: #161b24;
+            color: #000000;
         }
 
         table.data {
@@ -47,22 +47,23 @@
         }
 
         table.data th {
-            background: #f6f8fb;
-            border: 1px solid #d3d9e2;
+            background: #f1f5f9;
+            border: 1px solid #475569;
             padding: 1mm 1.5mm;
             text-align: left;
-            font-size: 7px;
+            font-size: 8px;
             font-weight: bold;
-            color: #4a5565;
+            color: #0f172a;
             text-transform: uppercase;
             letter-spacing: 0.3px;
         }
 
         table.data td {
-            border: 1px solid #e6eaf0;
+            border: 1px solid #64748b;
             padding: 1mm 1.5mm;
             vertical-align: top;
             line-height: 1.25;
+            color: #000000;
         }
 
         .num {
@@ -75,13 +76,13 @@
         }
 
         .kosong {
-            color: #9aa3b2;
+            color: #475569;
             font-style: italic;
         }
 
         .lokasi {
-            color: #6b7688;
-            font-size: 7px;
+            color: #1e293b;
+            font-size: 8px;
         }
 
         .guru-blok {

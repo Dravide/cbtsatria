@@ -130,20 +130,25 @@ export default function EventSoal({
     mapel,
     pilihan,
 }: Props) {
-    const [terbuka, setTerbuka] = useState<number | null>(kelompok[0]?.mapel.id ?? null);
+    const [terbuka, setTerbuka] = useState<number | null>(
+        kelompok.find((k) => k.basi > 0)?.mapel.id ?? kelompok[0]?.mapel.id ?? null,
+    );
     const [sedangSegarkan, setSedangSegarkan] = useState(false);
 
-    const segarkan = (subjectId?: number | null, questionId?: number | null) => {
+    const segarkan = (subjectId?: number | null, questionId?: number | null, paksa = false) => {
         if (sedangSegarkan) {
             return;
         }
 
-        const payload: Record<string, number> = {};
+        const payload: Record<string, number | boolean> = {};
         if (subjectId) {
             payload.subject_id = subjectId;
         }
         if (questionId) {
             payload.question_id = questionId;
+        }
+        if (paksa) {
+            payload.paksa = true;
         }
 
         setSedangSegarkan(true);
@@ -435,7 +440,7 @@ function KelompokMapel({
     idEvent: number;
     terbuka: boolean;
     sedangSegarkan: boolean;
-    padaSegarkan: (subjectId?: number | null, questionId?: number | null) => void;
+    padaSegarkan: (subjectId?: number | null, questionId?: number | null, paksa?: boolean) => void;
     padaBuka: () => void;
 }) {
     const k = kelompok;
@@ -445,10 +450,10 @@ function KelompokMapel({
     // kepala kelompok berikutnya tidak akan pernah ditemukan tanpa
     // menggulir sepanjang naskah satu ujian.
     //
-    // Nilai awalnya 10, bukan 40: Admin yang membuka laman ini mencari
-    // "mapel mana yang perlu diperiksa", bukan membaca seluruh naskah.
-    // Yang perlu naskah penuh menekan "Lihat semua".
-    const [penuh, setPenuh] = useState(false);
+    // Nilai awalnya 10, bukan 40 - KECUALI bila ada butir yang berubah
+    // (`k.basi > 0`), seluruh baris langsung tampil agar butir yang perlu
+    // diperbarui di nomor 11..40 tidak tersembunyi di balik "Lihat semua".
+    const [penuh, setPenuh] = useState(k.basi > 0);
     const batas = penuh ? k.baris.length : Math.min(10, k.baris.length);
     const terlihat = k.baris.slice(0, batas);
     const tersisa = k.baris.length - batas;
@@ -546,6 +551,20 @@ function KelompokMapel({
                                 className="rounded-wf border border-warn/60 bg-surface px-2 py-0.5 text-[11px] font-medium text-warn hover:bg-surface-2 disabled:opacity-50"
                             >
                                 {sedangSegarkan ? 'Memperbarui…' : 'Perbarui mapel ini'}
+                            </button>
+                        </div>
+                    )}
+
+                    {k.keadaan === 'terpasang' && k.basi === 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-2/40 px-3 py-1.5 text-[11px] text-ink-3">
+                            <span>Snapshot mapel ini sesuai dengan waktu pembekuan terakhir.</span>
+                            <button
+                                type="button"
+                                disabled={sedangSegarkan}
+                                onClick={() => padaSegarkan(k.mapel.id, null, true)}
+                                className="rounded-wf border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-2 hover:bg-surface-2 disabled:opacity-50"
+                            >
+                                {sedangSegarkan ? 'Menyinkronkan…' : 'Sinkronkan paksa dari bank'}
                             </button>
                         </div>
                     )}

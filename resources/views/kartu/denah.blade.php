@@ -16,7 +16,7 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            color: #161b24;
+            color: #000000;
             font-size: 8.5px;
         }
 
@@ -31,21 +31,21 @@
 
         .logo { max-height: 9mm; max-width: 20mm; display: block; }
 
-        .judul { font-size: 11px; font-weight: bold; color: #161b24; margin: 0 0 0.4mm; }
-        .anak { font-size: 7.5px; color: #4a5565; margin: 0; }
+        .judul { font-size: 11px; font-weight: bold; color: #000000; margin: 0 0 0.4mm; }
+        .anak { font-size: 8px; color: #1e293b; margin: 0; }
 
         .papan {
             margin: 1.5mm 0 1.2mm;
-            border: 1px solid #d3d9e2;
-            background: #edf1f7;
+            border: 1px solid #475569;
+            background: #e2e8f0;
             border-radius: 1.5mm;
             text-align: center;
             padding: 0.9mm;
-            font-size: 6.8px;
+            font-size: 7px;
             font-weight: bold;
             letter-spacing: 0.1em;
             text-transform: uppercase;
-            color: #4a5565;
+            color: #0f172a;
         }
 
         table.denah { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 1mm; }
@@ -56,16 +56,16 @@
         }
 
         .meja {
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 1.2mm;
-            background: #f2f4f8;
+            background: #f1f5f9;
             padding: 0.7mm;
         }
 
         table.kursi { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0.6mm; }
 
         td.kursi {
-            border: 1px solid #d3d9e2;
+            border: 1px solid #64748b;
             border-radius: 0.8mm;
             background: #ffffff;
             padding: 0.8mm 1mm;
@@ -74,25 +74,25 @@
         }
 
         td.kursi.kosong {
-            border: 1px dashed #c6cedb;
+            border: 1px dashed #64748b;
             background: #f8fafc;
         }
 
-        .nomor { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 6.8px; line-height: 1.1; color: #77808f; }
+        .nomor { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; font-size: 7px; line-height: 1.1; color: #334155; }
         .nama {
-            font-size: 7.8px;
+            font-size: 8px;
             line-height: 1.15;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
         .kecil {
             font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 6.5px;
+            font-size: 6.8px;
             line-height: 1.1;
-            color: #77808f;
+            color: #334155;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;

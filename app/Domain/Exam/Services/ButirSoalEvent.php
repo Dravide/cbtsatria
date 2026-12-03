@@ -74,9 +74,10 @@ class ButirSoalEvent implements ButirSoalPerMapel
         $snapshot = $this->snapshotPerMapel($event, $mapel->pluck('subject_id')->all());
         $snapshotPerPaket = $this->snapshotPerPaket($event, $paketId->all());
         $hidup = $this->soalHidup($paketId->all());
+        $waktuBank = $this->waktuPerbaruiBank($snapshot, $snapshotPerPaket);
 
         $kelompok = $mapel
-            ->map(fn ($baris) => $this->satuKelompok($baris, $paket, $snapshot, $snapshotPerPaket, $hidup))
+            ->map(fn ($baris) => $this->satuKelompok($baris, $paket, $snapshot, $snapshotPerPaket, $hidup, $waktuBank))
             ->sortBy(fn (array $k) => $k['mapel']['kode'] ?? '')
             ->values();
 
@@ -93,9 +94,9 @@ class ButirSoalEvent implements ButirSoalPerMapel
         ];
     }
 
-    public function segarkanDariBank(SchoolEvent $event, ?int $subjectId = null, ?int $questionId = null): int
+    public function segarkanDariBank(SchoolEvent $event, ?int $subjectId = null, ?int $questionId = null, bool $paksa = false): int
     {
-        return app(PembekuPaket::class)->segarkanDariBank($event, $subjectId, $questionId);
+        return app(PembekuPaket::class)->segarkanDariBank($event, $subjectId, $questionId, $paksa);
     }
 
     /**
@@ -105,9 +106,10 @@ class ButirSoalEvent implements ButirSoalPerMapel
      * @param  Collection<int, Collection<int, ExamQuestion>>  $snapshot
      * @param  Collection<int, Collection<int, ExamQuestion>>  $snapshotPerPaket
      * @param  Collection<int, Collection<int, Question>>  $hidup
+     * @param  array<int, int>  $waktuBank
      * @return array<string, mixed>
      */
-    private function satuKelompok($baris, array $paket, Collection $snapshot, Collection $snapshotPerPaket, Collection $hidup): array
+    private function satuKelompok($baris, array $paket, Collection $snapshot, Collection $snapshotPerPaket, Collection $hidup, array $waktuBank): array
     {
         $idMapel = (int) $baris->subject_id;
         $idPaket = $baris->question_package_id === null ? null : (int) $baris->question_package_id;
@@ -123,7 +125,7 @@ class ButirSoalEvent implements ButirSoalPerMapel
             $idPaket === null => ['belum', collect()],
             $soalSnapshot !== null => [
                 'terpasang',
-                $soalSnapshot->values()->map(fn (ExamQuestion $s, int $i) => $this->dariSnapshot($s, $i + 1)),
+                $soalSnapshot->values()->map(fn (ExamQuestion $s, int $i) => $this->dariSnapshot($s, $i + 1, $waktuBank)),
             ],
             $soalHidup->isNotEmpty() => [
                 'belum_dibekukan',
@@ -158,9 +160,10 @@ class ButirSoalEvent implements ButirSoalPerMapel
     /**
      * Satu butir SNAPSHOT - yang benar-benar dikerjakan siswa.
      *
+     * @param  array<int, int>  $waktuBank
      * @return array<string, mixed>
      */
-    private function dariSnapshot(ExamQuestion $soal, int $nomor): array
+    private function dariSnapshot(ExamQuestion $soal, int $nomor, array $waktuBank): array
     {
         $jenis = $soal->jenis;
 
@@ -180,7 +183,7 @@ class ButirSoalEvent implements ButirSoalPerMapel
             // Basi: bank soal berubah SESUDAH snapshot dibekukan. Yang
             // dikerjakan siswa tetap snapshot lama, sehingga Admin perlu
             // memutuskan - bekukan ulang, atau terima versi lama.
-            'basi' => $soal->question_id !== null && $this->basi($soal),
+            'basi' => $soal->question_id !== null && $this->basi($soal, $waktuBank),
         ]);
     }
 
@@ -271,26 +274,48 @@ class ButirSoalEvent implements ButirSoalPerMapel
     }
 
     /**
+     * Muat timestamp `updated_at` semua soal bank yang dirujuk snapshot dalam satu kueri.
+     *
+     * @param  Collection<int, Collection<int, ExamQuestion>>  $snapshot
+     * @param  Collection<int, Collection<int, ExamQuestion>>  $snapshotPerPaket
+     * @return array<int, int>
+     */
+    private function waktuPerbaruiBank(Collection $snapshot, Collection $snapshotPerPaket): array
+    {
+        $ids = $snapshot->flatten(1)
+            ->merge($snapshotPerPaket->flatten(1))
+            ->pluck('question_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($ids === []) {
+            return [];
+        }
+
+        return Question::query()
+            ->withoutGlobalScope(SchoolScope::class)
+            ->whereIn('id', $ids)
+            ->pluck('updated_at', 'id')
+            ->map(fn ($ts) => $ts === null ? 0 : (is_object($ts) ? $ts->getTimestamp() : (int) strtotime((string) $ts)))
+            ->all();
+    }
+
+    /**
      * Apakah bank soal berubah sesudah butir ini dibekukan.
      *
-     * Satu kueri per butir yang punya `question_id`, dan itu dapat diterima:
-     * satu mapel berisi paling banyak empat puluh butir, dan laman ini dibuka
-     * Admin - bukan tiga ratus siswa pada menit yang sama. Kalau kelak ia
-     * menjadi lambat, yang menggantikannya adalah satu kueri `whereIn` di luar
-     * loop, bukan tebakan.
+     * @param  array<int, int>  $waktuBank
      */
-    private function basi(ExamQuestion $soal): bool
+    private function basi(ExamQuestion $soal, array $waktuBank): bool
     {
-        $diperbarui = Question::query()
-            ->withoutGlobalScope(SchoolScope::class)
-            ->where('id', $soal->question_id)
-            ->value('updated_at');
-
-        if ($diperbarui === null || $soal->dibekukan_pada === null) {
+        if ($soal->dibekukan_pada === null || $soal->question_id === null) {
             return false;
         }
 
-        return strtotime((string) $diperbarui) > $soal->dibekukan_pada->getTimestamp();
+        $diperbarui = $waktuBank[(int) $soal->question_id] ?? 0;
+
+        return $diperbarui > $soal->dibekukan_pada->getTimestamp();
     }
 
     /**
@@ -387,7 +412,12 @@ class ButirSoalEvent implements ButirSoalPerMapel
             ->orderBy('exam_id')
             ->orderBy('position')
             ->get()
-            ->groupBy('question_package_id');
+            ->groupBy('question_package_id')
+            ->map(function (Collection $baris): Collection {
+                $examPertama = $baris->first()?->exam_id;
+
+                return $baris->where('exam_id', $examPertama)->values();
+            });
     }
 
     /**

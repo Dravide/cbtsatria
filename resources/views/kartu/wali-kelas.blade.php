@@ -18,13 +18,13 @@
             margin: 0;
             padding: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 9px;
-            color: #161b24;
+            font-size: 9.5px;
+            color: #000000;
             background: #ffffff;
         }
 
         .kartu {
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2.5mm;
             overflow: hidden;
             background: #ffffff;
@@ -45,31 +45,31 @@
         }
 
         .label {
-            font-size: 7.5px;
+            font-size: 8px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.6px;
-            color: #77808f;
+            color: #334155;
         }
 
         .nama-kelas {
             font-size: 19px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             margin: 0.8mm 0 1mm;
             line-height: 1.15;
         }
 
         .wali {
-            font-size: 8.5px;
-            color: #4a5565;
+            font-size: 9px;
+            color: #1e293b;
             margin: 0;
         }
 
         .panel-qr {
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2mm;
-            background: #f2f4f8;
+            background: #f1f5f9;
             padding: 4mm 4mm 3.5mm;
             text-align: center;
             margin-bottom: 4mm;
@@ -78,7 +78,7 @@
         .qr-bingkai {
             display: inline-block;
             background: #ffffff;
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 1.5mm;
             padding: 2.5mm;
             margin-bottom: 3mm;
@@ -92,7 +92,7 @@
 
         .kode-kotak {
             background: #ffffff;
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 1.5mm;
             padding: 2.2mm 4mm;
             margin-bottom: 2.5mm;

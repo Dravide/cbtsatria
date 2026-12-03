@@ -16,8 +16,8 @@
         body {
             margin: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            color: #161b24;
-            font-size: 9px;
+            color: #000000;
+            font-size: 10px;
         }
 
         .halaman { page-break-after: always; }
@@ -25,8 +25,8 @@
 
         .logo { max-height: 11mm; max-width: 24mm; display: block; }
 
-        .judul { font-size: 13px; font-weight: bold; color: #161b24; margin: 0 0 1mm; }
-        .anak { font-size: 8.5px; color: #4a5565; margin: 0; }
+        .judul { font-size: 13.5px; font-weight: bold; color: #000000; margin: 0 0 1mm; }
+        .anak { font-size: 9.5px; color: #1e293b; margin: 0; }
 
         table.tablo {
             width: 100%;
@@ -34,40 +34,40 @@
         }
 
         table.tablo th {
-            background: #edf1f7;
-            border: 1px solid #d3d9e2;
+            background: #e2e8f0;
+            border: 1px solid #475569;
             padding: 1.8mm 1.8mm;
-            font-size: 7.5px;
+            font-size: 8.5px;
             font-weight: bold;
-            color: #4a5565;
+            color: #0f172a;
             text-align: left;
             text-transform: uppercase;
             letter-spacing: 0.4px;
         }
 
         table.tablo td {
-            border: 1px solid #e6eaf0;
+            border: 1px solid #64748b;
             padding: 1.5mm 1.8mm;
-            font-size: 9px;
-            color: #161b24;
+            font-size: 10px;
+            color: #000000;
         }
 
         .c { text-align: center; }
         .mono { font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace; }
 
-        .ttd { border-bottom: 1px dotted #c6cedb; }
+        .ttd { border-bottom: 1px dotted #475569; }
 
         .kaki {
             margin-top: 4mm;
             padding: 2.5mm 3.5mm;
-            background: #f2f4f8;
-            border: 1px solid #d3d9e2;
+            background: #f1f5f9;
+            border: 1px solid #475569;
             border-radius: 1.5mm;
-            font-size: 8.5px;
-            color: #4a5565;
+            font-size: 9px;
+            color: #1e293b;
         }
 
-        .kaki .mono { color: #161b24; font-weight: bold; }
+        .kaki .mono { color: #000000; font-weight: bold; }
 
         .tanda {
             margin-top: 9mm;
@@ -76,13 +76,13 @@
 
         .tanda .nama {
             margin-top: 15mm;
-            border-top: 1px solid #161b24;
+            border-top: 1px solid #000000;
             padding-top: 1mm;
             display: inline-block;
             min-width: 55mm;
         }
 
-        .tanda .label { font-size: 8px; color: #4a5565; }
+        .tanda .label { font-size: 8.5px; color: #1e293b; }
     </style>
 </head>
 <body>

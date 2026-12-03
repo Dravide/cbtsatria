@@ -18,7 +18,7 @@
             padding: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
             font-size: 7.5px;
-            color: #161b24;
+            color: #000000;
         }
 
         .halaman {
@@ -40,7 +40,7 @@
             width: 54mm;
             height: 85.6mm;
             box-sizing: border-box;
-            border: 0.8px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2mm;
             padding: 0;
             vertical-align: top;
@@ -57,42 +57,42 @@
         }
 
         .sekolah { font-size: 7px; font-weight: bold; line-height: 1.15; }
-        .npsn { font-size: 5.2px; margin-top: 0.2mm; }
-        .event { font-size: 5.2px; margin-top: 0.3mm; }
+        .npsn { font-size: 5.5px; margin-top: 0.2mm; }
+        .event { font-size: 5.5px; margin-top: 0.3mm; }
 
         .nama {
             font-size: 10.5px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             margin: 0 0 1mm;
             line-height: 1.2;
         }
 
         .jabatan {
             display: inline-block;
-            font-size: 5.8px;
+            font-size: 6px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.4px;
-            color: #4a5565;
-            background: #f2f4f8;
-            border: 0.8px solid #d3d9e2;
+            color: #1e293b;
+            background: #f1f5f9;
+            border: 1px solid #475569;
             border-radius: 0.8mm;
             padding: 0.4mm 1.5mm;
             margin: 0 0 2.2mm;
         }
 
         .label {
-            font-size: 5.8px;
+            font-size: 6px;
             font-weight: bold;
-            color: #77808f;
+            color: #334155;
             text-transform: uppercase;
             letter-spacing: 0.3px;
         }
 
         .cakupan {
-            font-size: 7.2px;
-            color: #161b24;
+            font-size: 7.4px;
+            color: #000000;
             margin-top: 0.3mm;
             line-height: 1.25;
         }

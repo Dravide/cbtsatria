@@ -165,12 +165,14 @@ class EventSoalController
         $valid = $request->validate([
             'subject_id' => ['nullable', 'integer', 'min:1'],
             'question_id' => ['nullable', 'integer', 'min:1'],
+            'paksa' => ['nullable', 'boolean'],
         ]);
 
         $jumlah = $soal->segarkanDariBank(
             $event,
             isset($valid['subject_id']) ? (int) $valid['subject_id'] : null,
             isset($valid['question_id']) ? (int) $valid['question_id'] : null,
+            (bool) ($valid['paksa'] ?? false),
         );
 
         if ($jumlah === 0) {

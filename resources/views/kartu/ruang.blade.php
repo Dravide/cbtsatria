@@ -19,8 +19,8 @@
             margin: 0;
             padding: 0;
             font-family: 'Bricolage Grotesque', 'DejaVu Sans', sans-serif;
-            font-size: 9px;
-            color: #161b24;
+            font-size: 9.5px;
+            color: #000000;
             background: #ffffff;
         }
 
@@ -33,7 +33,7 @@
         }
 
         .kartu {
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2.5mm;
             overflow: hidden;
             background: #ffffff;
@@ -56,17 +56,17 @@
         }
 
         .label {
-            font-size: 8px;
+            font-size: 8.5px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.6px;
-            color: #77808f;
+            color: #334155;
         }
 
         .kode {
             font-size: 42px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             margin: 1.5mm 0 1mm;
             line-height: 1.05;
         }
@@ -74,21 +74,21 @@
         .nama {
             font-size: 16px;
             font-weight: bold;
-            color: #161b24;
+            color: #000000;
             margin: 0;
         }
 
         .lokasi {
-            font-size: 10px;
-            color: #4a5565;
+            font-size: 10.5px;
+            color: #1e293b;
             margin-top: 1mm;
         }
 
         /* Panel QR */
         .qr-panel {
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2mm;
-            background: #f2f4f8;
+            background: #f1f5f9;
             padding: 7.5mm 6mm 6mm;
             text-align: center;
             margin-bottom: 6.5mm;
@@ -97,7 +97,7 @@
         .qr-bingkai {
             display: inline-block;
             background: #ffffff;
-            border: 1px solid #d3d9e2;
+            border: 1px solid #475569;
             border-radius: 2mm;
             padding: 4mm;
         }
