@@ -61,7 +61,7 @@
             font-weight: bold;
             border-radius: 1mm;
             border: 1px solid {{ $monokrom ? '#161b24' : '#c6cedb' }};
-            background: {{ $monokrom ? '#ffffff' : '#ffffff' }};
+            background: #ffffff;
             color: {{ $monokrom ? '#161b24' : '#1e4fa3' }};
         }
 
@@ -103,8 +103,8 @@
 
         table.daftar td {
             border: 1px solid {{ $monokrom ? '#4a5565' : '#d3d9e2' }};
-            padding: 2.6mm 1.8mm;
-            font-size: 8.8px;
+            padding: 2mm 1.8mm;
+            font-size: 8.6px;
             color: #161b24;
             vertical-align: middle;
             line-height: 1.3;
@@ -116,36 +116,37 @@
         .sub-meta {
             display: block;
             margin-top: 0.4mm;
-            font-size: 7.5px;
+            font-size: 7.3px;
             color: #4a5565;
         }
 
-        .cek-baris {
-            white-space: nowrap;
-            font-size: 8px;
-            color: #161b24;
+        .hadir-ok {
+            color: {{ $monokrom ? '#161b24' : '#186b47' }};
+            font-weight: bold;
         }
 
-        .cek-kotak {
-            display: inline-block;
-            width: 2.6mm;
-            height: 2.6mm;
-            border: 1px solid #4a5565;
-            vertical-align: -0.4mm;
-            margin-right: 0.8mm;
-            background: #ffffff;
+        .hadir-tidak {
+            color: {{ $monokrom ? '#161b24' : '#9b2530' }};
+            font-weight: bold;
         }
 
-        .ttd-sel {
-            font-family: 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
-            font-size: 7.8px;
+        .ttd-kotak {
+            text-align: center;
+            vertical-align: middle !important;
+            padding: 1.2mm 1.5mm !important;
+        }
+
+        .ttd-img {
+            display: block;
+            margin: 0 auto;
+            max-width: 30mm;
+            max-height: 11mm;
+        }
+
+        .ttd-kosong {
+            font-size: 7.3px;
             color: #77808f;
-            height: 6.5mm;
-            vertical-align: bottom !important;
-        }
-
-        .ttd-genap {
-            padding-left: 14mm !important;
+            font-style: italic;
         }
 
         .kaki-ringkas {
@@ -156,6 +157,7 @@
             border-radius: 1.5mm;
             font-size: 8.3px;
             color: #4a5565;
+            line-height: 1.45;
         }
 
         .kaki-ringkas strong {
@@ -265,10 +267,10 @@
                     <tr>
                         <th class="c" style="width: 8mm;">No</th>
                         <th style="width: 42mm;">Nama</th>
-                        <th style="width: 34mm;">Ruang</th>
+                        <th style="width: 30mm;">Ruang</th>
                         <th style="width: 34mm;">Kelas</th>
-                        <th style="width: 34mm;">Kehadiran</th>
-                        <th class="c" style="width: 36mm;">Tanda Tangan</th>
+                        <th style="width: 40mm;">Kehadiran</th>
+                        <th class="c" style="width: 34mm;">Tanda Tangan</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -287,22 +289,50 @@
                             <td>
                                 <span class="mono"><strong>{{ $b['ruang_kode'] }}</strong></span>
                                 @if ($b['ruang_nama'] && $b['ruang_nama'] !== $b['ruang_kode'])
-                                    <span> · {{ $b['ruang_nama'] }}</span>
-                                @endif
-                                @if (! empty($b['lokasi']))
-                                    <span class="sub-meta">{{ $b['lokasi'] }}</span>
+                                    <span class="sub-meta">{{ $b['ruang_nama'] }}</span>
                                 @endif
                             </td>
-                            <td>{{ $b['kelas_teks'] }}</td>
+                            <td>{{ $b['kelas_ruang'] }}</td>
                             <td>
-                                <div class="cek-baris">
-                                    <span class="cek-kotak"></span>Hadir
-                                    &nbsp;&nbsp;
-                                    <span class="cek-kotak"></span>Tidak
-                                </div>
+                                @if ($b['siswa_total'] === 0)
+                                    <span class="ttd-kosong">0 siswa</span>
+                                @else
+                                    <div>
+                                        Hadir: <span class="mono hadir-ok">{{ $b['siswa_hadir'] }}</span>
+                                        @if ($b['siswa_terlambat'] > 0)
+                                            <span class="mono" style="font-size: 7.3px; color: #4a5565;">({{ $b['siswa_terlambat'] }} telat)</span>
+                                        @endif
+                                    </div>
+                                    <div>
+                                        Tidak hadir: <span class="mono hadir-tidak">{{ $b['siswa_tidak_hadir'] }}</span>
+                                        @if ($b['siswa_izin'] > 0)
+                                            <span class="mono" style="font-size: 7.3px; color: #4a5565;">({{ $b['siswa_izin'] }} izin)</span>
+                                        @endif
+                                    </div>
+                                    <span class="sub-meta mono">
+                                        Total: {{ $b['siswa_total'] }} siswa
+                                        @if ($b['siswa_belum_verifikasi'] > 0)
+                                            · Belum cek: {{ $b['siswa_belum_verifikasi'] }}
+                                        @endif
+                                    </span>
+                                @endif
                             </td>
-                            <td class="ttd-sel {{ $nomor % 2 === 0 ? 'ttd-genap' : '' }}">
-                                {{ $nomor }}.
+                            <td class="ttd-kotak">
+                                @if (! empty($b['ttd_data_uri']))
+                                    <img class="ttd-img" src="{{ $b['ttd_data_uri'] }}" alt="TTD {{ $b['ttd_nama'] ?? $b['nama'] }}">
+                                    @if (! empty($b['ttd_waktu']) || (! empty($b['ttd_nama']) && $b['ttd_nama'] !== $b['nama']))
+                                        <span class="sub-meta mono">
+                                            @if (! empty($b['ttd_nama']) && $b['ttd_nama'] !== $b['nama'])
+                                                {{ $b['ttd_nama'] }} ·
+                                            @endif
+                                            {{ $b['ttd_waktu'] }}
+                                        </span>
+                                    @endif
+                                @elseif (! empty($b['ttd_catatan']))
+                                    <span class="ttd-kosong">{{ $b['ttd_catatan'] }}</span>
+                                @else
+                                    <span class="ttd-kosong">Belum TTD berita acara</span>
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -317,9 +347,14 @@
 
             <div class="kaki-ringkas">
                 <strong>Rekap Sesi {{ $s['label'] }}:</strong>
-                Jumlah pengawas <span class="mono"><strong>{{ count($s['baris']) }}</strong></span>
-                &nbsp;·&nbsp; Hadir: <span class="mono">__________</span>
-                &nbsp;·&nbsp; Tidak hadir / Diganti: <span class="mono">__________</span>
+                Pengawas: <span class="mono"><strong>{{ count($s['baris']) }}</strong></span>
+                (TTD berita acara: <span class="mono"><strong>{{ $s['jumlah_ttd'] }}</strong></span>)
+                &nbsp;·&nbsp; Siswa ruang: <span class="mono"><strong>{{ $s['rekap_siswa']['total'] }}</strong></span>
+                &nbsp;·&nbsp; Hadir: <span class="mono"><strong>{{ $s['rekap_siswa']['hadir'] }}</strong></span>
+                &nbsp;·&nbsp; Tidak hadir: <span class="mono"><strong>{{ $s['rekap_siswa']['tidak_hadir'] }}</strong></span>
+                @if ($s['rekap_siswa']['belum_verifikasi'] > 0)
+                    &nbsp;·&nbsp; Belum diverifikasi: <span class="mono"><strong>{{ $s['rekap_siswa']['belum_verifikasi'] }}</strong></span>
+                @endif
             </div>
 
             <table class="pengesahan">

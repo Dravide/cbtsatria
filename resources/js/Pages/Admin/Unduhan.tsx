@@ -130,10 +130,11 @@ export default function Unduhan({ sekolah, dokumen, events, event_aktif_id }: Pr
                                 </span>
                             </div>
                             <p className="text-xs leading-relaxed text-ink-2">
-                                Lembar daftar hadir pengawas ruang per sesi ujian untuk ditandatangani
-                                di meja panitia. Setiap sesi dicetak pada halaman terpisah beserta
-                                daftar ruang, kelas peserta di ruang tersebut, kolom kehadiran, dan
-                                tanda tangan.
+                                Lembar daftar hadir pengawas ruang per sesi ujian (khusus ruang
+                                reguler; Media Center dan Lab dikecualikan). Memuat kode ruang,
+                                lokasi kelas ruangan, rekap jumlah siswa hadir dan tidak hadir di
+                                ruang tersebut, serta tanda tangan digital pengawas dari berita
+                                acara.
                             </p>
                         </div>
 

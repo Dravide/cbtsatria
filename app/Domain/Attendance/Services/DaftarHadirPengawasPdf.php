@@ -1,22 +1,33 @@
 <?php
 
-namespace App\Domain\Exam\Services;
+namespace App\Domain\Attendance\Services;
 
+use App\Domain\Attendance\Enums\PeranTandaTangan;
+use App\Domain\Attendance\Models\AttendanceRecord;
+use App\Domain\Attendance\Models\SessionReport;
+use App\Domain\Attendance\Models\SessionReportSignature;
 use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Exam\Models\ExamSessionRoom;
 use App\Domain\Exam\Models\SupervisionAssignment;
+use App\Domain\Facility\Models\Room;
 use App\Support\Cetak\KopSekolah;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Generator PDF Daftar Hadir Pengawas per sesi ujian (A4 Portrait).
- * Format tabel: No | Nama | Ruang | Kelas | Kehadiran | Tanda Tangan.
+ * Format kolom: No | Nama | Ruang | Kelas | Kehadiran | Tanda Tangan.
  */
 final class DaftarHadirPengawasPdf
 {
+    public function __construct(
+        private readonly KehadiranService $kehadiran,
+    ) {}
+
     /**
      * Daftar event milik sekolah beserta daftar sesinya untuk pemilih di /admin/unduhan.
      *
@@ -58,35 +69,36 @@ final class DaftarHadirPengawasPdf
             ? collect()
             : ExamSession::query()
                 ->whereIn('exam_id', $exams->pluck('id'))
-                ->withCount('rooms')
                 ->orderBy('access_opens_at')
                 ->orderBy('session_number')
                 ->orderBy('id')
                 ->get();
 
-        $pengawasCountBySession = $sessions->isEmpty()
+        $ruangSemua = $sessions->isEmpty()
             ? collect()
-            : SupervisionAssignment::query()
-                ->join('exam_session_rooms', 'exam_session_rooms.id', '=', 'supervision_assignments.exam_session_room_id')
-                ->whereIn('exam_session_rooms.exam_session_id', $sessions->pluck('id'))
-                ->where('supervision_assignments.status', 'aktif')
-                ->selectRaw('exam_session_rooms.exam_session_id as sesi_id, COUNT(*) as total')
-                ->groupBy('exam_session_rooms.exam_session_id')
-                ->pluck('total', 'sesi_id');
+            : ExamSessionRoom::query()
+                ->whereIn('exam_session_id', $sessions->pluck('id'))
+                ->with('eventRoom.room:id,code,name,khusus_perangkat')
+                ->withCount(['supervisors as pengawas_aktif_count' => fn ($q) => $q->where('status', 'aktif')])
+                ->get()
+                ->reject(fn (ExamSessionRoom $r): bool => $this->adalahRuangKhusus($r->eventRoom?->room));
+
+        $ruangRegulerBySession = $ruangSemua->groupBy('exam_session_id');
 
         $examById = $exams->keyBy('id');
         $sessionsByEvent = $sessions->groupBy(function (ExamSession $s) use ($examById): int {
             return (int) ($examById->get($s->exam_id)?->event_id ?? 0);
         });
 
-        return $events->map(function (SchoolEvent $ev) use ($sessionsByEvent, $examById, $pengawasCountBySession): array {
-            $sesiEvent = ($sessionsByEvent->get($ev->id) ?? collect())->map(function (ExamSession $s) use ($examById, $pengawasCountBySession): array {
+        return $events->map(function (SchoolEvent $ev) use ($sessionsByEvent, $examById, $ruangRegulerBySession): array {
+            $sesiEvent = ($sessionsByEvent->get($ev->id) ?? collect())->map(function (ExamSession $s) use ($examById, $ruangRegulerBySession): array {
                 $exam = $examById->get($s->exam_id);
                 $mapel = $exam?->subject?->name ?? $exam?->title ?? 'Ujian';
                 $hariTanggal = $s->access_opens_at?->locale('id')->translatedFormat('D, d M Y') ?? '—';
                 $waktu = $s->access_opens_at
                     ? $s->access_opens_at->format('H:i').'–'.($s->hard_end_at?->format('H:i') ?? '?')
                     : '—';
+                $ruangSesi = $ruangRegulerBySession->get($s->id, collect());
 
                 return [
                     'id' => $s->id,
@@ -95,8 +107,8 @@ final class DaftarHadirPengawasPdf
                     'hari_tanggal' => $hariTanggal,
                     'waktu' => $waktu,
                     'susulan' => $s->susulan(),
-                    'ruang_count' => (int) ($s->rooms_count ?? 0),
-                    'pengawas_count' => (int) ($pengawasCountBySession->get($s->id) ?? 0),
+                    'ruang_count' => $ruangSesi->count(),
+                    'pengawas_count' => (int) $ruangSesi->sum('pengawas_aktif_count'),
                 ];
             })->values()->all();
 
@@ -129,15 +141,25 @@ final class DaftarHadirPengawasPdf
      *         hari_tanggal: string,
      *         waktu: string,
      *         jumlah_ruang: int,
+     *         rekap_siswa: array{total: int, hadir: int, tidak_hadir: int, belum_verifikasi: int},
+     *         jumlah_ttd: int,
      *         baris: array<int, array{
      *             nama: string,
      *             kode_petugas: ?string,
      *             jabatan: ?string,
      *             ruang_kode: string,
      *             ruang_nama: string,
-     *             lokasi: ?string,
-     *             kelas: array<int, string>,
-     *             kelas_teks: string
+     *             kelas_ruang: string,
+     *             siswa_total: int,
+     *             siswa_hadir: int,
+     *             siswa_terlambat: int,
+     *             siswa_tidak_hadir: int,
+     *             siswa_izin: int,
+     *             siswa_belum_verifikasi: int,
+     *             ttd_data_uri: ?string,
+     *             ttd_nama: ?string,
+     *             ttd_waktu: ?string,
+     *             ttd_catatan: ?string
      *         }>
      *     }>,
      *     ringkasan: array{sesi: int, penugasan: int}
@@ -169,27 +191,50 @@ final class DaftarHadirPengawasPdf
             : ExamSessionRoom::query()
                 ->whereIn('exam_session_id', $sesiList->pluck('id'))
                 ->with([
-                    'eventRoom.room:id,code,name,location',
+                    'eventRoom.room:id,code,name,location,khusus_perangkat',
                     'supervisors' => fn ($q) => $q->where('status', 'aktif')->with([
                         'supervisor:id,name,username',
                         'supervisor.supervisorProfile:id,user_id,staff_code',
                     ]),
                 ])
-                ->get();
+                ->get()
+                ->reject(fn (ExamSessionRoom $r): bool => $this->adalahRuangKhusus($r->eventRoom?->room))
+                ->values();
 
-        $kelasPerRuangSesi = $ruangan->isEmpty()
+        $ruangIds = $ruangan->pluck('id');
+
+        // Peserta terdaftar per ruang-sesi (beserta kelas peserta sebagai cadangan jika lokasi ruang kosong).
+        $pesertaSemua = $ruangIds->isEmpty()
             ? collect()
             : ExamParticipant::query()
-                ->join('event_participants', 'event_participants.id', '=', 'exam_participants.event_participant_id')
-                ->join('classes', 'classes.id', '=', 'event_participants.class_id')
-                ->whereIn('exam_participants.exam_session_room_id', $ruangan->pluck('id'))
+                ->leftJoin('event_participants', 'event_participants.id', '=', 'exam_participants.event_participant_id')
+                ->leftJoin('classes', 'classes.id', '=', 'event_participants.class_id')
+                ->whereIn('exam_participants.exam_session_room_id', $ruangIds)
                 ->where('exam_participants.status', ExamParticipant::STATUS_TERDAFTAR)
-                ->select('exam_participants.exam_session_room_id', 'classes.name as kelas_nama')
-                ->distinct()
-                ->orderBy('classes.name')
+                ->select(
+                    'exam_participants.id as id',
+                    'exam_participants.exam_session_room_id as exam_session_room_id',
+                    'classes.name as kelas_nama',
+                )
+                ->get();
+
+        $pesertaPerRuang = $pesertaSemua->groupBy('exam_session_room_id');
+
+        $recordsByPeserta = $pesertaSemua->isEmpty()
+            ? collect()
+            : AttendanceRecord::query()
+                ->whereIn('exam_participant_id', $pesertaSemua->pluck('id'))
+                ->get(['id', 'exam_participant_id', 'attendance_status'])
+                ->keyBy('exam_participant_id');
+
+        // Berita acara & tanda tangan digital pengawas per ruang-sesi.
+        $laporanPerRuang = $ruangIds->isEmpty()
+            ? collect()
+            : SessionReport::query()
+                ->whereIn('exam_session_room_id', $ruangIds)
+                ->with(['tandaTangan' => fn ($q) => $q->where('peran', PeranTandaTangan::Pengawas->value)])
                 ->get()
-                ->groupBy('exam_session_room_id')
-                ->map(fn ($items) => $items->pluck('kelas_nama')->values()->all());
+                ->keyBy('exam_session_room_id');
 
         $panitiaByUserId = $event->committee()
             ->where('status', 'aktif')
@@ -200,7 +245,15 @@ final class DaftarHadirPengawasPdf
 
         $totalPenugasan = 0;
 
-        $daftarSesi = $sesiList->map(function (ExamSession $s) use ($ruangan, $kelasPerRuangSesi, $panitiaByUserId, $sesiId, &$totalPenugasan): ?array {
+        $daftarSesi = $sesiList->map(function (ExamSession $s) use (
+            $ruangan,
+            $pesertaPerRuang,
+            $recordsByPeserta,
+            $laporanPerRuang,
+            $panitiaByUserId,
+            $sesiId,
+            &$totalPenugasan,
+        ): ?array {
             $ruangSesi = $ruangan
                 ->where('exam_session_id', $s->id)
                 ->sortBy(fn (ExamSessionRoom $r): string => $r->eventRoom?->room?->code ?? '', SORT_NATURAL | SORT_FLAG_CASE)
@@ -217,13 +270,49 @@ final class DaftarHadirPengawasPdf
             $mapel = $s->exam?->subject?->name ?? $s->exam?->title ?? 'Ujian';
 
             $baris = [];
+            $rekapSesi = ['total' => 0, 'hadir' => 0, 'tidak_hadir' => 0, 'belum_verifikasi' => 0];
+            $jumlahTtd = 0;
 
             foreach ($ruangSesi as $r) {
                 $kodeRuang = $r->eventRoom?->room?->code ?? '—';
                 $namaRuang = $r->eventRoom?->room?->name ?? '—';
-                $lokasi = $r->eventRoom?->room?->location;
-                $kelas = $kelasPerRuangSesi->get($r->id, []);
-                $kelasTeks = $kelas !== [] ? implode(', ', $kelas) : '—';
+                $lokasi = trim((string) ($r->eventRoom?->room?->location ?? ''));
+
+                /** @var Collection<int, object> $pesertaRuang */
+                $pesertaRuang = $pesertaPerRuang->get($r->id, collect());
+                $kelasPeserta = $pesertaRuang
+                    ->pluck('kelas_nama')
+                    ->filter()
+                    ->unique()
+                    ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+                    ->values()
+                    ->all();
+
+                // Kolom Kelas menunjukkan ruang tersebut berada di kelas/lokasi mana.
+                $kelasRuang = $lokasi !== ''
+                    ? $lokasi
+                    : ($kelasPeserta !== [] ? implode(', ', $kelasPeserta) : '—');
+
+                $totalSiswa = $pesertaRuang->count();
+                $recordsRuang = $pesertaRuang
+                    ->map(fn ($p) => $recordsByPeserta->get($p->id))
+                    ->filter()
+                    ->values();
+                $rekap = $this->kehadiran->rekapDari($recordsRuang);
+
+                $siswaHadir = $rekap['hadir'] + $rekap['terlambat'];
+                $siswaTidakHadir = $rekap['tidak_hadir'] + $rekap['izin'];
+                $siswaBelum = max(0, $totalSiswa - ($siswaHadir + $siswaTidakHadir));
+
+                $rekapSesi['total'] += $totalSiswa;
+                $rekapSesi['hadir'] += $siswaHadir;
+                $rekapSesi['tidak_hadir'] += $siswaTidakHadir;
+                $rekapSesi['belum_verifikasi'] += $siswaBelum;
+
+                /** @var SessionReport|null $laporan */
+                $laporan = $laporanPerRuang->get($r->id);
+                $ttdModel = $laporan?->tandaTanganPeran(PeranTandaTangan::Pengawas);
+                $ttdDataUri = $this->ttdDataUri($ttdModel);
 
                 $tugasRuang = $r->supervisors
                     ->filter(fn (SupervisionAssignment $t) => $t->status === 'aktif' && $t->supervisor !== null)
@@ -234,15 +323,39 @@ final class DaftarHadirPengawasPdf
                     $totalPenugasan++;
                     $sid = (int) $t->supervisor_id;
 
+                    $milikPengawasIni = $ttdModel !== null && (
+                        $ttdModel->ditandatangani_oleh === null
+                        || (int) $ttdModel->ditandatangani_oleh === $sid
+                        || $tugasRuang->count() === 1
+                    );
+
+                    $ttdBarisUri = $milikPengawasIni ? $ttdDataUri : null;
+                    if ($ttdBarisUri !== null) {
+                        $jumlahTtd++;
+                    }
+
+                    $ttdCatatan = null;
+                    if ($ttdModel !== null && ! $milikPengawasIni) {
+                        $ttdCatatan = 'TTD berita acara oleh '.$ttdModel->nama;
+                    }
+
                     $baris[] = [
                         'nama' => $t->supervisor->name,
                         'kode_petugas' => $t->supervisor->supervisorProfile?->staff_code,
                         'jabatan' => $panitiaByUserId[$sid] ?? null,
                         'ruang_kode' => $kodeRuang,
                         'ruang_nama' => $namaRuang,
-                        'lokasi' => $lokasi,
-                        'kelas' => $kelas,
-                        'kelas_teks' => $kelasTeks,
+                        'kelas_ruang' => $kelasRuang,
+                        'siswa_total' => $totalSiswa,
+                        'siswa_hadir' => $siswaHadir,
+                        'siswa_terlambat' => $rekap['terlambat'],
+                        'siswa_tidak_hadir' => $siswaTidakHadir,
+                        'siswa_izin' => $rekap['izin'],
+                        'siswa_belum_verifikasi' => $siswaBelum,
+                        'ttd_data_uri' => $ttdBarisUri,
+                        'ttd_nama' => $milikPengawasIni ? $ttdModel?->nama : null,
+                        'ttd_waktu' => $milikPengawasIni ? $ttdModel?->ditandatangani_pada?->format('d/m H:i') : null,
+                        'ttd_catatan' => $ttdCatatan,
                     ];
                 }
             }
@@ -255,6 +368,8 @@ final class DaftarHadirPengawasPdf
                 'hari_tanggal' => $hariTanggal,
                 'waktu' => $waktu,
                 'jumlah_ruang' => $ruangSesi->count(),
+                'rekap_siswa' => $rekapSesi,
+                'jumlah_ttd' => $jumlahTtd,
                 'baris' => $baris,
             ];
         })->filter()->values()->all();
@@ -305,5 +420,41 @@ final class DaftarHadirPengawasPdf
         }
 
         return "daftar-hadir-pengawas-{$kode}.pdf";
+    }
+
+    private function adalahRuangKhusus(?Room $room): bool
+    {
+        if ($room === null) {
+            return false;
+        }
+
+        if ((bool) $room->khusus_perangkat) {
+            return true;
+        }
+
+        $teks = trim(($room->code ?? '').' '.($room->name ?? ''));
+
+        return preg_match('/\b(media\s*center|lab(?:oratorium)?)\b/i', $teks) === 1;
+    }
+
+    private function ttdDataUri(?SessionReportSignature $ttd): ?string
+    {
+        if ($ttd === null || empty($ttd->path)) {
+            return null;
+        }
+
+        $disk = Storage::disk('local');
+
+        if (! $disk->exists($ttd->path)) {
+            return null;
+        }
+
+        $isi = $disk->get($ttd->path);
+
+        if ($isi === null || $isi === '') {
+            return null;
+        }
+
+        return 'data:image/png;base64,'.base64_encode($isi);
     }
 }
