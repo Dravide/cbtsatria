@@ -43,7 +43,7 @@ export default function OperatorLayout({ judul, breadcrumb, aksi, children }: Pr
             judul: 'Operasional Hari-H',
             item: [
                 { label: 'Beranda', href: '/operator', awalan: false, ikon: 'dashboard' },
-                { label: 'Pengerjaan Siswa', href: '/admin/pengerjaan', awalan: false, ikon: 'denyut' },
+                { label: 'Pengerjaan Siswa', href: '/operator/pengerjaan', awalan: false, ikon: 'denyut' },
                 { label: 'Kontrol Sesi & Token', ...butuhEvent('token'), awalan: false, ikon: 'kunci' },
                 { label: 'Pantau Semua Ruang', ...butuhEvent('monitoring'), awalan: false, ikon: 'denyut' },
                 {
@@ -52,6 +52,24 @@ export default function OperatorLayout({ judul, breadcrumb, aksi, children }: Pr
                     awalan: false,
                     ikon: 'perisai',
                 },
+                {
+                    label: 'Rekap Tidak Hadir',
+                    ...butuhEvent('monitoring/tidak-hadir'),
+                    awalan: false,
+                    ikon: 'presensi',
+                },
+                {
+                    label: 'Notifikasi & Sinyal',
+                    ...butuhEvent('notifikasi'),
+                    awalan: false,
+                    ikon: 'ringkasan',
+                },
+                {
+                    label: 'Papan Pantau TV',
+                    ...butuhEvent('pantau'),
+                    awalan: false,
+                    ikon: 'mata',
+                },
             ],
         },
         {
@@ -59,6 +77,8 @@ export default function OperatorLayout({ judul, breadcrumb, aksi, children }: Pr
             kartuEvent: Boolean(eventAktif),
             item: [
                 { label: 'Data Siswa & Kelas', href: '/operator/pengguna', awalan: true, ikon: 'peserta' },
+                { label: 'Master Ruang', href: '/operator/ruang', awalan: true, ikon: 'ruang' },
+                { label: 'Peluncuran Event', ...butuhEvent('peluncuran'), awalan: false, ikon: 'bendera' },
                 {
                     label: 'Ruang & Penempatan',
                     ...butuhEvent('penempatan', '/operator/ruang'),

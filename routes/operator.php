@@ -10,6 +10,8 @@ use App\Domain\Admin\Http\Controllers\UserExportController;
 use App\Domain\Admin\Http\Controllers\UserImportController;
 use App\Domain\Attendance\Http\Controllers\PantauPublikController;
 use App\Domain\Attendance\Http\Controllers\PemantauanEventController;
+use App\Domain\Attendance\Http\Controllers\PengerjaanAdminController;
+use App\Domain\Attendance\Http\Controllers\SinyalRuangAdminController;
 use App\Domain\Event\Http\Controllers\EventController;
 use App\Domain\Event\Http\Controllers\EventNotifikasiController;
 use App\Domain\Event\Http\Controllers\EventParticipantController;
@@ -65,6 +67,18 @@ Route::middleware(['auth', 'operator'])->prefix('operator')->name('operator.')->
     Route::get('/events/{event}/pengawas/sesi/{sesi}', [ExamPengawasController::class, 'sesi'])->name('events.pengawas.sesi');
 
     Route::get('/events/{event}/token', [ExamTokenController::class, 'index'])->name('events.token');
+    Route::post('/events/{event}/token/sesi/{sesi}', [ExamTokenController::class, 'terbitkan'])->name('events.token.terbitkan');
+    Route::post('/events/{event}/token/{token}/baca', [ExamTokenController::class, 'baca'])->name('events.token.baca');
+    Route::post('/events/{event}/token/{token}/cabut', [ExamTokenController::class, 'cabut'])->name('events.token.cabut');
+
+    Route::post('/sinyal/{sinyal}/selesai', [SinyalRuangAdminController::class, 'selesaikan'])->name('sinyal.selesai');
+
+    Route::get('/pengerjaan', [PengerjaanAdminController::class, 'index'])->name('pengerjaan');
+    Route::post('/pengerjaan/{attempt}/reset', [PengerjaanAdminController::class, 'reset'])->name('pengerjaan.reset');
+    Route::post('/pengerjaan/{attempt}/hentikan', [PengerjaanAdminController::class, 'hentikan'])->name('pengerjaan.hentikan');
+    Route::post('/pengerjaan/{attempt}/buka', [PengerjaanAdminController::class, 'bukaKunci'])->name('pengerjaan.buka');
+    Route::post('/pengerjaan/{attempt}/selesaikan', [PengerjaanAdminController::class, 'selesaikan'])->name('pengerjaan.selesaikan');
+    Route::post('/pengerjaan/{attempt}/tambah-waktu', [PengerjaanAdminController::class, 'tambahWaktu'])->name('pengerjaan.tambah-waktu');
 
     Route::get('/events/{event}/presensi', [PemantauanEventController::class, 'presensi'])->name('events.presensi');
     Route::get('/events/{event}/presensi/sesi/{sesi}', [PemantauanEventController::class, 'presensiSesi'])->name('events.presensi.sesi');
@@ -74,8 +88,17 @@ Route::middleware(['auth', 'operator'])->prefix('operator')->name('operator.')->
     Route::get('/events/{event}/monitoring/sesi/{sesi}', [PemantauanEventController::class, 'monitoringSesi'])->name('events.monitoring.sesi');
     Route::get('/events/{event}/monitoring/ruang', [PemantauanEventController::class, 'monitoringRuangEvent'])->name('events.monitoring.ruang');
     Route::get('/events/{event}/monitoring/terkunci', [PemantauanEventController::class, 'terkunci'])->name('events.monitoring.terkunci');
+    Route::post('/events/{event}/monitoring/terkunci/buka-semua', [PemantauanEventController::class, 'bukaKunciSemua'])->name('events.monitoring.buka-semua');
     Route::get('/events/{event}/monitoring/tidak-hadir', [PemantauanEventController::class, 'rekapTidakHadir'])->name('events.monitoring.tidak-hadir');
     Route::get('/events/{event}/monitoring/ruang/{ruang}', [PemantauanEventController::class, 'monitoringRuang'])->name('events.monitoring.ruang-detail');
+    Route::post('/events/{event}/monitoring/peserta/{peserta}/buka', [PemantauanEventController::class, 'bukaKunci'])->name('events.monitoring.buka');
+    Route::post('/events/{event}/monitoring/peserta/{peserta}/reset', [PemantauanEventController::class, 'resetUjian'])->name('events.monitoring.reset');
+    Route::post('/events/{event}/monitoring/peserta/{peserta}/hentikan', [PemantauanEventController::class, 'blokirPeserta'])->name('events.monitoring.hentikan');
+    Route::post('/events/{event}/monitoring/peserta/{peserta}/pindah-ruang', [PemantauanEventController::class, 'pindahRuang'])->name('events.monitoring.pindah-ruang');
+    Route::post('/events/{event}/monitoring/peserta/{peserta}/tambah-waktu', [PemantauanEventController::class, 'tambahWaktuPeserta'])->name('events.monitoring.tambah-waktu');
+    Route::post('/events/{event}/monitoring/ruang/{ruang}/reset-massal', [PemantauanEventController::class, 'resetMassal'])->name('events.monitoring.reset-massal');
+    Route::post('/events/{event}/monitoring/ruang/{ruang}/hentikan-massal', [PemantauanEventController::class, 'hentikanMassal'])->name('events.monitoring.hentikan-massal');
+    Route::post('/events/{event}/monitoring/ruang/{ruang}/tambah-waktu', [PemantauanEventController::class, 'tambahWaktuRuang'])->name('events.monitoring.ruang.tambah-waktu');
 
     Route::get('/events/{event}/notifikasi', [EventNotifikasiController::class, 'index'])->name('events.notifikasi');
     Route::get('/events/{event}/pantau', [PantauPublikController::class, 'tampilkanEventAdmin'])->name('events.pantau');

@@ -538,11 +538,15 @@ function KoreksiJawabanForm({
                     <textarea
                         value={feedback}
                         disabled={terkunci}
+                        maxLength={2000}
                         onChange={(e) => setFeedback(e.target.value)}
                         rows={2}
                         className={kelasInput}
                         placeholder="Contoh: langkahnya benar, satuan belum ditulis."
                     />
+                    <p className="mt-1 text-right text-[10px] text-ink-3">
+                        {feedback.length}/2000 karakter
+                    </p>
                 </Field>
             </div>
 

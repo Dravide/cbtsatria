@@ -1281,3 +1281,75 @@ it('mengalihkan pengunjung yang belum masuk dari keenam laman Fase 8', function 
     $this->get('/admin/laporan')->assertRedirect('/login');
     $this->get('/siswa/nilai')->assertRedirect('/login');
 });
+
+it('mendukung koreksi uraian per nomor soal secara massal (horizontal grading)', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $guru = guruPenilai($data['ujian']);
+
+    $attempt1 = kerjakanUjian($this, $data, 0);
+    $attempt2 = kerjakanUjian($this, $data, 1);
+    $jawaban1 = jawabanUraian($attempt1);
+    $jawaban2 = jawabanUraian($attempt2);
+
+    masukUji($this, $guru)
+        ->get("/guru/koreksi/{$data['ujian']->id}/per-soal")
+        ->assertOk()
+        ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->has('daftar_soal', 1)
+            ->has('jawaban_list', 2)
+        );
+
+    masukUji($this, $guru)
+        ->post("/guru/koreksi/{$data['ujian']->id}/per-soal/simpan", [
+            'koreksi' => [
+                [
+                    'jawaban_id' => $jawaban1->id,
+                    'kriteria' => [['kriteria' => 'Ketepatan konsep', 'poin' => 4]],
+                    'feedback' => 'Baik',
+                ],
+                [
+                    'jawaban_id' => $jawaban2->id,
+                    'kriteria' => [['kriteria' => 'Ketepatan konsep', 'poin' => 5]],
+                    'feedback' => 'Sangat baik',
+                ],
+            ],
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('sukses');
+
+    expect((float) hasilPeserta($data['peserta'][0])->refresh()->essay_score)->toBe(4.0)
+        ->and((float) hasilPeserta($data['peserta'][1])->refresh()->essay_score)->toBe(5.0);
+});
+
+it('mengizinkan guru menghitung ulang nilai ujian yang belum terkunci dan menolak jika sudah terbit', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $guru = guruPenilai($data['ujian']);
+
+    kerjakanUjian($this, $data, 0);
+
+    masukUji($this, $guru)
+        ->post("/guru/nilai/{$data['ujian']->id}/hitung-ulang")
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    // Terbitkan hasil agar terkunci; setelah itu guru tidak boleh hitung ulang tanpa dibuka Admin.
+    $attempt = kerjakanUjian($this, $data, 1);
+    $jawaban1 = jawabanUraian(ExamAttempt::query()->where('exam_participant_id', $data['peserta'][0]->id)->firstOrFail());
+    $jawaban2 = jawabanUraian($attempt);
+
+    masukUji($this, $guru)->post("/guru/koreksi/jawaban/{$jawaban1->id}", [
+        'kriteria' => [['kriteria' => 'Ketepatan konsep', 'poin' => 4]],
+    ]);
+    masukUji($this, $guru)->post("/guru/koreksi/jawaban/{$jawaban2->id}", [
+        'kriteria' => [['kriteria' => 'Ketepatan konsep', 'poin' => 4]],
+    ]);
+
+    masukUji($this, $this->admin)
+        ->post("/admin/events/{$data['event']->id}/hasil/terbitkan")
+        ->assertRedirect();
+
+    masukUji($this, $guru)
+        ->post("/guru/nilai/{$data['ujian']->id}/hitung-ulang")
+        ->assertRedirect()
+        ->assertSessionHas('galat');
+});

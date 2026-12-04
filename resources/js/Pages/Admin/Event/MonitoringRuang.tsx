@@ -184,6 +184,30 @@ export default function EventMonitoringRuang({
 
     const [hentikanRuang, setHentikanRuang] = useState(false);
     const [pesanRuang, setPesanRuang] = useState('');
+    const [modalWaktu, setModalWaktu] = useState<{ pesertaId: number | null; nama: string } | null>(
+        null,
+    );
+    const [menitWaktu, setMenitWaktu] = useState(10);
+    const [alasanWaktu, setAlasanWaktu] = useState('');
+
+    const kirimTambahWaktu = () => {
+        if (!modalWaktu || alasanWaktu.trim().length < 4) return;
+        const url =
+            modalWaktu.pesertaId === null
+                ? `/admin/events/${event.id}/monitoring/ruang/${ruang.id}/tambah-waktu`
+                : `/admin/events/${event.id}/monitoring/peserta/${modalWaktu.pesertaId}/tambah-waktu`;
+        router.post(
+            url,
+            { menit: menitWaktu, alasan: alasanWaktu.trim() },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setModalWaktu(null);
+                    setAlasanWaktu('');
+                },
+            },
+        );
+    };
 
     const kirimHentikanRuang = () => {
         router.post(
@@ -221,6 +245,19 @@ export default function EventMonitoringRuang({
                         </span>
                         Kembali ke monitoring
                     </Link>
+
+                    {bisaDihentikan > 0 && (
+                        <Tombol
+                            onClick={() => {
+                                setModalWaktu({ pesertaId: null, nama: `Ruang ${ruang.kode}` });
+                                setMenitWaktu(10);
+                                setAlasanWaktu('');
+                            }}
+                            title="Tambahkan waktu pengerjaan untuk seluruh peserta aktif di ruang ini"
+                        >
+                            + Tambah waktu ruang
+                        </Tombol>
+                    )}
 
                     {bisaDihentikan > 0 && (
                         <Tombol
@@ -316,7 +353,70 @@ export default function EventMonitoringRuang({
                 padaBukaKunci={bukaKunci}
                 padaTindakan={tindakanPeserta}
                 padaPindah={setPindah}
+                padaTambahWaktu={(a) => {
+                    setModalWaktu({ pesertaId: a.peserta_id, nama: a.nama });
+                    setMenitWaktu(10);
+                    setAlasanWaktu('');
+                }}
             />
+
+            <Modal
+                judul={modalWaktu ? `Tambah waktu · ${modalWaktu.nama}` : 'Tambah waktu'}
+                terbuka={modalWaktu !== null}
+                padaTutup={() => setModalWaktu(null)}
+            >
+                {modalWaktu && (
+                    <div className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {[5, 10, 15, 30].map((m) => (
+                                <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => setMenitWaktu(m)}
+                                    className={
+                                        'rounded-wf border px-2.5 py-1 text-xs font-medium ' +
+                                        (menitWaktu === m
+                                            ? 'border-accent bg-accent text-on-accent'
+                                            : 'border-line bg-surface-2 text-ink')
+                                    }
+                                >
+                                    +{m} mnt
+                                </button>
+                            ))}
+                            <input
+                                type="number"
+                                min={1}
+                                max={180}
+                                value={menitWaktu}
+                                onChange={(e) => setMenitWaktu(Math.max(1, Math.min(180, Number(e.target.value) || 1)))}
+                                className={kelasInput + ' w-20 py-1 text-xs'}
+                            />
+                        </div>
+                        <Field
+                            label="Alasan penambahan waktu"
+                            petunjuk="Tercatat di log aktivitas dan notifikasi event (min. 4 karakter)."
+                        >
+                            <textarea
+                                rows={2}
+                                value={alasanWaktu}
+                                onChange={(e) => setAlasanWaktu(e.target.value)}
+                                placeholder="Mis. Gangguan jaringan/listrik ruang atau kendala perangkat."
+                                className={kelasInput}
+                            />
+                        </Field>
+                        <div className="flex justify-end gap-2">
+                            <Tombol onClick={() => setModalWaktu(null)}>Batal</Tombol>
+                            <Tombol
+                                nada="pri"
+                                onClick={kirimTambahWaktu}
+                                disabled={alasanWaktu.trim().length < 4}
+                            >
+                                Tambah +{menitWaktu} menit
+                            </Tombol>
+                        </div>
+                    </div>
+                )}
+            </Modal>
 
             <Modal
                 judul={pindah ? `Pindah ruang darurat (sesi ini) · ${pindah.nama}` : 'Pindah ruang darurat'}
@@ -724,6 +824,7 @@ function DaftarAnak({
     padaBukaKunci,
     padaTindakan,
     padaPindah,
+    padaTambahWaktu,
 }: {
     anak: Anak[];
     ruang: string;
@@ -732,6 +833,7 @@ function DaftarAnak({
     padaBukaKunci: (a: Anak) => void;
     padaTindakan: (a: Anak, jenis: 'reset' | 'hentikan') => void;
     padaPindah: (a: Anak) => void;
+    padaTambahWaktu: (a: Anak) => void;
 }) {
     if (anak.length === 0) {
         return (
@@ -805,6 +907,16 @@ function DaftarAnak({
                                     className="rounded-wf border border-line bg-surface px-2 py-0.5 text-[11px] text-ink hover:bg-surface-2"
                                 >
                                     Reset
+                                </button>
+                            )}
+
+                            {(a.status === 'berjalan' || a.status === 'terkunci') && (
+                                <button
+                                    type="button"
+                                    onClick={() => padaTambahWaktu(a)}
+                                    className="rounded-wf border border-line bg-surface px-2 py-0.5 text-[11px] text-ink hover:border-accent"
+                                >
+                                    + Waktu
                                 </button>
                             )}
 

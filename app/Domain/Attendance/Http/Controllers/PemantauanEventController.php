@@ -1546,6 +1546,122 @@ class PemantauanEventController
     }
 
     /**
+     * Tambahkan waktu pengerjaan darurat untuk satu peserta.
+     */
+    public function tambahWaktuPeserta(
+        SchoolEvent $event,
+        Request $request,
+        ExamParticipant $peserta,
+        PengendaliPengerjaan $kendali,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('view', $event);
+
+        abort_unless((int) $peserta->exam?->event_id === (int) $event->id, 404);
+
+        $valid = $request->validate([
+            'menit' => ['required', 'integer', 'min:1', 'max:180'],
+            'alasan' => ['required', 'string', 'min:4', 'max:200'],
+        ], [], [
+            'menit' => 'tambahan waktu',
+            'alasan' => 'alasan penambahan waktu',
+        ]);
+
+        $attempt = ExamAttempt::query()
+            ->where('exam_participant_id', $peserta->id)
+            ->orderByDesc('attempt_number')
+            ->first();
+
+        if ($attempt === null) {
+            return back()->with('galat', 'Peserta ini belum mulai mengerjakan.');
+        }
+
+        $menit = (int) $valid['menit'];
+        $alasan = trim($valid['alasan']);
+        $pelaku = 'Admin '.($request->user()?->name ?? '');
+
+        try {
+            $baru = $kendali->tambahWaktu($attempt, $menit, $alasan, $pelaku, $request->user()?->id);
+        } catch (RuntimeException $e) {
+            return back()->with('galat', $e->getMessage());
+        }
+
+        $logger->log('Menambah waktu pengerjaan peserta', $attempt, [
+            'peserta_id' => $peserta->id,
+            'menit' => $menit,
+            'alasan' => $alasan,
+            'deadline_baru' => $baru->toIso8601String(),
+        ]);
+
+        return back()->with('sukses', "Waktu peserta ditambah {$menit} menit (berakhir pukul {$baru->format('H:i')}).");
+    }
+
+    /**
+     * Tambahkan waktu pengerjaan darurat untuk seluruh peserta yang sedang mengerjakan/terkunci di satu ruang.
+     */
+    public function tambahWaktuRuang(
+        SchoolEvent $event,
+        Request $request,
+        ExamSessionRoom $ruang,
+        PengendaliPengerjaan $kendali,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('view', $event);
+
+        $ruang = $this->ruangDiEvent($event, (int) $ruang->id);
+
+        $valid = $request->validate([
+            'menit' => ['required', 'integer', 'min:1', 'max:180'],
+            'alasan' => ['required', 'string', 'min:4', 'max:200'],
+        ], [], [
+            'menit' => 'tambahan waktu',
+            'alasan' => 'alasan penambahan waktu',
+        ]);
+
+        $menit = (int) $valid['menit'];
+        $alasan = trim($valid['alasan']);
+        $pelaku = 'Admin '.($request->user()?->name ?? '');
+
+        $ditambah = 0;
+        $dilewati = 0;
+
+        foreach ($ruang->participants as $peserta) {
+            /** @var ExamParticipant $peserta */
+            $attempt = ExamAttempt::query()
+                ->where('exam_participant_id', $peserta->id)
+                ->orderByDesc('attempt_number')
+                ->first();
+
+            if ($attempt === null || ! in_array($attempt->status, [ExamAttempt::STATUS_BERJALAN, ExamAttempt::STATUS_DIKUNCI], true)) {
+                $dilewati++;
+
+                continue;
+            }
+
+            try {
+                $kendali->tambahWaktu($attempt, $menit, $alasan, $pelaku, $request->user()?->id);
+                $ditambah++;
+            } catch (RuntimeException) {
+                $dilewati++;
+            }
+        }
+
+        $logger->log('Menambah waktu pengerjaan satu ruang', $ruang, [
+            'ruang' => $ruang->eventRoom?->room?->code,
+            'menit' => $menit,
+            'ditambah' => $ditambah,
+            'dilewati' => $dilewati,
+            'alasan' => $alasan,
+        ]);
+
+        if ($ditambah === 0) {
+            return back()->with('galat', 'Tidak ada pengerjaan aktif atau terkunci di ruang ini untuk ditambah waktunya.');
+        }
+
+        return back()->with('sukses', "Waktu {$ditambah} peserta di ruang ini ditambah {$menit} menit.");
+    }
+
+    /**
      * Susun baris monitoring per peserta; `nomor` dan `progres` dibaca dari snapshot heartbeat (`guard_flags_json`) agar tidak menambah query per anak.
      * Nomor kursi dihitung atas ruang event dengan kunci `student_id` agar konsisten dengan papan pengawas.
      *

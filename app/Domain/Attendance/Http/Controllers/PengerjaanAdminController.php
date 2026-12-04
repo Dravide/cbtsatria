@@ -488,6 +488,42 @@ class PengerjaanAdminController
         return back()->with('sukses', 'Ujian siswa diselesaikan oleh Admin dan nilainya langsung dihitung.');
     }
 
+    public function tambahWaktu(
+        ExamAttempt $attempt,
+        Request $request,
+        PengendaliPengerjaan $kendali,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('viewAny', User::class);
+
+        $valid = $request->validate([
+            'menit' => ['required', 'integer', 'min:1', 'max:180'],
+            'alasan' => ['required', 'string', 'min:4', 'max:200'],
+        ], [], [
+            'menit' => 'tambahan waktu',
+            'alasan' => 'alasan penambahan waktu',
+        ]);
+
+        $menit = (int) $valid['menit'];
+        $alasan = trim($valid['alasan']);
+        $pelaku = 'Admin '.($request->user()?->name ?? '');
+
+        try {
+            $baru = $kendali->tambahWaktu($attempt, $menit, $alasan, $pelaku, $request->user()?->id);
+        } catch (RuntimeException $e) {
+            return back()->with('galat', $e->getMessage());
+        }
+
+        $logger->log('Menambah waktu pengerjaan siswa dari laman pengerjaan', $attempt, [
+            'peserta_id' => $attempt->exam_participant_id,
+            'menit' => $menit,
+            'alasan' => $alasan,
+            'deadline_baru' => $baru->toIso8601String(),
+        ]);
+
+        return back()->with('sukses', "Waktu pengerjaan ditambah {$menit} menit (berakhir pukul {$baru->format('H:i')}).");
+    }
+
     /**
      * Hitung ringkasan attempt terbaru per sesi memakai indeks `attempt_unik(school_id, exam_participant_id, attempt_number)`.
      *

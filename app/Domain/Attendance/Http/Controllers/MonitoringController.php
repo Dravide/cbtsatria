@@ -11,6 +11,7 @@ use App\Domain\Attendance\Services\InsidenService;
 use App\Domain\Attendance\Services\JawabanService;
 use App\Domain\Attendance\Services\KonteksRuang;
 use App\Domain\Attendance\Services\MesinUjian;
+use App\Domain\Attendance\Services\PengendaliPengerjaan;
 use App\Domain\Attendance\Services\RadarAnomaliRuang;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamSessionRoom;
@@ -18,8 +19,11 @@ use App\Domain\Exam\Services\NomorKursi;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
 
 /**
  * Papan monitoring ruang - wireframe plate 15.
@@ -208,6 +212,7 @@ class MonitoringController
                 ])
                 ->all(),
             'jenis_sinyal' => RoomSignal::JENIS,
+            'siaran' => Cache::get("ruang_siaran:{$ruang->id}"),
         ]);
     }
 
@@ -270,6 +275,40 @@ class MonitoringController
         ]);
 
         return back()->with('sukses', 'Sinyal teknisi terkirim ke panitia/admin.');
+    }
+
+    /** Kirim pesan siaran singkat ke layar seluruh siswa yang sedang mengerjakan di ruang ini. */
+    public function kirimSiaran(ExamSessionRoom $ruang, Request $request): RedirectResponse
+    {
+        $konteks = KonteksRuang::dari($ruang);
+
+        $valid = $request->validate([
+            'pesan' => ['required', 'string', 'min:2', 'max:280'],
+        ]);
+
+        Cache::put(
+            "ruang_siaran:{$ruang->id}",
+            [
+                'id' => Str::uuid()->toString(),
+                'pesan' => trim($valid['pesan']),
+                'pengirim' => $konteks->pelakuLabel(),
+                'pada' => now()->format('H:i'),
+                'dibuat_pada' => now()->toIso8601String(),
+            ],
+            now()->addHours(3),
+        );
+
+        return back()->with('sukses', 'Pesan siaran dikirim ke layar siswa.');
+    }
+
+    /** Hentikan pesan siaran aktif pada ruang ini. */
+    public function hapusSiaran(ExamSessionRoom $ruang): RedirectResponse
+    {
+        KonteksRuang::dari($ruang);
+
+        Cache::forget("ruang_siaran:{$ruang->id}");
+
+        return back()->with('sukses', 'Pesan siaran ditutup.');
     }
 
     /** Terima paket jawaban darurat (QR/kode bertanda tangan HMAC) saat perangkat siswa offline. */
@@ -347,5 +386,97 @@ class MonitoringController
         }
 
         return back()->with('sukses', "Paket darurat diterima ({$tersimpan} jawaban disinkronkan).");
+    }
+
+    /** Tambah waktu pengerjaan darurat untuk satu peserta di ruang ini (maks 60 menit per aksi). */
+    public function tambahWaktuPeserta(
+        ExamSessionRoom $ruang,
+        ExamParticipant $peserta,
+        Request $request,
+        PengendaliPengerjaan $kendali,
+    ): RedirectResponse {
+        $konteks = KonteksRuang::dari($ruang);
+
+        if ((int) $peserta->exam_session_room_id !== (int) $ruang->id) {
+            abort(404);
+        }
+
+        $valid = $request->validate([
+            'menit' => ['required', 'integer', 'min:1', 'max:60'],
+            'alasan' => ['required', 'string', 'min:4', 'max:200'],
+        ], [], [
+            'menit' => 'tambahan waktu',
+            'alasan' => 'alasan penambahan waktu',
+        ]);
+
+        $attempt = ExamAttempt::query()
+            ->where('exam_participant_id', $peserta->id)
+            ->orderByDesc('attempt_number')
+            ->first();
+
+        if ($attempt === null) {
+            return back()->with('galat', 'Peserta ini belum mulai mengerjakan.');
+        }
+
+        $menit = (int) $valid['menit'];
+        $alasan = trim($valid['alasan']);
+
+        try {
+            $baru = $kendali->tambahWaktu($attempt, $menit, $alasan, $konteks->pelakuLabel(), $konteks->penggunaId());
+        } catch (RuntimeException $e) {
+            return back()->with('galat', $e->getMessage());
+        }
+
+        return back()->with('sukses', "Waktu peserta ditambah {$menit} menit (berakhir pukul {$baru->format('H:i')}).");
+    }
+
+    /** Tambah waktu pengerjaan darurat untuk seluruh peserta aktif/terkunci di ruang ini. */
+    public function tambahWaktuRuang(
+        ExamSessionRoom $ruang,
+        Request $request,
+        PengendaliPengerjaan $kendali,
+    ): RedirectResponse {
+        $konteks = KonteksRuang::dari($ruang);
+
+        $valid = $request->validate([
+            'menit' => ['required', 'integer', 'min:1', 'max:60'],
+            'alasan' => ['required', 'string', 'min:4', 'max:200'],
+        ], [], [
+            'menit' => 'tambahan waktu',
+            'alasan' => 'alasan penambahan waktu',
+        ]);
+
+        $menit = (int) $valid['menit'];
+        $alasan = trim($valid['alasan']);
+
+        $pesertaIds = ExamParticipant::query()
+            ->where('exam_session_room_id', $ruang->id)
+            ->pluck('id');
+
+        $ditambah = 0;
+
+        foreach ($pesertaIds as $pesertaId) {
+            $attempt = ExamAttempt::query()
+                ->where('exam_participant_id', $pesertaId)
+                ->orderByDesc('attempt_number')
+                ->first();
+
+            if ($attempt === null || ! in_array($attempt->status, [ExamAttempt::STATUS_BERJALAN, ExamAttempt::STATUS_DIKUNCI], true)) {
+                continue;
+            }
+
+            try {
+                $kendali->tambahWaktu($attempt, $menit, $alasan, $konteks->pelakuLabel(), $konteks->penggunaId());
+                $ditambah++;
+            } catch (RuntimeException) {
+                // Lewati attempt yang tidak valid.
+            }
+        }
+
+        if ($ditambah === 0) {
+            return back()->with('galat', 'Tidak ada pengerjaan aktif atau terkunci di ruang ini untuk ditambah waktunya.');
+        }
+
+        return back()->with('sukses', "Waktu {$ditambah} peserta di ruang ini ditambah {$menit} menit.");
     }
 }

@@ -148,6 +148,63 @@ class PengendaliPengerjaan
     }
 
     /**
+     * Tambahkan durasi waktu pengerjaan darurat pada satu attempt.
+     *
+     * Jika `deadline_at` masih di masa depan, menit ditambahkan di atasnya;
+     * jika sudah lewat/null, dihitung mulai sekarang.
+     */
+    public function tambahWaktu(ExamAttempt $attempt, int $menit, string $alasan, string $pelaku, ?int $pelakuId): \Carbon\CarbonInterface
+    {
+        if (! in_array($attempt->status, [ExamAttempt::STATUS_BERJALAN, ExamAttempt::STATUS_DIKUNCI], true)) {
+            throw new RuntimeException('Hanya pengerjaan yang sedang berjalan atau terkunci yang dapat ditambah waktunya.');
+        }
+
+        if ($menit < 1 || $menit > 180) {
+            throw new RuntimeException('Tambahan waktu harus antara 1 sampai 180 menit.');
+        }
+
+        $baru = DB::transaction(function () use ($attempt, $menit, $alasan, $pelaku, $pelakuId) {
+            $terkunci = ExamAttempt::query()
+                ->whereKey($attempt->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (! in_array($terkunci->status, [ExamAttempt::STATUS_BERJALAN, ExamAttempt::STATUS_DIKUNCI], true)) {
+                throw new RuntimeException('Hanya pengerjaan yang sedang berjalan atau terkunci yang dapat ditambah waktunya.');
+            }
+
+            $basis = ($terkunci->deadline_at !== null && $terkunci->deadline_at->isFuture())
+                ? $terkunci->deadline_at
+                : now();
+
+            $deadlineBaru = $basis->copy()->addMinutes($menit);
+
+            $terkunci->forceFill([
+                'deadline_at' => $deadlineBaru,
+            ])->save();
+
+            $this->catatTindakan($terkunci, 'kunci_dibuka', $pelaku, [
+                'tindakan' => 'tambah_waktu',
+                'menit' => $menit,
+                'alasan' => $alasan,
+                'deadline_baru' => $deadlineBaru->toIso8601String(),
+            ], $pelakuId);
+
+            return $deadlineBaru;
+        });
+
+        $this->kirimNotifikasiTindakan(
+            $attempt,
+            EventNotification::TINGKAT_INFO,
+            'Waktu pengerjaan ditambah',
+            "+{$menit} menit oleh {$pelaku} — {$alasan}.",
+            'WAKTU',
+        );
+
+        return $baru;
+    }
+
+    /**
      * Selesaikan pengerjaan siswa oleh Admin (melewati batas waktu minimal) lalu hitung nilainya.
      *
      * Berlaku untuk attempt yang masih `berjalan` maupun yang sedang `dikunci`.

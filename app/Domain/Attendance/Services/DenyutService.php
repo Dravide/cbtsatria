@@ -4,6 +4,7 @@ namespace App\Domain\Attendance\Services;
 
 use App\Domain\Attendance\Models\ExamAttempt;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Denyut peramban siswa - PRD §12.2, blueprint `:592`.
@@ -156,6 +157,9 @@ class DenyutService
             ],
         ])->save();
 
+        $attempt->loadMissing('penempatan:id,exam_session_room_id');
+        $roomId = $attempt->penempatan?->exam_session_room_id;
+
         return [
             'status' => $attempt->status,
             'terkunci' => $attempt->dikunci(),
@@ -163,6 +167,7 @@ class DenyutService
             'sisa_detik' => $attempt->deadline_at === null
                 ? 0
                 : max(0, (int) $sekarang->diffInSeconds($attempt->deadline_at, false)),
+            'siaran' => $roomId !== null ? Cache::get("ruang_siaran:{$roomId}") : null,
             'catatan' => array_map(fn ($t) => $t?->toArray(), array_filter($catatan)),
         ];
     }

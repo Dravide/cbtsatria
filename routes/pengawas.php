@@ -35,6 +35,10 @@ Route::middleware('pengawas')->prefix('pengawas')->name('pengawas.')->group(func
     Route::get('/ruang/{ruang}/monitoring', [MonitoringController::class, 'index'])->name('monitoring');
     Route::post('/ruang/{ruang}/insiden', [MonitoringController::class, 'catatInsiden'])->name('insiden');
     Route::post('/ruang/{ruang}/sinyal', [MonitoringController::class, 'kirimSinyal'])->name('sinyal');
+    Route::post('/ruang/{ruang}/siaran', [MonitoringController::class, 'kirimSiaran'])->name('siaran');
+    Route::delete('/ruang/{ruang}/siaran', [MonitoringController::class, 'hapusSiaran'])->name('siaran.hapus');
+    Route::post('/ruang/{ruang}/tambah-waktu', [MonitoringController::class, 'tambahWaktuRuang'])->name('tambah-waktu');
+    Route::post('/ruang/{ruang}/siswa/{peserta}/tambah-waktu', [MonitoringController::class, 'tambahWaktuPeserta'])->name('siswa.tambah-waktu');
     Route::post('/ruang/{ruang}/qr-darurat', [MonitoringController::class, 'terimaQrDarurat'])->name('qr-darurat');
     Route::get('/ruang/{ruang}/siswa/{peserta}', [PelanggaranController::class, 'index'])->name('siswa');
     Route::post('/ruang/{ruang}/siswa/{peserta}/buka', [PelanggaranController::class, 'buka'])->name('siswa.buka');

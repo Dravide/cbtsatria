@@ -222,14 +222,22 @@ export default function KoreksiUjian({
             judul="Koreksi uraian"
             breadcrumb={`Koreksi · ${ujian.mapel ?? ujian.judul}`}
             aksi={
-                pertama && (
+                <div className="flex flex-wrap items-center gap-2">
                     <Link
-                        href={`/guru/koreksi/jawaban/${pertama.id}`}
-                        className="rounded-wf border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent/90"
+                        href={`/guru/koreksi/${ujian.id}/per-soal`}
+                        className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
                     >
-                        {ringkas.sisa > 0 ? 'Mulai koreksi' : 'Tinjau koreksi'}
+                        Koreksi per soal
                     </Link>
-                )
+                    {pertama && (
+                        <Link
+                            href={`/guru/koreksi/jawaban/${pertama.id}`}
+                            className="rounded-wf border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent/90"
+                        >
+                            {ringkas.sisa > 0 ? 'Mulai koreksi' : 'Tinjau koreksi'}
+                        </Link>
+                    )}
+                </div>
             }
         >
             <Head title={`Koreksi · ${ujian.judul}`} />
@@ -525,7 +533,7 @@ export default function KoreksiUjian({
                                 href={`/guru/koreksi/jawaban/${b.id}`}
                                 className="text-xs font-medium text-accent hover:underline"
                             >
-                                {b.sudah_dinilai ? 'Tinjau' : 'Koreksi'}
+                                {b.sudah_dinilai ? 'Koreksi ulang' : 'Koreksi'}
                             </Link>
                         ),
                     },

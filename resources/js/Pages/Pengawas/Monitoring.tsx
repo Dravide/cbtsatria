@@ -109,6 +109,12 @@ type Props = {
         jam: string | null;
     }[];
     jenis_sinyal?: Record<string, string>;
+    siaran?: {
+        id: string;
+        pesan: string;
+        pengirim: string;
+        pada: string;
+    } | null;
 };
 
 export default function Monitoring({
@@ -120,10 +126,12 @@ export default function Monitoring({
     radar_anomali = [],
     sinyal = [],
     jenis_sinyal = {},
+    siaran = null,
 }: Props) {
     const [bukaInsiden, setBukaInsiden] = useState(false);
     const [jenis, setJenis] = useState('lain');
     const [paketDarurat, setPaketDarurat] = useState('');
+    const [pesanSiaran, setPesanSiaran] = useState('');
     const [keterangan, setKeterangan] = useState('');
     const [pesertaId, setPesertaId] = useState<string>('');
     const [kirim, setKirim] = useState(false);
@@ -132,6 +140,11 @@ export default function Monitoring({
     const [autoSegar, setAutoSegar] = useState(true);
     const [terpilihId, setTerpilihId] = useState<number | null>(null);
     const [bukaRadar, setBukaRadar] = useState(false);
+    const [modalWaktu, setModalWaktu] = useState<{ pesertaId: number | null; nama: string } | null>(
+        null,
+    );
+    const [menitWaktu, setMenitWaktu] = useState(10);
+    const [alasanWaktu, setAlasanWaktu] = useState('');
 
     useEffect(() => {
         if (!autoSegar) {
@@ -140,7 +153,7 @@ export default function Monitoring({
 
         const timer = window.setInterval(() => {
             router.reload({
-                only: ['angka', 'kursi', 'radar_anomali', 'sinyal'],
+                only: ['angka', 'kursi', 'radar_anomali', 'sinyal', 'siaran'],
             });
         }, 10000);
 
@@ -448,15 +461,33 @@ export default function Monitoring({
                                 </p>
                             )}
 
-                            <div className="mt-2.5 flex items-center justify-between gap-2">
-                                <Link
-                                    href={`/pengawas/ruang/${ruang.id}/siswa/${terpilih.peserta_id}`}
-                                    className="inline-grid min-h-9 place-items-center rounded-wf border border-accent bg-accent px-3 text-[11px] font-medium text-on-accent"
-                                >
-                                    {terpilih.terkunci && !terpilih.diblokir_admin
-                                        ? 'Detail & Buka Kunci'
-                                        : 'Lihat Detail Siswa'}
-                                </Link>
+                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <Link
+                                        href={`/pengawas/ruang/${ruang.id}/siswa/${terpilih.peserta_id}`}
+                                        className="inline-grid min-h-9 place-items-center rounded-wf border border-accent bg-accent px-3 text-[11px] font-medium text-on-accent"
+                                    >
+                                        {terpilih.terkunci && !terpilih.diblokir_admin
+                                            ? 'Detail & Buka Kunci'
+                                            : 'Lihat Detail Siswa'}
+                                    </Link>
+                                    {(terpilih.status === 'berjalan' || terpilih.terkunci) && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setModalWaktu({
+                                                    pesertaId: terpilih.peserta_id,
+                                                    nama: terpilih.nama,
+                                                });
+                                                setMenitWaktu(10);
+                                                setAlasanWaktu('');
+                                            }}
+                                            className="inline-grid min-h-9 place-items-center rounded-wf border border-line bg-surface px-2.5 text-[11px] font-medium text-ink hover:border-accent"
+                                        >
+                                            + Waktu
+                                        </button>
+                                    )}
+                                </div>
                                 <button
                                     type="button"
                                     onClick={() => setTerpilihId(null)}
@@ -683,6 +714,176 @@ export default function Monitoring({
                     </Modal>
                 </>
             )}
+
+            <KotakPonsel
+                solid
+                padat
+                judul="Siaran ke layar siswa"
+                kanan={<Chip nada={siaran ? 'info' : 'mute'}>{siaran ? 'aktif' : 'ruang ini'}</Chip>}
+            >
+                <p className="text-[11px] text-ink-3">
+                    Kirim pengumuman singkat ke seluruh perangkat siswa di ruang ini tanpa mengganggu pengerjaan.
+                </p>
+                {siaran && (
+                    <div className="mt-2 flex items-start justify-between gap-2 rounded-wf border border-accent/40 bg-accent/10 px-2.5 py-2 text-xs">
+                        <div className="min-w-0">
+                            <p className="font-medium text-ink">{siaran.pesan}</p>
+                            <p className="mt-0.5 text-[11px] text-ink-3">
+                                Dikirim pukul {siaran.pada} · {siaran.pengirim}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={kirim}
+                            onClick={() => {
+                                setKirim(true);
+                                router.delete(`/pengawas/ruang/${ruang.id}/siaran`, {
+                                    preserveScroll: true,
+                                    onFinish: () => setKirim(false),
+                                });
+                            }}
+                            className="shrink-0 rounded-wf border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:bg-surface-2 disabled:opacity-50"
+                        >
+                            Tutup siaran
+                        </button>
+                    </div>
+                )}
+                <div className="mt-2 flex gap-1.5">
+                    <input
+                        type="text"
+                        maxLength={280}
+                        value={pesanSiaran}
+                        onChange={(e) => setPesanSiaran(e.target.value)}
+                        placeholder="Mis. Sisa waktu 10 menit, periksa kembali jawaban Anda."
+                        className="min-w-0 flex-1 rounded-wf border border-line bg-surface px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                    />
+                    <button
+                        type="button"
+                        disabled={kirim || pesanSiaran.trim().length < 2}
+                        onClick={() => {
+                            setKirim(true);
+                            router.post(
+                                `/pengawas/ruang/${ruang.id}/siaran`,
+                                { pesan: pesanSiaran.trim() },
+                                {
+                                    preserveScroll: true,
+                                    onSuccess: () => setPesanSiaran(''),
+                                    onFinish: () => setKirim(false),
+                                },
+                            );
+                        }}
+                        className="shrink-0 rounded-wf border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent disabled:opacity-40"
+                    >
+                        Kirim siaran
+                    </button>
+                </div>
+            </KotakPonsel>
+
+            <KotakPonsel
+                solid
+                padat
+                judul="Tambahan waktu darurat"
+                kanan={<Chip nada="mute">maks 60 mnt</Chip>}
+            >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="min-w-0 flex-1 text-[11px] text-ink-3">
+                        Berikan tambahan waktu darurat untuk seluruh peserta aktif di ruang ini (mis. gangguan listrik/jaringan).
+                    </p>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setModalWaktu({ pesertaId: null, nama: `Seluruh ruang ${ruang.kode}` });
+                            setMenitWaktu(10);
+                            setAlasanWaktu('');
+                        }}
+                        className="shrink-0 rounded-wf border border-line bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink hover:border-accent"
+                    >
+                        + Tambah waktu ruang
+                    </button>
+                </div>
+            </KotakPonsel>
+
+            <Modal
+                judul={modalWaktu ? `Tambah waktu · ${modalWaktu.nama}` : 'Tambah waktu'}
+                terbuka={modalWaktu !== null}
+                padaTutup={() => !kirim && setModalWaktu(null)}
+            >
+                {modalWaktu && (
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (kirim || alasanWaktu.trim().length < 4) return;
+                            setKirim(true);
+                            const url =
+                                modalWaktu.pesertaId === null
+                                    ? `/pengawas/ruang/${ruang.id}/tambah-waktu`
+                                    : `/pengawas/ruang/${ruang.id}/siswa/${modalWaktu.pesertaId}/tambah-waktu`;
+                            router.post(
+                                url,
+                                { menit: menitWaktu, alasan: alasanWaktu.trim() },
+                                {
+                                    preserveScroll: true,
+                                    onSuccess: () => {
+                                        setModalWaktu(null);
+                                        setAlasanWaktu('');
+                                    },
+                                    onFinish: () => setKirim(false),
+                                },
+                            );
+                        }}
+                        className="space-y-3"
+                    >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {[5, 10, 15, 30].map((m) => (
+                                <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => setMenitWaktu(m)}
+                                    className={
+                                        'rounded-wf border px-2.5 py-1 text-xs font-medium ' +
+                                        (menitWaktu === m
+                                            ? 'border-accent bg-accent text-on-accent'
+                                            : 'border-line bg-surface-2 text-ink')
+                                    }
+                                >
+                                    +{m} mnt
+                                </button>
+                            ))}
+                            <input
+                                type="number"
+                                min={1}
+                                max={60}
+                                value={menitWaktu}
+                                onChange={(e) => setMenitWaktu(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
+                                className="w-20 rounded-wf border border-line bg-surface px-2 py-1 text-xs text-ink"
+                            />
+                        </div>
+                        <textarea
+                            rows={2}
+                            value={alasanWaktu}
+                            onChange={(e) => setAlasanWaktu(e.target.value)}
+                            placeholder="Alasan penambahan waktu (min. 4 karakter), mis. gangguan jaringan ruang."
+                            className="w-full rounded-wf border border-line bg-surface px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                        />
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setModalWaktu(null)}
+                                className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs text-ink"
+                            >
+                                Batal
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={kirim || alasanWaktu.trim().length < 4}
+                                className="rounded-wf border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent disabled:opacity-40"
+                            >
+                                {kirim ? 'Menyimpan…' : `Tambah +${menitWaktu} menit`}
+                            </button>
+                        </div>
+                    </form>
+                )}
+            </Modal>
 
             <KotakPonsel
                 solid

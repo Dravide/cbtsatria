@@ -1100,3 +1100,73 @@ it('melarang pengawas membuka blokir peserta yang diblokir Admin dan menampilkan
 
     expect(attemptBerjalan($peserta)->dikunci())->toBeFalse();
 });
+
+it('mengirim pesan siaran pengawas ke denyut siswa dan menutupnya kembali', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $ruang = $data['ruang'][0];
+    $peserta = $data['peserta'][0];
+
+    verifikasiHadir($this, $data['pengawas'], $ruang, $peserta);
+    mulaiAttempt($this, $data['siswa'][0], $peserta, $data['token']);
+
+    masukUji($this, $data['pengawas'])
+        ->post("/pengawas/ruang/{$ruang->id}/siaran", [
+            'pesan' => 'Sisa waktu 10 menit, periksa kembali jawaban.',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    masukUji($this, $data['siswa'][0])
+        ->postJson("/siswa/ujian/{$peserta->id}/denyut", [
+            'device_id' => 'dev-1',
+            'nomor' => 1,
+        ])
+        ->assertOk()
+        ->assertJsonPath('siaran.pesan', 'Sisa waktu 10 menit, periksa kembali jawaban.');
+
+    masukUji($this, $data['pengawas'])
+        ->delete("/pengawas/ruang/{$ruang->id}/siaran")
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    masukUji($this, $data['siswa'][0])
+        ->postJson("/siswa/ujian/{$peserta->id}/denyut", [
+            'device_id' => 'dev-1',
+            'nomor' => 1,
+        ])
+        ->assertOk()
+        ->assertJsonPath('siaran', null);
+});
+
+it('menambah waktu pengerjaan darurat oleh Admin dan Pengawas', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $ruang = $data['ruang'][0];
+    $peserta = $data['peserta'][0];
+
+    verifikasiHadir($this, $data['pengawas'], $ruang, $peserta);
+    mulaiAttempt($this, $data['siswa'][0], $peserta, $data['token']);
+
+    $awal = attemptBerjalan($peserta)->deadline_at;
+
+    masukUji($this, $this->admin)
+        ->post("/admin/events/{$data['event']->id}/monitoring/peserta/{$peserta->id}/tambah-waktu", [
+            'menit' => 10,
+            'alasan' => 'Gangguan listrik di ruang.',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    $sesudahAdmin = attemptBerjalan($peserta)->deadline_at;
+    expect((int) $awal->diffInMinutes($sesudahAdmin))->toBe(10);
+
+    masukUji($this, $data['pengawas'])
+        ->post("/pengawas/ruang/{$ruang->id}/tambah-waktu", [
+            'menit' => 5,
+            'alasan' => 'Koneksi internet sempat putus.',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    $sesudahPengawas = attemptBerjalan($peserta)->deadline_at;
+    expect((int) $sesudahAdmin->diffInMinutes($sesudahPengawas))->toBe(5);
+});

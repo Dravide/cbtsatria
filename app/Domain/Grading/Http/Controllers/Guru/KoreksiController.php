@@ -223,6 +223,191 @@ class KoreksiController
     }
 
     /**
+     * Koreksi uraian per nomor soal (horizontal grading): tampilkan satu butir soal
+     * beserta rubriknya dan seluruh jawaban siswa untuk butir tersebut.
+     */
+    public function perSoal(Request $request, Exam $ujian): Response
+    {
+        Gate::authorize('koreksi');
+
+        $guru = $request->user();
+        $ujian = UjianGuru::satu($guru->id, $ujian->id);
+        $ujian->loadMissing('event');
+
+        $kelasDiampu = $this->kelasDiampuUntukUjian((int) $guru->id, $ujian);
+        $kelasDiampuIds = array_map(fn (array $k) => (int) $k['id'], $kelasDiampu);
+
+        $kelasParam = trim((string) $request->query('kelas', ''));
+        $kelasId = ctype_digit($kelasParam) && (int) $kelasParam > 0 ? (int) $kelasParam : null;
+        $kelasTidakDiampu = $kelasId !== null && ! in_array($kelasId, $kelasDiampuIds, true);
+        $kelasFilterIds = $kelasTidakDiampu
+            ? []
+            : ($kelasId !== null ? [$kelasId] : $kelasDiampuIds);
+
+        $statusParam = $request->query('status') === 'belum' ? 'belum' : 'semua';
+        $soalParam = trim((string) $request->query('soal', ''));
+        $soalId = ctype_digit($soalParam) && (int) $soalParam > 0 ? (int) $soalParam : null;
+
+        $daftarSoal = $ujian->soal()
+            ->whereIn('jenis', ['uraian', 'esai', 'essay'])
+            ->orderBy('id')
+            ->get();
+
+        // Hitung ringkasan sudah/belum per exam_question_id dalam satu kueri agregat.
+        $rekapPerSoal = collect();
+        if ($kelasFilterIds !== [] && $daftarSoal->isNotEmpty()) {
+            $rekapPerSoal = $this->jawabanUraian($ujian, $kelasFilterIds)
+                ->setEagerLoads([])
+                ->leftJoin('essay_gradings', function ($join): void {
+                    $join->on('essay_gradings.student_answer_id', '=', 'student_answers.id')
+                        ->on('essay_gradings.school_id', '=', 'student_answers.school_id');
+                })
+                ->select([])
+                ->selectRaw('attempt_questions.exam_question_id as soal_id, count(*) as total, sum(case when essay_gradings.id is not null then 1 else 0 end) as sudah')
+                ->groupBy('attempt_questions.exam_question_id')
+                ->get()
+                ->keyBy('soal_id');
+        }
+
+        $daftarSoalRingkas = $daftarSoal->values()->map(function ($s, $idx) use ($rekapPerSoal) {
+            $stat = $rekapPerSoal->get($s->id);
+            $total = (int) ($stat?->total ?? 0);
+            $sudah = (int) ($stat?->sudah ?? 0);
+
+            return [
+                'id' => $s->id,
+                'urutan' => $idx + 1,
+                'judul' => $s->judul ?: 'Uraian #'.($idx + 1),
+                'bobot' => (float) $s->bobotBerlaku(),
+                'total' => $total,
+                'sudah' => $sudah,
+                'sisa' => max(0, $total - $sudah),
+            ];
+        });
+
+        $soalTerpilih = $soalId !== null
+            ? $daftarSoal->firstWhere('id', $soalId)
+            : ($daftarSoal->first(fn ($s) => (($rekapPerSoal->get($s->id)?->total ?? 0) - ($rekapPerSoal->get($s->id)?->sudah ?? 0)) > 0)
+                ?? $daftarSoal->first());
+
+        $jawabanList = [];
+
+        if ($soalTerpilih !== null && $kelasFilterIds !== []) {
+            $kueriJawaban = $this->jawabanUraian($ujian, $kelasFilterIds)
+                ->where('attempt_questions.exam_question_id', $soalTerpilih->id)
+                ->with([
+                    'butir.attempt.penempatan.pesertaEvent.student:id,name',
+                    'butir.attempt.penempatan.pesertaEvent.student.studentProfile:user_id,nis',
+                    'butir.attempt.penempatan.pesertaEvent.kelas:id,name',
+                ])
+                ->orderBy('student_answers.id');
+
+            if ($statusParam === 'belum') {
+                $kueriJawaban->whereDoesntHave('koreksi');
+            }
+
+            $barisJawaban = $kueriJawaban->get();
+
+            $koreksiMap = EssayGrading::query()
+                ->whereIn('student_answer_id', $barisJawaban->pluck('id')->all())
+                ->get()
+                ->keyBy('student_answer_id');
+
+            $jawabanList = $barisJawaban->map(function (StudentAnswer $j) use ($koreksiMap) {
+                $k = $koreksiMap->get($j->id);
+                $pesertaEvent = $j->butir?->attempt?->penempatan?->pesertaEvent;
+
+                return [
+                    'id' => $j->id,
+                    'siswa_nama' => $pesertaEvent?->student?->name ?? 'Peserta',
+                    'nis' => $pesertaEvent?->student?->studentProfile?->nis,
+                    'kelas' => $pesertaEvent?->kelas?->name,
+                    'nomor_soal' => $j->butir?->display_order,
+                    'jawaban_teks' => (string) ($j->answer_json['teks'] ?? ''),
+                    'terjawab' => $j->terjawab(),
+                    'koreksi' => $k === null ? null : [
+                        'score' => (float) $k->score,
+                        'kriteria' => $k->criteria_json ?? [],
+                        'feedback' => $k->feedback,
+                    ],
+                ];
+            })->all();
+        }
+
+        return Inertia::render('Guru/Koreksi/PerSoal', [
+            'ujian' => $this->identitas($ujian),
+            'terkunci' => (bool) $ujian->event?->koreksiTerkunci(),
+            'kelas' => $kelasDiampu,
+            'filter' => [
+                'soal' => $soalTerpilih?->id,
+                'kelas' => $kelasParam,
+                'status' => $statusParam,
+            ],
+            'daftar_soal' => $daftarSoalRingkas->all(),
+            'soal_aktif' => $soalTerpilih === null ? null : [
+                'id' => $soalTerpilih->id,
+                'judul' => $soalTerpilih->judul,
+                'teks' => $this->teks($soalTerpilih->soal_json),
+                'bobot' => (float) $soalTerpilih->bobotBerlaku(),
+                'rubrik' => $soalTerpilih->rubrik_json ?? [],
+            ],
+            'jawaban_list' => $jawabanList,
+        ]);
+    }
+
+    /**
+     * Simpan koreksi uraian massal/satuan dari mode per nomor soal.
+     */
+    public function perSoalSimpan(Request $request, Exam $ujian): RedirectResponse
+    {
+        Gate::authorize('koreksi');
+
+        $guru = $request->user();
+        $ujian = UjianGuru::satu($guru->id, $ujian->id);
+
+        $data = $request->validate([
+            'koreksi' => ['required', 'array', 'min:1', 'max:200'],
+            'koreksi.*.jawaban_id' => ['required', 'integer'],
+            'koreksi.*.kriteria' => ['array'],
+            'koreksi.*.kriteria.*.kriteria' => ['required', 'string', 'max:10000'],
+            'koreksi.*.kriteria.*.poin' => ['required', 'numeric', 'min:0'],
+            'koreksi.*.feedback' => ['nullable', 'string', 'max:'.PenilaiUraian::BATAS_FEEDBACK],
+        ], $this->pesanValidasiKoreksi('koreksi.*.'));
+
+        $kelasDiampuIds = $this->kelasDiampuIdsUntukUjian((int) $guru->id, $ujian);
+
+        $idSah = $this->jawabanUraian($ujian, $kelasDiampuIds)
+            ->setEagerLoads([])
+            ->pluck('student_answers.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $tersimpan = 0;
+
+        foreach ($data['koreksi'] as $satu) {
+            $id = (int) $satu['jawaban_id'];
+            if (! in_array($id, $idSah, true)) {
+                continue;
+            }
+
+            $jawaban = StudentAnswer::query()->find($id);
+            if ($jawaban === null) {
+                continue;
+            }
+
+            $this->penilai->koreksi(
+                $jawaban,
+                $guru,
+                $satu['kriteria'] ?? [],
+                $satu['feedback'] ?? null,
+            );
+            $tersimpan++;
+        }
+
+        return back()->with('sukses', "{$tersimpan} koreksi tersimpan.");
+    }
+
+    /**
      * Satu jawaban: teks siswa + rubrik + kotak poin - panel kanan plate 06.
      */
     public function jawaban(Request $request, StudentAnswer $jawaban): Response
@@ -312,10 +497,10 @@ class KoreksiController
 
         $data = $request->validate([
             'kriteria' => ['array'],
-            'kriteria.*.kriteria' => ['required', 'string', 'max:5000'],
+            'kriteria.*.kriteria' => ['required', 'string', 'max:10000'],
             'kriteria.*.poin' => ['required', 'numeric', 'min:0'],
             'feedback' => ['nullable', 'string', 'max:'.PenilaiUraian::BATAS_FEEDBACK],
-        ]);
+        ], $this->pesanValidasiKoreksi());
 
         $this->penilai->koreksi(
             $jawaban,
@@ -498,10 +683,10 @@ class KoreksiController
             'koreksi' => ['required', 'array', 'min:1', 'max:'.self::BATAS_AI],
             'koreksi.*.jawaban_id' => ['required', 'integer'],
             'koreksi.*.kriteria' => ['array'],
-            'koreksi.*.kriteria.*.kriteria' => ['required', 'string', 'max:5000'],
+            'koreksi.*.kriteria.*.kriteria' => ['required', 'string', 'max:10000'],
             'koreksi.*.kriteria.*.poin' => ['required', 'numeric', 'min:0'],
             'koreksi.*.feedback' => ['nullable', 'string', 'max:'.PenilaiUraian::BATAS_FEEDBACK],
-        ]);
+        ], $this->pesanValidasiKoreksi('koreksi.*.'));
 
         $kelasDiampuIds = $this->kelasDiampuIdsUntukUjian((int) $guru->id, $ujian);
 
@@ -882,6 +1067,23 @@ class KoreksiController
             'kode' => $ujian->code,
             'mapel' => $ujian->subject?->name,
             'event' => $ujian->event?->name,
+        ];
+    }
+
+    /**
+     * Pesan validasi berbahasa Indonesia agar galat koreksi jelas menyebutkan kolomnya.
+     *
+     * @return array<string, string>
+     */
+    private function pesanValidasiKoreksi(string $awalan = ''): array
+    {
+        return [
+            "{$awalan}kriteria.*.kriteria.required" => 'Nama kriteria rubrik wajib diisi.',
+            "{$awalan}kriteria.*.kriteria.max" => 'Teks kriteria rubrik melebihi batas 10.000 karakter.',
+            "{$awalan}kriteria.*.poin.required" => 'Poin kriteria wajib diisi.',
+            "{$awalan}kriteria.*.poin.numeric" => 'Poin kriteria harus berupa angka.',
+            "{$awalan}kriteria.*.poin.min" => 'Poin kriteria tidak boleh kurang dari 0.',
+            "{$awalan}feedback.max" => 'Catatan untuk siswa maksimal '.PenilaiUraian::BATAS_FEEDBACK.' karakter.',
         ];
     }
 

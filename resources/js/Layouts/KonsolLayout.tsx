@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { ReactNode, useLayoutEffect, useRef } from 'react';
+import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import Ikon, { NamaIkon } from '@/Components/Ikon';
 import NotifikasiEventBel from '@/Components/NotifikasiEventBel';
 import { PilihCari, UmpanBalik } from '@/Components/ui';
@@ -138,6 +138,25 @@ export default function KonsolLayout({
     const jalur = typeof window !== 'undefined' ? window.location.pathname : '';
     const navRef = useRef<HTMLElement | null>(null);
     const kunciGulir = `konsol-sidebar-scroll:${marka.nada}`;
+    const [gelap, setGelap] = useState(() => {
+        try {
+            return window.localStorage.getItem('cbt_konsol_gelap') === '1';
+        } catch {
+            return false;
+        }
+    });
+
+    const toggleGelap = () => {
+        setGelap((prev) => {
+            const baru = !prev;
+            try {
+                window.localStorage.setItem('cbt_konsol_gelap', baru ? '1' : '0');
+            } catch {
+                // Abaikan bila localStorage tidak tersedia.
+            }
+            return baru;
+        });
+    };
 
     useLayoutEffect(() => {
         const el = navRef.current;
@@ -166,7 +185,9 @@ export default function KonsolLayout({
         jalur === item.href || (item.awalan === true && jalur.startsWith(item.href + '/'));
 
     return (
-        <div className={`flex min-h-screen bg-paper${kelasPembungkus ? ` ${kelasPembungkus}` : ''}`}>
+        <div
+            className={`flex min-h-screen bg-paper${gelap ? ' rangka-ujian' : ''}${kelasPembungkus ? ` ${kelasPembungkus}` : ''}`}
+        >
             {/* Rails ikon + label. Di layar sempit ia menyusut jadi bar atas
                 mendatar supaya isi laman tetap punya lebar penuh. */}
             <aside className="sticky top-0 flex h-auto w-full shrink-0 flex-col border-b border-line bg-surface md:h-screen md:w-60 md:border-r md:border-b-0">
@@ -176,7 +197,7 @@ export default function KonsolLayout({
                             <img
                                 src={identitasAplikasi.logo}
                                 alt={identitasAplikasi.nama || MEREK}
-                                className="h-5 w-auto max-w-[136px] object-contain"
+                                className="h-5 w-auto max-w-[120px] object-contain"
                             />
                             <span className="shrink-0 rounded border border-accent/30 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-accent uppercase">
                                 BETA
@@ -197,6 +218,39 @@ export default function KonsolLayout({
                             </span>
                         </>
                     )}
+                    <button
+                        type="button"
+                        onClick={toggleGelap}
+                        aria-pressed={gelap}
+                        title={gelap ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+                        aria-label={gelap ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+                        className="ml-auto grid size-7 shrink-0 place-items-center rounded-wf border border-line bg-surface-2 text-ink-2 transition-colors hover:border-accent hover:text-ink"
+                    >
+                        {gelap ? (
+                            <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth={1.75}
+                                className="size-3.5"
+                                aria-hidden="true"
+                            >
+                                <circle cx="12" cy="12" r="4" />
+                                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41" />
+                            </svg>
+                        ) : (
+                            <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth={1.75}
+                                className="size-3.5"
+                                aria-hidden="true"
+                            >
+                                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+                            </svg>
+                        )}
+                    </button>
                 </div>
 
                 {/* `overflow-y-auto`: sidebar event Admin punya dua puluh item,

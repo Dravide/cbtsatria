@@ -90,10 +90,13 @@ Route::middleware(['auth', 'guru'])->prefix('guru')->name('guru.')->group(functi
         ->middleware('throttle:'.PembatasLaju::AI_KOREKSI)
         ->name('koreksi.ai.batch');
     Route::post('/koreksi/{ujian}/ai/simpan', [KoreksiController::class, 'aiSimpan'])->name('koreksi.ai.simpan');
+    Route::get('/koreksi/{ujian}/per-soal', [KoreksiController::class, 'perSoal'])->name('koreksi.per-soal');
+    Route::post('/koreksi/{ujian}/per-soal/simpan', [KoreksiController::class, 'perSoalSimpan'])->name('koreksi.per-soal.simpan');
     Route::get('/koreksi/{ujian}', [KoreksiController::class, 'ujian'])->name('koreksi.ujian');
 
     Route::get('/nilai', [NilaiController::class, 'index'])->name('nilai');
     Route::get('/nilai/{ujian}/unduh', [NilaiController::class, 'unduh'])->name('nilai.unduh');
+    Route::post('/nilai/{ujian}/hitung-ulang', [NilaiController::class, 'hitungUlang'])->name('nilai.hitung-ulang');
     // {peserta} adalah id exam_participants, bukan id siswa.
     Route::get('/nilai/{ujian}/siswa/{peserta}', [NilaiController::class, 'siswa'])
         ->name('nilai.siswa');

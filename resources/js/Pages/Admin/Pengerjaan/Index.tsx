@@ -145,6 +145,9 @@ export default function PengerjaanIndex({ pengerjaan, sesi_aktif, angka, filters
 
     const [modalSelesai, setModalSelesai] = useState<BarisPengerjaan | null>(null);
     const [alasanSelesai, setAlasanSelesai] = useState('');
+    const [modalWaktu, setModalWaktu] = useState<BarisPengerjaan | null>(null);
+    const [menitWaktu, setMenitWaktu] = useState(10);
+    const [alasanWaktu, setAlasanWaktu] = useState('');
 
     const [memproses, setMemproses] = useState(false);
     const [autoSegar, setAutoSegar] = useState(true);
@@ -277,6 +280,27 @@ export default function PengerjaanIndex({ pengerjaan, sesi_aktif, angka, filters
                 onSuccess: () => {
                     setModalSelesai(null);
                     setAlasanSelesai('');
+                },
+                onFinish: () => setMemproses(false),
+            },
+        );
+    };
+
+    const kirimTambahWaktu = (e: FormEvent) => {
+        e.preventDefault();
+        if (!modalWaktu || alasanWaktu.trim().length < 4) {
+            return;
+        }
+
+        router.post(
+            `/admin/pengerjaan/${modalWaktu.id}/tambah-waktu`,
+            { menit: menitWaktu, alasan: alasanWaktu.trim() },
+            {
+                preserveScroll: true,
+                onStart: () => setMemproses(true),
+                onSuccess: () => {
+                    setModalWaktu(null);
+                    setAlasanWaktu('');
                 },
                 onFinish: () => setMemproses(false),
             },
@@ -614,6 +638,18 @@ export default function PengerjaanIndex({ pengerjaan, sesi_aktif, angka, filters
                             <div className="flex flex-wrap justify-end gap-1.5">
                                 {b.bisa_selesaikan && (
                                     <Tombol
+                                        disabled={memproses}
+                                        onClick={() => {
+                                            setModalWaktu(b);
+                                            setMenitWaktu(10);
+                                            setAlasanWaktu('');
+                                        }}
+                                    >
+                                        + Waktu
+                                    </Tombol>
+                                )}
+                                {b.bisa_selesaikan && (
+                                    <Tombol
                                         nada="pri"
                                         disabled={memproses}
                                         onClick={() => bukaModalSelesaikan(b)}
@@ -825,6 +861,68 @@ export default function PengerjaanIndex({ pengerjaan, sesi_aktif, angka, filters
                                 disabled={memproses || pesanHentikan.trim().length < 4}
                             >
                                 {memproses ? 'Menghentikan...' : 'Hentikan pengerjaan'}
+                            </Tombol>
+                        </div>
+                    </form>
+                )}
+            </Modal>
+
+            {/* Modal Tambah Waktu */}
+            <Modal
+                judul="Tambah waktu pengerjaan"
+                terbuka={modalWaktu !== null}
+                padaTutup={() => !memproses && setModalWaktu(null)}
+            >
+                {modalWaktu && (
+                    <form onSubmit={kirimTambahWaktu} className="space-y-3">
+                        <p className="text-xs leading-relaxed text-ink-2">
+                            Tambahkan durasi waktu pengerjaan untuk <strong>{modalWaktu.nama}</strong>{' '}
+                            ({modalWaktu.ujian}).
+                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {[5, 10, 15, 30].map((m) => (
+                                <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => setMenitWaktu(m)}
+                                    className={
+                                        'rounded-wf border px-2.5 py-1 text-xs font-medium ' +
+                                        (menitWaktu === m
+                                            ? 'border-accent bg-accent text-on-accent'
+                                            : 'border-line bg-surface-2 text-ink')
+                                    }
+                                >
+                                    +{m} mnt
+                                </button>
+                            ))}
+                            <input
+                                type="number"
+                                min={1}
+                                max={180}
+                                value={menitWaktu}
+                                onChange={(e) => setMenitWaktu(Math.max(1, Math.min(180, Number(e.target.value) || 1)))}
+                                className={kelasInput + ' w-20 py-1 text-xs'}
+                            />
+                        </div>
+                        <Field label="Alasan penambahan waktu">
+                            <textarea
+                                rows={2}
+                                value={alasanWaktu}
+                                onChange={(e) => setAlasanWaktu(e.target.value)}
+                                placeholder="Mis. Gangguan perangkat atau kendala jaringan saat ujian..."
+                                className={kelasInput}
+                            />
+                        </Field>
+                        <div className="flex justify-end gap-2 pt-1">
+                            <Tombol onClick={() => setModalWaktu(null)} disabled={memproses}>
+                                Batal
+                            </Tombol>
+                            <Tombol
+                                type="submit"
+                                nada="pri"
+                                disabled={memproses || alasanWaktu.trim().length < 4}
+                            >
+                                {memproses ? 'Menyimpan...' : `Tambah +${menitWaktu} menit`}
                             </Tombol>
                         </div>
                     </form>

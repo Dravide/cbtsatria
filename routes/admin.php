@@ -383,12 +383,16 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
         ->name('events.monitoring.hentikan');
     Route::post('/events/{event}/monitoring/peserta/{peserta}/pindah-ruang', [PemantauanEventController::class, 'pindahRuang'])
         ->name('events.monitoring.pindah-ruang');
+    Route::post('/events/{event}/monitoring/peserta/{peserta}/tambah-waktu', [PemantauanEventController::class, 'tambahWaktuPeserta'])
+        ->name('events.monitoring.tambah-waktu');
 
     // Memakai segmen ruang/{ruang} agar tidak tertutup binding {peserta}.
     Route::post('/events/{event}/monitoring/ruang/{ruang}/reset-massal', [PemantauanEventController::class, 'resetMassal'])
         ->name('events.monitoring.reset-massal');
     Route::post('/events/{event}/monitoring/ruang/{ruang}/hentikan-massal', [PemantauanEventController::class, 'hentikanMassal'])
         ->name('events.monitoring.hentikan-massal');
+    Route::post('/events/{event}/monitoring/ruang/{ruang}/tambah-waktu', [PemantauanEventController::class, 'tambahWaktuRuang'])
+        ->name('events.monitoring.ruang.tambah-waktu');
 
     Route::get('/events/{event}/hasil', [HasilController::class, 'index'])->name('events.hasil');
     Route::post('/events/{event}/hasil/terbitkan', [HasilController::class, 'terbitkan'])
@@ -415,6 +419,7 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::post('/pengerjaan/{attempt}/hentikan', [PengerjaanAdminController::class, 'hentikan'])->name('pengerjaan.hentikan');
     Route::post('/pengerjaan/{attempt}/buka', [PengerjaanAdminController::class, 'bukaKunci'])->name('pengerjaan.buka');
     Route::post('/pengerjaan/{attempt}/selesaikan', [PengerjaanAdminController::class, 'selesaikan'])->name('pengerjaan.selesaikan');
+    Route::post('/pengerjaan/{attempt}/tambah-waktu', [PengerjaanAdminController::class, 'tambahWaktu'])->name('pengerjaan.tambah-waktu');
 
     Route::get('/', DashboardController::class)->name('dashboard');
 });

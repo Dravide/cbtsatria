@@ -104,6 +104,12 @@ type Props = {
     tanda_air_aktif: boolean;
     terjemahan?: InfoTerjemahan | null;
     mode_pratinjau?: ModePratinjau | null;
+    siaran?: {
+        id: string;
+        pesan: string;
+        pengirim?: string;
+        pada?: string;
+    } | null;
 };
 
 type InfoTerjemahan = {
@@ -142,6 +148,7 @@ export default function Kerjakan({
     qr_secret,
     terjemahan = null,
     mode_pratinjau = null,
+    siaran = null,
 }: Props) {
     const pratinjau = mode_pratinjau !== null;
     const [indeks, setIndeks] = useState(0);
@@ -153,6 +160,28 @@ export default function Kerjakan({
     const [kodeDarurat, setKodeDarurat] = useState<string | null>(null);
     const [qrDaruratImg, setQrDaruratImg] = useState<string | null>(null);
     const [qrTerlaluBesar, setQrTerlaluBesar] = useState(false);
+    const [siaranAktif, setSiaranAktif] = useState(siaran);
+    const [siaranDitutupId, setSiaranDitutupId] = useState<string | null>(null);
+    const [ukuranTeks, setUkuranTeks] = useState<'kecil' | 'normal' | 'besar'>(() => {
+        try {
+            const tersimpan = window.localStorage.getItem('cbt_ukuran_teks');
+            if (tersimpan === 'kecil' || tersimpan === 'normal' || tersimpan === 'besar') {
+                return tersimpan;
+            }
+        } catch {
+            // Abaikan bila localStorage diblokir mode privat.
+        }
+
+        return 'normal';
+    });
+    const pilihUkuranTeks = (ukuran: 'kecil' | 'normal' | 'besar') => {
+        setUkuranTeks(ukuran);
+        try {
+            window.localStorage.setItem('cbt_ukuran_teks', ukuran);
+        } catch {
+            // Abaikan bila localStorage tidak tersedia.
+        }
+    };
     const durasiButirRef = useRef<Record<number, number>>({});
     const [sisa, setSisa] = useState(attempt.sisa_detik);
     const [ringkas, setRingkas] = useState(progres);
@@ -524,10 +553,20 @@ export default function Kerjakan({
                         status?: string;
                         progres?: Progres;
                         soal_versi?: number;
+                        siaran?: {
+                            id: string;
+                            pesan: string;
+                            pengirim?: string;
+                            pada?: string;
+                        } | null;
                     };
 
                     if (typeof h.sisa_detik === 'number') {
                         setSisa(h.sisa_detik);
+                    }
+
+                    if (h.siaran !== undefined) {
+                        setSiaranAktif(h.siaran);
                     }
 
                     if (h.progres) {
@@ -904,6 +943,35 @@ export default function Kerjakan({
             }
             kanan={
                 <div className="flex items-center gap-1.5">
+                    <div
+                        className="inline-flex items-center rounded-wf border border-line bg-surface-2 p-0.5"
+                        role="group"
+                        aria-label="Ukuran teks soal"
+                    >
+                        {(
+                            [
+                                ['kecil', 'A-', 'Kecilkan teks soal'],
+                                ['normal', 'A', 'Ukuran teks normal'],
+                                ['besar', 'A+', 'Besarkan teks soal'],
+                            ] as const
+                        ).map(([kode, label, judul]) => (
+                            <button
+                                key={kode}
+                                type="button"
+                                onClick={() => pilihUkuranTeks(kode)}
+                                title={judul}
+                                aria-pressed={ukuranTeks === kode}
+                                className={
+                                    'rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ' +
+                                    (ukuranTeks === kode
+                                        ? 'bg-accent text-on-accent'
+                                        : 'text-ink-2 hover:text-ink')
+                                }
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
                     {!pratinjau && (
                         <button
                             type="button"
@@ -1001,6 +1069,24 @@ export default function Kerjakan({
                 </div>
             }
         >
+            {siaranAktif && siaranAktif.id !== siaranDitutupId && !pratinjau && (
+                <div className="flex flex-wrap items-start justify-between gap-2 rounded-wf border border-accent/50 bg-accent/15 px-3 py-2 text-xs text-ink">
+                    <div className="min-w-0 flex-1">
+                        <span className="font-semibold text-accent">
+                            Pengumuman Pengawas{siaranAktif.pada ? ` (${siaranAktif.pada})` : ''}:
+                        </span>{' '}
+                        <span>{siaranAktif.pesan}</span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setSiaranDitutupId(siaranAktif.id)}
+                        className="shrink-0 rounded-wf border border-line bg-surface px-2 py-0.5 text-[11px] text-ink-2 hover:text-ink"
+                    >
+                        Tutup
+                    </button>
+                </div>
+            )}
+
             {mode_pratinjau && (
                 <div className="rounded-wf border border-warn/45 bg-warn-bg px-3 py-2 text-[11px] text-warn">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -1204,19 +1290,29 @@ export default function Kerjakan({
             />
 
             {aktif && (
-                <IsiButir
-                    butir={aktif}
-                    jawaban={jawaban[aktif.id] ?? {}}
-                    set={setJawabanButir}
-                    terjemahanInfo={terjemahan}
-                    terjemahanAktif={
-                        tampilTerjemahan[aktif.id] ? (terjemahanButir[aktif.id] ?? null) : null
+                <div
+                    className={
+                        ukuranTeks === 'kecil'
+                            ? 'text-[13px] [&_.text-sm]:text-[13px] [&_.text-xs]:text-[11px]'
+                            : ukuranTeks === 'besar'
+                              ? 'text-[17px] leading-relaxed [&_.text-sm]:text-[17px] [&_.text-xs]:text-[14px]'
+                              : ''
                     }
-                    sedangTerjemah={sedangTerjemah === aktif.id}
-                    galatTerjemah={galatTerjemah}
-                    padaTerjemahkan={() => terjemahkanButir(aktif.id)}
-                    padaZoomGambar={setGambarZoom}
-                />
+                >
+                    <IsiButir
+                        butir={aktif}
+                        jawaban={jawaban[aktif.id] ?? {}}
+                        set={setJawabanButir}
+                        terjemahanInfo={terjemahan}
+                        terjemahanAktif={
+                            tampilTerjemahan[aktif.id] ? (terjemahanButir[aktif.id] ?? null) : null
+                        }
+                        sedangTerjemah={sedangTerjemah === aktif.id}
+                        galatTerjemah={galatTerjemah}
+                        padaTerjemahkan={() => terjemahkanButir(aktif.id)}
+                        padaZoomGambar={setGambarZoom}
+                    />
+                </div>
             )}
 
             <ZoomGambar gambar={gambarZoom} padaTutup={() => setGambarZoom(null)} />
@@ -1328,42 +1424,95 @@ function DaftarSoal({
     bolehMundur: boolean;
     pindah: (n: number) => void;
 }) {
+    const [saring, setSaring] = useState<'semua' | 'belum' | 'ragu'>('semua');
+
+    const terpetakan = butir.map((b, i) => ({
+        b,
+        i,
+        dijawab: adaIsi(jawaban[b.id]),
+        ragu: Boolean(ditandai[b.id]),
+    }));
+
+    const jumlahBelum = terpetakan.filter((item) => !item.dijawab).length;
+    const jumlahRagu = terpetakan.filter((item) => item.ragu).length;
+
+    const tampil = terpetakan.filter((item) => {
+        if (saring === 'belum') {
+            return !item.dijawab;
+        }
+        if (saring === 'ragu') {
+            return item.ragu;
+        }
+
+        return true;
+    });
+
     return (
         // Pakai prop gelap agar backdrop modal sesuai dengan tema .rangka-ujian.
         <Modal judul="Daftar soal" terbuka={terbuka} padaTutup={tutup} gelap>
             <div className="space-y-2.5">
                 <p className="text-[11px] text-ink-3">{progres.ringkas}</p>
 
-                <div className="grid grid-cols-6 gap-1">
-                    {butir.map((b, i) => {
-                        const dijawab = adaIsi(jawaban[b.id]);
-                        const ragu = ditandai[b.id];
-                        const terlarang = i < indeks && !bolehMundur;
-
-                        return (
-                            <button
-                                key={b.id}
-                                type="button"
-                                onClick={() => pindah(i)}
-                                disabled={terlarang}
-                                aria-current={i === indeks ? 'true' : undefined}
-                                className={
-                                    'rounded-wf border py-1.5 font-mono text-[11px] transition-colors disabled:opacity-30 ' +
-                                    (i === indeks
-                                        ? 'border-accent bg-accent text-on-accent'
-                                        : ragu
-                                          ? 'border-warn/60 bg-warn-bg text-warn'
-                                          : dijawab
-                                            ? 'border-ok/40 bg-ok-bg text-ok'
-                                            : 'border-line bg-surface text-ink-3')
-                                }
-                            >
-                                {b.nomor}
-                                {ragu && <span className="ml-0.5">•</span>}
-                            </button>
-                        );
-                    })}
+                <div className="flex flex-wrap gap-1">
+                    {(
+                        [
+                            ['semua', `Semua (${butir.length})`],
+                            ['belum', `Belum dijawab (${jumlahBelum})`],
+                            ['ragu', `Ragu-ragu (${jumlahRagu})`],
+                        ] as const
+                    ).map(([kode, label]) => (
+                        <button
+                            key={kode}
+                            type="button"
+                            onClick={() => setSaring(kode)}
+                            className={
+                                'rounded-wf border px-2 py-1 text-[11px] font-medium transition-colors ' +
+                                (saring === kode
+                                    ? 'border-accent bg-accent text-on-accent'
+                                    : 'border-line bg-surface-2 text-ink-2 hover:text-ink')
+                            }
+                        >
+                            {label}
+                        </button>
+                    ))}
                 </div>
+
+                {tampil.length === 0 ? (
+                    <p className="rounded-wf border border-dashed border-line px-3 py-4 text-center text-xs text-ink-3">
+                        {saring === 'belum'
+                            ? 'Semua soal sudah dijawab.'
+                            : 'Tidak ada soal yang ditandai ragu.'}
+                    </p>
+                ) : (
+                    <div className="grid grid-cols-6 gap-1">
+                        {tampil.map(({ b, i, dijawab, ragu }) => {
+                            const terlarang = i < indeks && !bolehMundur;
+
+                            return (
+                                <button
+                                    key={b.id}
+                                    type="button"
+                                    onClick={() => pindah(i)}
+                                    disabled={terlarang}
+                                    aria-current={i === indeks ? 'true' : undefined}
+                                    className={
+                                        'rounded-wf border py-1.5 font-mono text-[11px] transition-colors disabled:opacity-30 ' +
+                                        (i === indeks
+                                            ? 'border-accent bg-accent text-on-accent'
+                                            : ragu
+                                              ? 'border-warn/60 bg-warn-bg text-warn'
+                                              : dijawab
+                                                ? 'border-ok/40 bg-ok-bg text-ok'
+                                                : 'border-line bg-surface text-ink-3')
+                                    }
+                                >
+                                    {b.nomor}
+                                    {ragu && <span className="ml-0.5">•</span>}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
 
                 <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-ink-3">
                     <span className="flex items-center gap-1">

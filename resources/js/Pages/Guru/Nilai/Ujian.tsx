@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import GuruLayout from '@/Layouts/GuruLayout';
 import {
     BilahFilter,
@@ -75,10 +75,35 @@ type Props = {
         arah: 'asc' | 'desc';
     };
     kelas: { id: string; label: string }[];
+    terkunci?: boolean;
 };
 
-export default function NilaiUjian({ ujian, kkm, ringkas, baris, filter, kelas }: Props) {
+export default function NilaiUjian({
+    ujian,
+    kkm,
+    ringkas,
+    baris,
+    filter,
+    kelas,
+    terkunci = false,
+}: Props) {
     const f = pakaiFilter(`/guru/nilai/${ujian.id}`, { kelas: filter.kelas });
+    const [kirimHitung, setKirimHitung] = useState(false);
+
+    const hitungUlang = () => {
+        if (kirimHitung || terkunci || ringkas.hasil === 0) {
+            return;
+        }
+        setKirimHitung(true);
+        router.post(
+            `/guru/nilai/${ujian.id}/hitung-ulang`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setKirimHitung(false),
+            },
+        );
+    };
 
     /**
      * Klik kepala kolom: urutkan menurutnya, atau balik arahnya bila kolom
@@ -183,6 +208,17 @@ export default function NilaiUjian({ ujian, kkm, ringkas, baris, filter, kelas }
             breadcrumb={`Nilai · ${ujian.mapel ?? ujian.judul}`}
             aksi={
                 <>
+                    <Tombol
+                        onClick={hitungUlang}
+                        disabled={kirimHitung || terkunci || ringkas.hasil === 0}
+                        title={
+                            terkunci
+                                ? 'Koreksi terkunci karena hasil event sudah dipublikasikan.'
+                                : 'Hitung ulang nilai objektif dan analisis butir ujian ini'
+                        }
+                    >
+                        {kirimHitung ? 'Menghitung…' : 'Hitung ulang nilai'}
+                    </Tombol>
                     {/* Unduhan: satu kelas bila penyaringnya aktif, seluruh
                         ujian bila tidak. Labelnya menyebut cakupannya, supaya
                         Guru tidak mengira ia mengunduh seluruh kelas padahal

@@ -9,6 +9,8 @@ use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Grading\Models\ExamResult;
 use App\Domain\Grading\Services\EksporNilai;
+use App\Domain\Grading\Services\PenghitungAnalisis;
+use App\Domain\Grading\Services\PenghitungHasil;
 use App\Domain\Grading\Support\AmpuanKelasGuru;
 use App\Domain\Grading\Support\UjianGuru;
 use App\Domain\Tenancy\Support\PengaturanBawaan;
@@ -219,7 +221,31 @@ class NilaiController
             ],
             // Hanya kelas yang diampu guru pada ujian ini.
             'kelas' => AmpuanKelasGuru::opsiKelasUjian((int) $guru->id, $ujian),
+            'terkunci' => (bool) $ujian->event?->koreksiTerkunci(),
         ]);
+    }
+
+    /**
+     * Hitung ulang seluruh nilai siswa dan analisis butir untuk ujian ini.
+     */
+    public function hitungUlang(
+        Request $request,
+        Exam $ujian,
+        PenghitungHasil $penghitung,
+        PenghitungAnalisis $analisis,
+    ): RedirectResponse {
+        Gate::authorize('koreksi');
+
+        $ujian = UjianGuru::satu($request->user()->id, $ujian->id);
+
+        if ($ujian->event?->koreksiTerkunci()) {
+            return back()->with('galat', 'Koreksi sedang dikunci karena hasilnya sudah dipublikasikan. Minta Admin membukanya terlebih dahulu.');
+        }
+
+        $jumlah = $penghitung->hitungUlangUjian($ujian->id);
+        $analisis->hitungUlang($ujian->id);
+
+        return back()->with('sukses', "Nilai {$jumlah} pengerjaan dan analisis butir dihitung ulang.");
     }
 
     /**

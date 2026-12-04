@@ -113,6 +113,9 @@ class KerjakanSiswaController extends SiswaDasar
                 (string) config('app.key'),
             ),
             'terjemahan' => $request->user()?->studentProfile?->infoBahasaTerjemahan(),
+            'siaran' => $peserta->exam_session_room_id
+                ? Cache::get("ruang_siaran:{$peserta->exam_session_room_id}")
+                : null,
         ]);
     }
 
