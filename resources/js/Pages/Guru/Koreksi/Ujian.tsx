@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import GuruLayout from '@/Layouts/GuruLayout';
 import {
     BilahFilter,
@@ -60,7 +60,7 @@ type Props = {
         maksimal: number;
     };
     baris: Paginator<Baris>;
-    filter?: { kelas: string };
+    filter?: { kelas: string; status?: 'belum' | 'sudah' | 'semua' };
     kelas?: { id: string; label: string }[];
     /** Sekolah sudah mengatur AI - tombol usulan hanya muncul bila true. */
     ai_siap: boolean;
@@ -86,25 +86,51 @@ export default function KoreksiUjian({
     ujian,
     ringkas,
     baris,
-    filter = { kelas: '' },
+    filter = { kelas: '', status: 'belum' },
     kelas = [],
     ai_siap,
     sisa_id,
 }: Props) {
-    const f = pakaiFilter(`/guru/koreksi/${ujian.id}`, { kelas: filter.kelas ?? '' });
+    const statusAktif = filter.status ?? (ringkas.sisa > 0 ? 'belum' : 'sudah');
+    const f = pakaiFilter(`/guru/koreksi/${ujian.id}`, {
+        kelas: filter.kelas ?? '',
+        status: statusAktif,
+    });
+
+    const queryFilter = useMemo(() => {
+        const p = new URLSearchParams();
+        if (filter.kelas) p.set('kelas', filter.kelas);
+        if (statusAktif) p.set('status', statusAktif);
+        const s = p.toString();
+        return s ? `?${s}` : '';
+    }, [filter.kelas, statusAktif]);
+
+    const pindahStatus = (status: 'belum' | 'sudah' | 'semua') => {
+        f.ubah('status', status);
+        router.get(
+            `/guru/koreksi/${ujian.id}`,
+            {
+                ...(filter.kelas ? { kelas: filter.kelas } : {}),
+                status,
+            },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
 
     const resetFilter = () => {
         f.ubah('kelas', '');
         router.get(
             `/guru/koreksi/${ujian.id}`,
-            {},
+            { status: statusAktif },
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
 
-    // Baris pertama yang belum dinilai - tombol "Mulai koreksi" harus membuka
-    // SATU jawaban, bukan daftar yang sama dengan yang sedang dilihat.
-    const pertama = baris.data.find((b) => !b.sudah_dinilai) ?? baris.data[0];
+    // Baris pertama sesuai antrean/filter aktif (sisa_id sudah tersaring kelas).
+    const pertamaId =
+        statusAktif === 'sudah'
+            ? baris.data[0]?.id
+            : (sisa_id[0] ?? baris.data.find((b) => !b.sudah_dinilai)?.id ?? baris.data[0]?.id);
 
     // --------------------------------------------------------------- AI batch
     //
@@ -224,17 +250,19 @@ export default function KoreksiUjian({
             aksi={
                 <div className="flex flex-wrap items-center gap-2">
                     <Link
-                        href={`/guru/koreksi/${ujian.id}/per-soal`}
+                        href={`/guru/koreksi/${ujian.id}/per-soal${filter.kelas ? `?kelas=${filter.kelas}` : ''}`}
                         className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
                     >
                         Koreksi per soal
                     </Link>
-                    {pertama && (
+                    {pertamaId && (
                         <Link
-                            href={`/guru/koreksi/jawaban/${pertama.id}`}
+                            href={`/guru/koreksi/jawaban/${pertamaId}${queryFilter}`}
                             className="rounded-wf border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent hover:bg-accent/90"
                         >
-                            {ringkas.sisa > 0 ? 'Mulai koreksi' : 'Tinjau koreksi'}
+                            {ringkas.sisa > 0 && statusAktif !== 'sudah'
+                                ? 'Mulai koreksi'
+                                : 'Koreksi ulang'}
                         </Link>
                     )}
                 </div>
@@ -433,6 +461,30 @@ export default function KoreksiUjian({
                 </section>
             )}
 
+            <div className="mb-3 flex flex-wrap items-center gap-1.5">
+                {(
+                    [
+                        ['belum', `Belum dikoreksi (${ringkas.sisa})`],
+                        ['sudah', `Sudah dikoreksi (${ringkas.sudah})`],
+                        ['semua', `Semua (${ringkas.total})`],
+                    ] as const
+                ).map(([kode, label]) => (
+                    <button
+                        key={kode}
+                        type="button"
+                        onClick={() => pindahStatus(kode)}
+                        className={
+                            'rounded-wf border px-3 py-1.5 text-xs font-medium transition-colors ' +
+                            (statusAktif === kode
+                                ? 'border-accent bg-accent text-on-accent'
+                                : 'border-line bg-surface text-ink-2 hover:text-ink')
+                        }
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+
             {kelas.length > 0 && (
                 <div className="mb-3">
                     <BilahFilter padaKirim={f.terapkan}>
@@ -530,7 +582,7 @@ export default function KoreksiUjian({
                         kelas: 'w-24 text-right',
                         render: (b) => (
                             <Link
-                                href={`/guru/koreksi/jawaban/${b.id}`}
+                                href={`/guru/koreksi/jawaban/${b.id}${queryFilter}`}
                                 className="text-xs font-medium text-accent hover:underline"
                             >
                                 {b.sudah_dinilai ? 'Koreksi ulang' : 'Koreksi'}

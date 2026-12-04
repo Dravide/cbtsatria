@@ -60,6 +60,7 @@ type Props = {
     /** Sekolah sudah mengatur AI - tombol usulan hanya muncul bila true. */
     ai_siap: boolean;
     berikutnya: number | null;
+    filter?: { kelas?: string; status?: string };
 };
 
 export default function KoreksiJawaban(props: Props) {
@@ -78,7 +79,15 @@ function KoreksiJawabanForm({
     terkunci,
     ai_siap,
     berikutnya,
+    filter,
 }: Props) {
+    const queryFilter = useMemo(() => {
+        const p = new URLSearchParams();
+        if (filter?.kelas) p.set('kelas', filter.kelas);
+        if (filter?.status) p.set('status', filter.status);
+        const s = p.toString();
+        return s ? `?${s}` : '';
+    }, [filter?.kelas, filter?.status]);
     /**
      * Kriteria yang dipakai laman ini.
      *
@@ -249,7 +258,7 @@ function KoreksiJawabanForm({
         setGalat({});
 
         router.post(
-            `/guru/koreksi/jawaban/${jawaban.id}`,
+            `/guru/koreksi/jawaban/${jawaban.id}${queryFilter}`,
             {
                 kriteria: kriteria.map((k, i) => ({
                     kriteria: k.kriteria,
@@ -271,7 +280,7 @@ function KoreksiJawabanForm({
 
         setKirim(true);
 
-        router.delete(`/guru/koreksi/jawaban/${jawaban.id}`, {
+        router.delete(`/guru/koreksi/jawaban/${jawaban.id}${queryFilter}`, {
             onFinish: () => setKirim(false),
         });
     };
@@ -288,7 +297,7 @@ function KoreksiJawabanForm({
                         dan menyimpulkan lamannya rusak. */}
                     {berikutnya !== null && (
                         <Link
-                            href={`/guru/koreksi/jawaban/${berikutnya}`}
+                            href={`/guru/koreksi/jawaban/${berikutnya}${queryFilter}`}
                             className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
                         >
                             Lewati
@@ -560,7 +569,7 @@ function KoreksiJawabanForm({
 
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                 <Link
-                    href={`/guru/koreksi/${ujian.id}`}
+                    href={`/guru/koreksi/${ujian.id}${queryFilter}`}
                     className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
                 >
                     Kembali ke antrean

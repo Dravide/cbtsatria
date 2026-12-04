@@ -160,17 +160,37 @@ class KoreksiController
             ? []
             : ($kelasId !== null ? [$kelasId] : $kelasDiampuIds);
 
+        $ringkas = $kelasFilterIds === []
+            ? ['total' => 0, 'sudah' => 0, 'sisa' => 0, 'poin_diberikan' => 0.0, 'rata_rata' => null, 'maksimal' => 0.0]
+            : $this->ringkas($ujian, $kelasFilterIds);
+
+        $statusQuery = trim((string) $request->query('status', ''));
+        $statusParam = in_array($statusQuery, ['belum', 'sudah', 'semua'], true)
+            ? $statusQuery
+            : ($ringkas['sisa'] > 0 ? 'belum' : 'sudah');
+
         $kueriAntrean = $this->jawabanUraian($ujian, $kelasFilterIds);
+
+        if ($statusParam === 'belum' || $statusParam === 'sudah') {
+            $kueriAntrean
+                ->leftJoin('essay_gradings', function ($join): void {
+                    $join->on('essay_gradings.student_answer_id', '=', 'student_answers.id')
+                        ->on('essay_gradings.school_id', '=', 'student_answers.school_id');
+                })
+                ->select('student_answers.*');
+
+            if ($statusParam === 'belum') {
+                $kueriAntrean->whereNull('essay_gradings.id');
+            } else {
+                $kueriAntrean->whereNotNull('essay_gradings.id');
+            }
+        }
 
         $halaman = TabelQuery::buat(
             $kueriAntrean,
             $request,
             cariDi: [],
             bolehDiurut: ['student_answers.id'],
-            // Tanpa penyaring: saringan "belum dinilai" menuntut kolom yang
-            // tidak ada di `student_answers`, dan TabelQuery menyaring dengan
-            // kesamaan kolom. Yang benar-benar menyaring status adalah
-            // `LEFT JOIN essay_gradings` pada daftar antrean & `berikutnya()`.
             urutBawaan: 'student_answers.id',
             arahBawaan: 'asc',
             kunciStabil: 'student_answers.id',
@@ -183,10 +203,6 @@ class KoreksiController
             ->whereIn('student_answer_id', $halaman->pluck('id')->all())
             ->get()
             ->keyBy('student_answer_id');
-
-        $ringkas = $kelasFilterIds === []
-            ? ['total' => 0, 'sudah' => 0, 'sisa' => 0, 'poin_diberikan' => 0.0, 'rata_rata' => null, 'maksimal' => 0.0]
-            : $this->ringkas($ujian, $kelasFilterIds);
 
         $sisaId = $kelasFilterIds === []
             ? []
@@ -208,6 +224,7 @@ class KoreksiController
             'baris' => $halaman->through(fn (StudentAnswer $jawaban) => $this->baris($jawaban, $koreksi->get($jawaban->id))),
             'filter' => [
                 'kelas' => $kelasParam,
+                'status' => $statusParam,
             ],
             'kelas' => $kelasDiampu,
             // Tombol "Koreksi AI" per halaman hanya muncul bila sekolahnya
@@ -303,7 +320,13 @@ class KoreksiController
                 ->orderBy('student_answers.id');
 
             if ($statusParam === 'belum') {
-                $kueriJawaban->whereDoesntHave('koreksi');
+                $kueriJawaban
+                    ->leftJoin('essay_gradings', function ($join): void {
+                        $join->on('essay_gradings.student_answer_id', '=', 'student_answers.id')
+                            ->on('essay_gradings.school_id', '=', 'student_answers.school_id');
+                    })
+                    ->select('student_answers.*')
+                    ->whereNull('essay_gradings.id');
             }
 
             $barisJawaban = $kueriJawaban->get();
@@ -428,6 +451,7 @@ class KoreksiController
         abort_unless($butir->soal?->perluKoreksiManual(), 404);
 
         $kelasDiampuIds = $this->pastikanKelasDiampu((int) $request->user()->id, $ujian, $jawaban);
+        $filter = $this->filterAntrean($request, $kelasDiampuIds);
 
         $koreksi = EssayGrading::query()
             ->where('student_answer_id', $jawaban->id)
@@ -473,10 +497,12 @@ class KoreksiController
             // tidak memercayai layarnya - lihat `KoreksiController::index()`
             // untuk alasan yang sama pada daftar ujian.
             'ai_siap' => $this->pengaturanAi->ambil()?->siap() ?? false,
-            // Antrean berikutnya, supaya Guru yang selesai mengoreksi satu
-            // jawaban tidak perlu kembali ke daftar untuk mencari yang
-            // berikutnya - plate 06 menomori antreannya "Antrean 3".
-            'berikutnya' => $this->berikutnya($ujian, $jawaban, $kelasDiampuIds),
+            // Antrean berikutnya mengikuti filter kelas & status yang sedang aktif.
+            'berikutnya' => $this->berikutnya($ujian, $jawaban, $filter['kelas_ids'], $filter['status']),
+            'filter' => [
+                'kelas' => $filter['kelas'],
+                'status' => $filter['status'],
+            ],
         ]);
     }
 
@@ -494,6 +520,7 @@ class KoreksiController
 
         UjianGuru::satu($request->user()->id, $ujian->id);
         $kelasDiampuIds = $this->pastikanKelasDiampu((int) $request->user()->id, $ujian, $jawaban);
+        $filter = $this->filterAntrean($request, $kelasDiampuIds);
 
         $data = $request->validate([
             'kriteria' => ['array'],
@@ -509,14 +536,19 @@ class KoreksiController
             $data['feedback'] ?? null,
         );
 
-        $berikutnya = $this->berikutnya($ujian, $jawaban, $kelasDiampuIds);
+        $berikutnya = $this->berikutnya($ujian, $jawaban, $filter['kelas_ids'], $filter['status']);
+        $statusEksplisit = trim((string) ($request->query('status', $request->input('status', ''))));
+        $queryFilter = array_filter([
+            'kelas' => $filter['kelas'] !== '' ? $filter['kelas'] : null,
+            'status' => in_array($statusEksplisit, ['belum', 'sudah', 'semua'], true) ? $statusEksplisit : null,
+        ]);
 
         return $berikutnya === null
             ? redirect()
-                ->route('guru.koreksi.ujian', $ujian->id)
-                ->with('sukses', 'Seluruh uraian ujian ini sudah dikoreksi.')
+                ->route('guru.koreksi.ujian', ['ujian' => $ujian->id, ...$queryFilter])
+                ->with('sukses', 'Seluruh uraian pada filter ini sudah dikoreksi.')
             : redirect()
-                ->route('guru.koreksi.jawaban', $berikutnya)
+                ->route('guru.koreksi.jawaban', ['jawaban' => $berikutnya, ...$queryFilter])
                 ->with('sukses', 'Koreksi tersimpan. Lanjut ke jawaban berikutnya.');
     }
 
@@ -1088,15 +1120,34 @@ class KoreksiController
     }
 
     /**
-     * Jawaban uraian berikutnya yang belum dikoreksi.
+     * Ambil filter kelas & status dari permintaan agar urutan `berikutnya()` tetap
+     * mengikuti kelas/tab yang sedang disaring Guru.
      *
-     * Urutannya `student_answer.id`, sama dengan urutan antreannya di daftar.
-     * "Berikutnya" yang berbeda dari daftar akan membuat Guru mengoreksi
-     * jawaban yang tidak ia lihat di mana pun.
+     * @param  array<int, int>  $kelasDiampuIds
+     * @return array{kelas: string, status: string, kelas_ids: array<int, int>}
+     */
+    private function filterAntrean(Request $request, array $kelasDiampuIds): array
+    {
+        $kelasParam = trim((string) $request->query('kelas', $request->input('kelas', '')));
+        $kelasId = ctype_digit($kelasParam) && (int) $kelasParam > 0 ? (int) $kelasParam : null;
+        $kelasValid = $kelasId !== null && in_array($kelasId, $kelasDiampuIds, true);
+
+        $statusRaw = trim((string) $request->query('status', $request->input('status', 'belum')));
+        $status = in_array($statusRaw, ['belum', 'sudah', 'semua'], true) ? $statusRaw : 'belum';
+
+        return [
+            'kelas' => $kelasValid ? (string) $kelasId : '',
+            'status' => $status,
+            'kelas_ids' => $kelasValid ? [$kelasId] : $kelasDiampuIds,
+        ];
+    }
+
+    /**
+     * Jawaban uraian berikutnya sesuai filter kelas & status yang sedang aktif.
      *
      * @param  array<int, int>|null  $kelasIds
      */
-    private function berikutnya(Exam $ujian, StudentAnswer $sekarang, ?array $kelasIds = null): ?int
+    private function berikutnya(Exam $ujian, StudentAnswer $sekarang, ?array $kelasIds = null, string $status = 'belum'): ?int
     {
         if ($kelasIds === []) {
             return null;
@@ -1108,8 +1159,13 @@ class KoreksiController
                 $join->on('essay_gradings.student_answer_id', '=', 'student_answers.id')
                     ->on('essay_gradings.school_id', '=', 'student_answers.school_id');
             })
-            ->where('student_answers.id', '!=', $sekarang->id)
-            ->whereNull('essay_gradings.id');
+            ->where('student_answers.id', '!=', $sekarang->id);
+
+        if ($status === 'sudah') {
+            $kueri->whereNotNull('essay_gradings.id');
+        } elseif ($status !== 'semua') {
+            $kueri->whereNull('essay_gradings.id');
+        }
 
         $lanjut = (clone $kueri)
             ->where('student_answers.id', '>', $sekarang->id)

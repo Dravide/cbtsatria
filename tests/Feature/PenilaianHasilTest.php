@@ -1353,3 +1353,43 @@ it('mengizinkan guru menghitung ulang nilai ujian yang belum terkunci dan menola
         ->assertRedirect()
         ->assertSessionHas('galat');
 });
+
+it('memisahkan tab sudah/belum dikoreksi dan menjaga filter saat lanjut koreksi', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $guru = guruPenilai($data['ujian']);
+
+    $attempt1 = kerjakanUjian($this, $data, 0);
+    $attempt2 = kerjakanUjian($this, $data, 1);
+    $jawaban1 = jawabanUraian($attempt1);
+    $jawaban2 = jawabanUraian($attempt2);
+
+    $kelasId = (string) $data['peserta'][0]->pesertaEvent->class_id;
+
+    // Simpan jawaban 1 dengan filter kelas & status=belum -> lanjut ke jawaban 2 sambil mempertahankan filter.
+    masukUji($this, $guru)
+        ->post("/guru/koreksi/jawaban/{$jawaban1->id}?kelas={$kelasId}&status=belum", [
+            'kriteria' => [['kriteria' => 'Ketepatan konsep', 'poin' => 4]],
+        ])
+        ->assertRedirect(route('guru.koreksi.jawaban', [
+            'jawaban' => $jawaban2->id,
+            'kelas' => $kelasId,
+            'status' => 'belum',
+        ]));
+
+    // Tab belum hanya menampilkan jawaban 2; tab sudah hanya menampilkan jawaban 1.
+    masukUji($this, $guru)
+        ->get("/guru/koreksi/{$data['ujian']->id}?status=belum")
+        ->assertOk()
+        ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->has('baris.data', 1)
+            ->where('baris.data.0.id', $jawaban2->id)
+        );
+
+    masukUji($this, $guru)
+        ->get("/guru/koreksi/{$data['ujian']->id}?status=sudah")
+        ->assertOk()
+        ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->has('baris.data', 1)
+            ->where('baris.data.0.id', $jawaban1->id)
+        );
+});
