@@ -113,7 +113,7 @@ export default function KoreksiUjian({
                 ...(filter.kelas ? { kelas: filter.kelas } : {}),
                 status,
             },
-            { preserveState: true, preserveScroll: true, replace: true },
+            { preserveScroll: true, replace: true },
         );
     };
 
@@ -514,8 +514,12 @@ export default function KoreksiUjian({
                 kunci={(b) => b.id}
                 kosong={
                     filter.kelas
-                        ? 'Tidak ada jawaban uraian untuk kelas yang dipilih.'
-                        : 'Tidak ada jawaban uraian pada ujian ini.'
+                        ? 'Tidak ada jawaban uraian untuk kelas dan status yang dipilih.'
+                        : statusAktif === 'belum'
+                          ? 'Semua jawaban uraian sudah dikoreksi.'
+                          : statusAktif === 'sudah'
+                            ? 'Belum ada jawaban uraian yang sudah dikoreksi.'
+                            : 'Tidak ada jawaban uraian pada ujian ini.'
                 }
                 kolom={[
                     {

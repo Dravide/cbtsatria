@@ -7,6 +7,7 @@ import { Html } from '@/Components/PratinjauButir';
 type KriteriaRubrik = {
     kriteria: string;
     keterangan?: string | null;
+    maks?: number;
     maksimal?: number;
     poin?: number;
 };
@@ -39,7 +40,7 @@ type JawabanSiswa = {
 type Props = {
     ujian: { id: number; judul: string; kode: string | null; mapel: string | null; event: string | null };
     terkunci: boolean;
-    kelas: { id: number; nama: string }[];
+    kelas: { id: string; label: string }[];
     filter: { soal: number | null; kelas: string; status: 'semua' | 'belum' };
     daftar_soal: SoalRingkas[];
     soal_aktif: {
@@ -241,7 +242,7 @@ export default function PerSoal({
                         <option value="">Semua kelas</option>
                         {kelas.map((k) => (
                             <option key={k.id} value={String(k.id)}>
-                                {k.nama}
+                                {k.label}
                             </option>
                         ))}
                     </select>
@@ -302,7 +303,7 @@ export default function PerSoal({
                                                     )}
                                                 </div>
                                                 <span className="shrink-0 font-mono text-[11px] text-ink-2">
-                                                    maks {r.maksimal ?? soal_aktif.bobot}
+                                                    maks {r.maks ?? r.maksimal ?? soal_aktif.bobot}
                                                 </span>
                                             </li>
                                         ))}
@@ -382,7 +383,7 @@ export default function PerSoal({
                                             <div className="space-y-2">
                                                 {rubrik.map((k, idx) => {
                                                     const maks = Number(
-                                                        k.maksimal ?? soal_aktif.bobot ?? 0,
+                                                        k.maks ?? k.maksimal ?? soal_aktif.bobot ?? 0,
                                                     );
                                                     const nilai = baris?.poin[idx] ?? 0;
 
