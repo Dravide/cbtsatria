@@ -546,9 +546,13 @@ function KoreksiJawabanForm({
                 </Field>
             </div>
 
-            {galat.kriteria && (
-                <p className="mt-2 text-[11px] text-bad">{galat.kriteria}</p>
-            )}
+            {Object.entries(galat)
+                .filter(([k]) => k !== 'feedback')
+                .map(([k, pesan]) => (
+                    <p key={k} className="mt-2 text-[11px] text-bad">
+                        {pesan}
+                    </p>
+                ))}
 
             <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
                 <Link

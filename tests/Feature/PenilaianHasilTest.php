@@ -567,6 +567,28 @@ it('mengunci koreksi begitu hasilnya terbit, dan menolak koreksi sesudahnya', fu
     expect((float) hasilPeserta($data['peserta'][0])->refresh()->essay_score)->toBe(4.0);
 });
 
+it('menyimpan koreksi uraian dengan kriteria panjang dan lanjut ke jawaban berikutnya', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $guru = guruPenilai($data['ujian']);
+
+    $attempt1 = kerjakanUjian($this, $data, 0);
+    $attempt2 = kerjakanUjian($this, $data, 1);
+    $jawaban1 = jawabanUraian($attempt1);
+    $jawaban2 = jawabanUraian($attempt2);
+
+    $kriteriaPanjang = str_repeat('Menjelaskan langkah penyelesaian dengan runtut dan tepat. ', 15);
+
+    masukUji($this, $guru)
+        ->post("/guru/koreksi/jawaban/{$jawaban1->id}", [
+            'kriteria' => [['kriteria' => $kriteriaPanjang, 'poin' => 4]],
+            'feedback' => 'Bagus',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('guru.koreksi.jawaban', $jawaban2->id));
+
+    expect((float) hasilPeserta($data['peserta'][0])->refresh()->essay_score)->toBe(4.0);
+});
+
 it('membuka laman koreksi satu jawaban sebelum dan sesudah publikasi', function () {
     // Halaman panel koreksi TIDAK PERNAH dibuka test mana pun sebelum ini,
     // dan justru di sanalah satu galat produksi lahir: `UjianGuru` memuat

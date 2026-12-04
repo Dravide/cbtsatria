@@ -312,7 +312,7 @@ class KoreksiController
 
         $data = $request->validate([
             'kriteria' => ['array'],
-            'kriteria.*.kriteria' => ['required', 'string', 'max:200'],
+            'kriteria.*.kriteria' => ['required', 'string', 'max:5000'],
             'kriteria.*.poin' => ['required', 'numeric', 'min:0'],
             'feedback' => ['nullable', 'string', 'max:'.PenilaiUraian::BATAS_FEEDBACK],
         ]);
@@ -498,7 +498,7 @@ class KoreksiController
             'koreksi' => ['required', 'array', 'min:1', 'max:'.self::BATAS_AI],
             'koreksi.*.jawaban_id' => ['required', 'integer'],
             'koreksi.*.kriteria' => ['array'],
-            'koreksi.*.kriteria.*.kriteria' => ['required', 'string', 'max:200'],
+            'koreksi.*.kriteria.*.kriteria' => ['required', 'string', 'max:5000'],
             'koreksi.*.kriteria.*.poin' => ['required', 'numeric', 'min:0'],
             'koreksi.*.feedback' => ['nullable', 'string', 'max:'.PenilaiUraian::BATAS_FEEDBACK],
         ]);
