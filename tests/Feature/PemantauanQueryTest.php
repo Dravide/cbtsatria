@@ -1050,3 +1050,53 @@ it('menolak hentikan semua pada ruang milik event lain', function () {
         ])
         ->assertNotFound();
 });
+
+it('melarang pengawas membuka blokir peserta yang diblokir Admin dan menampilkan keterangannya', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $ruang = $data['ruang'][0];
+    $peserta = $data['peserta'][0];
+
+    verifikasiHadir($this, $data['pengawas'], $ruang, $peserta);
+    mulaiAttempt($this, $data['siswa'][0], $peserta, $data['token']);
+
+    masukUji($this, $this->admin)
+        ->post("/admin/events/{$data['event']->id}/monitoring/peserta/{$peserta->id}/hentikan", [
+            'pesan' => 'Diblokir sementara oleh Admin.',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    masukUji($this, $data['pengawas'])
+        ->get("/pengawas/ruang/{$ruang->id}/siswa/{$peserta->id}")
+        ->assertOk()
+        ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->where('pengerjaan.terkunci', true)
+            ->where('pengerjaan.diblokir_admin', true)
+        );
+
+    masukUji($this, $data['pengawas'])
+        ->get("/pengawas/ruang/{$ruang->id}/monitoring")
+        ->assertOk()
+        ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+            ->where('kursi.0.terkunci', true)
+            ->where('kursi.0.diblokir_admin', true)
+        );
+
+    masukUji($this, $data['pengawas'])
+        ->post("/pengawas/ruang/{$ruang->id}/siswa/{$peserta->id}/buka", [
+            'alasan' => 'Mencoba buka dari pengawas.',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('galat');
+
+    expect(attemptBerjalan($peserta)->dikunci())->toBeTrue();
+
+    masukUji($this, $this->admin)
+        ->post("/admin/events/{$data['event']->id}/monitoring/peserta/{$peserta->id}/buka", [
+            'alasan' => 'Sudah diselesaikan di meja Admin.',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('sukses');
+
+    expect(attemptBerjalan($peserta)->dikunci())->toBeFalse();
+});

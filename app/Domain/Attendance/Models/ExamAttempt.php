@@ -105,6 +105,26 @@ class ExamAttempt extends Model
     }
 
     /**
+     * Apakah kunci yang sedang aktif berasal dari pemblokiran manual Admin.
+     *
+     * Dibaca dari catatan pelanggaran/tindakan terbaru pada attempt ini agar
+     * attempt yang pernah diblokir Admin lalu dibuka Admin, kemudian terkunci
+     * lagi oleh pelanggaran siswa, tetap bisa dibuka oleh pengawas.
+     */
+    public function diblokirAdmin(): bool
+    {
+        if (! $this->dikunci()) {
+            return false;
+        }
+
+        return ExamViolation::query()
+            ->where('exam_attempt_id', $this->id)
+            ->orderByDesc('occurred_at')
+            ->orderByDesc('id')
+            ->value('violation_type') === 'diblokir_admin';
+    }
+
+    /**
      * Ambang pelanggaran yang berlaku untuk pengerjaan ini.
      *
      * Ambangnya milik EVENT, bukan milik ujian - lihat docblock `Exam`, yang

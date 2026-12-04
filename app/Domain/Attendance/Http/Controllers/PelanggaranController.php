@@ -118,6 +118,7 @@ class PelanggaranController
                 'status_label' => $attempt?->labelStatus() ?? 'Belum mulai',
                 'status_nada' => $attempt?->nadaStatus() ?? 'mute',
                 'terkunci' => $attempt?->dikunci() ?? false,
+                'diblokir_admin' => $attempt?->diblokirAdmin() ?? false,
                 'kunci_alasan' => $attempt->lock_reason ?? null,
                 'terhubung' => $attempt !== null && $attempt->status === ExamAttempt::STATUS_BERJALAN
                     ? $attempt->terhubung()
@@ -215,6 +216,10 @@ class PelanggaranController
 
         if (! $attempt->dikunci()) {
             return back()->with('galat', 'Pengerjaan peserta ini tidak sedang terkunci.');
+        }
+
+        if ($attempt->diblokirAdmin()) {
+            return back()->with('galat', 'Peserta ini diblokir oleh Admin, sehingga hanya Admin yang dapat membuka blokirnya. Silakan arahkan peserta atau hubungi Admin.');
         }
 
         $alasan = trim((string) ($valid['alasan'] ?? ''));

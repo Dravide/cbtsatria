@@ -99,6 +99,22 @@ class MonitoringController
             ->get()
             ->groupBy('exam_participant_id');
 
+        $terkunciIds = $attempt
+            ->filter(fn (?ExamAttempt $a) => $a?->dikunci() ?? false)
+            ->pluck('id');
+
+        $diblokirAdminIds = $terkunciIds->isEmpty()
+            ? collect()
+            : ExamViolation::query()
+                ->whereIn('exam_attempt_id', $terkunciIds)
+                ->orderByDesc('occurred_at')
+                ->orderByDesc('id')
+                ->get(['exam_attempt_id', 'violation_type'])
+                ->groupBy('exam_attempt_id')
+                ->filter(fn ($baris) => $baris->first()?->violation_type === 'diblokir_admin')
+                ->keys()
+                ->flip();
+
         $pengerjaan = $attempt->filter(fn (?ExamAttempt $a) => $a?->status === ExamAttempt::STATUS_BERJALAN)->count();
         $selesai = $attempt->filter(fn (?ExamAttempt $a) => $a?->status === ExamAttempt::STATUS_DIKIRIM)->count();
         $terputus = $attempt->filter(
@@ -130,7 +146,7 @@ class MonitoringController
                 'insiden' => $this->insiden->jumlahTerbuka($ruang),
             ],
 
-            'kursi' => $penempatan->map(function (ExamParticipant $p) use ($attempt, $pelanggaran, $nomor) {
+            'kursi' => $penempatan->map(function (ExamParticipant $p) use ($attempt, $pelanggaran, $nomor, $diblokirAdminIds) {
                 $a = $attempt->get($p->id);
                 $jenis = $pelanggaran->get($p->id, collect());
 
@@ -158,6 +174,7 @@ class MonitoringController
                         ->values()
                         ->all(),
                     'terkunci' => $a?->dikunci() ?? false,
+                    'diblokir_admin' => $a !== null && $diblokirAdminIds->has($a->id),
                     'kunci_alasan' => $a?->lock_reason,
                 ];
             })->all(),

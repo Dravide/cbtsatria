@@ -53,6 +53,7 @@ type Kursi = {
     terberat: number;
     jenis_pelanggaran: string[];
     terkunci: boolean;
+    diblokir_admin?: boolean;
     kunci_alasan: string | null;
 };
 
@@ -425,7 +426,13 @@ export default function Monitoring({
                                     <Chip nada="mute">Denyut {terpilih.denyut_pada}</Chip>
                                 )}
                                 {terpilih.terhubung === false && <Chip nada="bad">Terputus</Chip>}
-                                {terpilih.terkunci && <Chip nada="bad">Diblokir / Terkunci</Chip>}
+                                {terpilih.terkunci && (
+                                    <Chip nada="bad">
+                                        {terpilih.diblokir_admin
+                                            ? 'Diblokir Admin'
+                                            : 'Diblokir / Terkunci'}
+                                    </Chip>
+                                )}
                             </div>
 
                             {terpilih.kunci_alasan && (
@@ -434,12 +441,21 @@ export default function Monitoring({
                                 </p>
                             )}
 
+                            {terpilih.terkunci && terpilih.diblokir_admin && (
+                                <p className="mt-1 text-[11px] text-bad">
+                                    Diblokir oleh Admin — hanya Admin yang dapat membuka blokirnya
+                                    (pengawas tidak bisa membuka blokir).
+                                </p>
+                            )}
+
                             <div className="mt-2.5 flex items-center justify-between gap-2">
                                 <Link
                                     href={`/pengawas/ruang/${ruang.id}/siswa/${terpilih.peserta_id}`}
                                     className="inline-grid min-h-9 place-items-center rounded-wf border border-accent bg-accent px-3 text-[11px] font-medium text-on-accent"
                                 >
-                                    {terpilih.terkunci ? 'Detail & Buka Kunci' : 'Lihat Detail Siswa'}
+                                    {terpilih.terkunci && !terpilih.diblokir_admin
+                                        ? 'Detail & Buka Kunci'
+                                        : 'Lihat Detail Siswa'}
                                 </Link>
                                 <button
                                     type="button"

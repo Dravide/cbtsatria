@@ -57,6 +57,7 @@ type Props = {
         status_label: string;
         status_nada: string;
         terkunci: boolean;
+        diblokir_admin: boolean;
         kunci_alasan: string | null;
         terhubung: boolean | null;
         terakhir: string | null;
@@ -294,11 +295,18 @@ export default function Pelanggaran({ ruang, peserta, angka, pengerjaan, riwayat
                 ))}
             </KotakPonsel>
 
+            {pengerjaan.terkunci && pengerjaan.diblokir_admin && (
+                <Peringatan>
+                    Peserta ini <strong>diblokir oleh Admin</strong>. Pengawas tidak dapat membuka
+                    blokir ini — peserta harus melapor atau diarahkan ke Admin terlebih dahulu.
+                </Peringatan>
+            )}
+
             <div className="flex flex-wrap gap-1.5">
                 <button
                     type="button"
                     onClick={bukaKunci}
-                    disabled={kirim || !pengerjaan.terkunci}
+                    disabled={kirim || !pengerjaan.terkunci || pengerjaan.diblokir_admin}
                     className="inline-grid min-h-11 place-items-center rounded-wf border border-accent bg-accent px-3 text-xs font-medium text-on-accent disabled:cursor-not-allowed disabled:border-ink-3/40 disabled:bg-ink-3/40"
                 >
                     Buka kunci
@@ -312,14 +320,15 @@ export default function Pelanggaran({ ruang, peserta, angka, pengerjaan, riwayat
                 </button>
             </div>
 
-            {/* Tombol "Buka kunci" dimatikan selama tidak ada yang terkunci -
-                dan alasannya ditulis tepat di bawahnya, bukan dibiarkan jadi
-                tombol mati tanpa keterangan. */}
-            {!pengerjaan.terkunci && (
+            {/* Tombol "Buka kunci" dimatikan selama tidak ada yang terkunci
+                atau bila diblokir oleh Admin - alasannya ditulis tepat di bawahnya. */}
+            {(!pengerjaan.terkunci || pengerjaan.diblokir_admin) && (
                 <p className="px-1 text-[11px] text-ink-3">
-                    {pengerjaan.ada
-                        ? 'Pengerjaan peserta ini tidak sedang terkunci, jadi tidak ada yang bisa dibuka.'
-                        : 'Peserta ini belum mulai mengerjakan, jadi belum ada yang terkunci.'}
+                    {pengerjaan.diblokir_admin
+                        ? 'Diblokir oleh Admin: hanya Admin yang dapat membuka blokir peserta ini.'
+                        : pengerjaan.ada
+                          ? 'Pengerjaan peserta ini tidak sedang terkunci, jadi tidak ada yang bisa dibuka.'
+                          : 'Peserta ini belum mulai mengerjakan, jadi belum ada yang terkunci.'}
                 </p>
             )}
 
