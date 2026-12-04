@@ -87,6 +87,7 @@ export default function PerSoal({
     };
 
     const [draft, setDraft] = useState<Record<number, DraftBaris>>(bangunDraftAwal);
+    const [terbukaJawaban, setTerbukaJawaban] = useState<Record<number, boolean>>({});
     const [kirim, setKirim] = useState(false);
 
     useEffect(() => {
@@ -369,14 +370,39 @@ export default function PerSoal({
                                             </div>
                                         </div>
 
-                                        <div className="grid gap-3 lg:grid-cols-[1.2fr_1fr]">
-                                            <div className="rounded-wf border border-line/70 bg-surface-2 p-2.5 text-xs whitespace-pre-wrap text-ink">
-                                                {j.terjawab && j.jawaban_teks.trim() !== '' ? (
-                                                    j.jawaban_teks
-                                                ) : (
-                                                    <span className="italic text-ink-3">
-                                                        (Siswa tidak mengisi jawaban)
-                                                    </span>
+                                        <div className="grid items-start gap-3 lg:grid-cols-[1.2fr_1fr]">
+                                            <div className="space-y-1">
+                                                <div
+                                                    className={
+                                                        'rounded-wf border border-line/70 bg-surface-2 p-2.5 text-xs leading-relaxed break-words whitespace-pre-wrap text-ink ' +
+                                                        (terbukaJawaban[j.id]
+                                                            ? ''
+                                                            : 'max-h-44 overflow-y-auto')
+                                                    }
+                                                >
+                                                    {j.terjawab && j.jawaban_teks.trim() !== '' ? (
+                                                        j.jawaban_teks
+                                                    ) : (
+                                                        <span className="italic text-ink-3">
+                                                            (Siswa tidak mengisi jawaban)
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {j.jawaban_teks.length > 260 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setTerbukaJawaban((prev) => ({
+                                                                ...prev,
+                                                                [j.id]: !prev[j.id],
+                                                            }))
+                                                        }
+                                                        className="text-[11px] font-medium text-accent hover:underline"
+                                                    >
+                                                        {terbukaJawaban[j.id]
+                                                            ? 'Lipat jawaban'
+                                                            : `Tampilkan penuh (${j.jawaban_teks.length} karakter)`}
+                                                    </button>
                                                 )}
                                             </div>
 
@@ -390,9 +416,12 @@ export default function PerSoal({
                                                     return (
                                                         <div
                                                             key={idx}
-                                                            className="flex items-center justify-between gap-2 text-xs"
+                                                            className="flex items-start justify-between gap-2 text-xs"
                                                         >
-                                                            <span className="min-w-0 flex-1 truncate text-ink-2">
+                                                            <span
+                                                                title={k.kriteria}
+                                                                className="min-w-0 flex-1 line-clamp-2 leading-snug text-ink-2"
+                                                            >
                                                                 {k.kriteria}
                                                             </span>
                                                             <div className="flex items-center gap-1">

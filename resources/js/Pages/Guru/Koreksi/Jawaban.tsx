@@ -42,7 +42,7 @@ type Props = {
         mapel: string | null;
         event: string | null;
     };
-    siswa: { nama: string | null; nomor_soal: number | null };
+    siswa: { nama: string | null; kelas?: string | null; nomor_soal: number | null };
     soal: {
         judul: string | null;
         teks: string | null;
@@ -288,7 +288,7 @@ function KoreksiJawabanForm({
     return (
         <GuruLayout
             judul="Koreksi uraian"
-            breadcrumb={`Koreksi · ${ujian.mapel ?? ujian.judul} · Soal ${siswa.nomor_soal ?? '—'}`}
+            breadcrumb={`Koreksi · ${ujian.mapel ?? ujian.judul}${siswa.kelas ? ` · ${siswa.kelas}` : ''} · Soal ${siswa.nomor_soal ?? '—'}`}
             aksi={
                 <>
                     {/* "Lewati" hanya muncul bila ada berikutnya. Menampilkannya
@@ -353,7 +353,10 @@ function KoreksiJawabanForm({
                         <h2 className="text-xs font-medium tracking-wide text-ink-2 uppercase">
                             Jawaban siswa
                         </h2>
-                        <span className="ml-auto text-xs text-ink-2">{siswa.nama}</span>
+                        <span className="ml-auto flex items-center gap-1.5 text-xs text-ink-2">
+                            <span>{siswa.nama}</span>
+                            {siswa.kelas && <Chip nada="mute">{siswa.kelas}</Chip>}
+                        </span>
                     </header>
 
                     <div className="p-4">

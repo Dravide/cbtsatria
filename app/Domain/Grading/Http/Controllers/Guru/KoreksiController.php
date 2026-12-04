@@ -457,12 +457,16 @@ class KoreksiController
             ->where('student_answer_id', $jawaban->id)
             ->first();
 
-        $attempt->loadMissing('penempatan.pesertaEvent.student:id,name');
+        $attempt->loadMissing([
+            'penempatan.pesertaEvent.student:id,name',
+            'penempatan.pesertaEvent.kelas:id,name',
+        ]);
 
         return Inertia::render('Guru/Koreksi/Jawaban', [
             'ujian' => $this->identitas($ujian),
             'siswa' => [
                 'nama' => $attempt->penempatan?->pesertaEvent?->student?->name,
+                'kelas' => $attempt->penempatan?->pesertaEvent?->kelas?->name,
                 'nomor_soal' => $butir->display_order,
             ],
             'soal' => [
