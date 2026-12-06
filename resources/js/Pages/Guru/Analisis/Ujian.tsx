@@ -93,6 +93,7 @@ export default function AnalisisUjian({
 }: Props) {
     const [kirim, setKirim] = useState(false);
     const [butirTerpilih, setButirTerpilih] = useState<Baris | null>(null);
+    const [modalKemiripan, setModalKemiripan] = useState(false);
 
     const pilihKelas = (nilai: string | null) => {
         router.get(
@@ -139,6 +140,11 @@ export default function AnalisisUjian({
             aksi={
                 <>
                     <span className="self-center text-[11px] text-ink-3">setelah ujian</span>
+                    {kemiripan_kursi.length > 0 && (
+                        <Tombol nada="sek" onClick={() => setModalKemiripan(true)}>
+                            Korelasi Kursi ({kemiripan_kursi.length})
+                        </Tombol>
+                    )}
                     <a
                         href={urlUnduh}
                         target="_blank"
@@ -489,29 +495,29 @@ export default function AnalisisUjian({
                 )}
             </Modal>
 
-            {kemiripan_kursi.length > 0 && (
-                <div className="mt-4 rounded-wf border border-warn bg-surface p-3">
-                    <p className="text-xs font-semibold text-ink">
-                        Korelasi Jawaban Salah Berdekatan (Denah Kursi)
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-ink-3">
-                        Pasangan kursi bersebelahan dengan minimal 3 jawaban salah yang identik.
-                    </p>
-                    <div className="mt-2 space-y-1.5">
-                        {kemiripan_kursi.map((k, i) => (
-                            <div
-                                key={`${k.ruang}-${k.kursi_a}-${k.kursi_b}-${i}`}
-                                className="flex items-center justify-between rounded-wf border border-line bg-surface-2 px-2.5 py-1.5 text-xs"
-                            >
-                                <span>
-                                    <strong className="font-mono">{k.ruang}</strong> · Kursi {k.kursi_a} ({k.nama_a}) & Kursi {k.kursi_b} ({k.nama_b})
-                                </span>
-                                <Chip nada="warn">{k.salah_sama} salah identik</Chip>
-                            </div>
-                        ))}
-                    </div>
+            <Modal
+                judul="Korelasi Jawaban Salah Berdekatan (Denah Kursi)"
+                terbuka={modalKemiripan}
+                padaTutup={() => setModalKemiripan(false)}
+            >
+                <p className="text-xs text-ink-3">
+                    Pasangan kursi bersebelahan dengan minimal 3 jawaban salah yang identik.
+                </p>
+                <div className="mt-3 max-h-96 space-y-1.5 overflow-y-auto">
+                    {kemiripan_kursi.map((k, i) => (
+                        <div
+                            key={`${k.ruang}-${k.kursi_a}-${k.kursi_b}-${i}`}
+                            className="flex items-center justify-between gap-2 rounded-wf border border-line bg-surface-2 px-2.5 py-1.5 text-xs"
+                        >
+                            <span>
+                                <strong className="font-mono">{k.ruang}</strong> · Kursi{' '}
+                                {k.kursi_a} ({k.nama_a}) &amp; Kursi {k.kursi_b} ({k.nama_b})
+                            </span>
+                            <Chip nada="warn">{k.salah_sama} salah identik</Chip>
+                        </div>
+                    ))}
                 </div>
-            )}
+            </Modal>
 
             <div className="mt-4 rounded-wf border border-line bg-surface-2/40 p-3 text-[11px] leading-relaxed text-ink-2">
                 <p className="mb-1.5 font-semibold text-ink">Panduan Putusan Analisis Butir</p>
