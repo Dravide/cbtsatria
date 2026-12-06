@@ -324,6 +324,10 @@ class ExamJadwalController
                 ->mapWithKeys(fn (Exam $u) => [$u->id => $susulan->kandidat($u)])
                 ->all(),
 
+            'susulan_tingkat' => $ujian
+                ->mapWithKeys(fn (Exam $u) => [$u->id => $susulan->ringkasanTingkat($u)])
+                ->all(),
+
             'angka' => [
                 'ujian' => $ujian->count(),
                 'sesi' => $sesi->count(),
@@ -630,6 +634,61 @@ class ExamJadwalController
         ]);
 
         return back()->with('sukses', "{$jumlah} peserta dipindahkan ke sesi susulan {$sesi->label()}.");
+    }
+
+    /** Reset pengerjaan & presensi peserta pada tingkat tertentu lalu pindahkan ke sesi susulan. */
+    public function resetSusulanTingkat(
+        Request $request,
+        SchoolEvent $event,
+        Exam $ujian,
+        ExamSession $sesi,
+        ExamSusulanService $susulan,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('update', $sesi);
+        $this->pastikanMilikEvent($ujian->event_id, $event);
+        $this->pastikanSesiMilikUjian($sesi->exam_id, $ujian);
+
+        $data = $request->validate([
+            'tingkat' => ['required', 'array', 'min:1'],
+            'tingkat.*' => ['integer'],
+            'alasan' => ['required', 'string', 'min:4', 'max:200'],
+        ], [], ['tingkat' => 'tingkat', 'alasan' => 'alasan reset & pemindahan']);
+
+        $pelaku = 'Admin '.($request->user()?->name ?? '');
+
+        try {
+            $hasil = $susulan->resetDanPindahkanTingkat(
+                $ujian,
+                $sesi,
+                $data['tingkat'],
+                $pelaku,
+                $data['alasan'],
+            );
+        } catch (DomainException $e) {
+            return back()->with('galat', $e->getMessage());
+        }
+
+        $logger->log('Mereset dan memindahkan peserta per tingkat ke sesi susulan', $event, [
+            'ujian' => $ujian->code,
+            'sesi' => $sesi->label(),
+            'tingkat' => $data['tingkat'],
+            'dipindah' => $hasil['dipindah'],
+            'direset' => $hasil['direset'],
+            'alasan' => $data['alasan'],
+        ]);
+
+        if ($hasil['dipindah'] === 0) {
+            return back()->with('galat', 'Tidak ada peserta sesi utama pada tingkat yang dipilih.');
+        }
+
+        $pesan = "{$hasil['dipindah']} peserta dipindahkan ke {$sesi->label()}";
+
+        if ($hasil['direset'] > 0) {
+            $pesan .= " ({$hasil['direset']} pengerjaan direset)";
+        }
+
+        return back()->with('sukses', $pesan.'.');
     }
 
     public function ubahSesi(

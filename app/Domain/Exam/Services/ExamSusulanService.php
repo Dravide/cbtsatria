@@ -93,6 +93,86 @@ class ExamSusulanService
     }
 
     /**
+     * Ringkasan peserta sesi utama per tingkat (`grade_level`) - lihat `PemindahKeSusulan`.
+     *
+     * @return array<int, array{tingkat: int, label: string, total: int, sudah_mengerjakan: int, belum_mengerjakan: int}>
+     */
+    public function ringkasanTingkat(Exam $ujian): array
+    {
+        return app(PemindahKeSusulan::class)->ringkasanTingkat($ujian);
+    }
+
+    /**
+     * Reset pengerjaan & presensi seluruh peserta pada tingkat tertentu di sesi
+     * utama, lalu pindahkan ke sesi susulan.
+     *
+     * @param  array<int, int>  $tingkatList
+     * @return array{dipindah: int, direset: int}
+     */
+    public function resetDanPindahkanTingkat(
+        Exam $ujian,
+        ExamSession $tujuan,
+        array $tingkatList,
+        string $pelaku,
+        string $alasan,
+    ): array {
+        if (! $tujuan->susulan() || (int) $tujuan->exam_id !== (int) $ujian->id) {
+            throw new DomainException('Sesi tujuan bukan sesi susulan pada ujian ini.');
+        }
+
+        $alasan = trim($alasan);
+
+        if ($alasan === '') {
+            throw new DomainException('Alasan reset dan pemindahan wajib diisi.');
+        }
+
+        $tingkatBersih = array_values(array_unique(array_map('intval', $tingkatList)));
+
+        if ($tingkatBersih === []) {
+            throw new DomainException('Pilih minimal satu tingkat yang akan direset.');
+        }
+
+        $sesiUtamaIds = ExamSession::query()
+            ->where('exam_id', $ujian->id)
+            ->where('jenis', '!=', 'susulan')
+            ->pluck('id');
+
+        if ($sesiUtamaIds->isEmpty()) {
+            return ['dipindah' => 0, 'direset' => 0];
+        }
+
+        $pemindah = app(PemindahKeSusulan::class);
+
+        return DB::transaction(function () use ($ujian, $tujuan, $sesiUtamaIds, $tingkatBersih, $pelaku, $alasan, $pemindah) {
+            $penempatan = ExamParticipant::query()
+                ->where('exam_id', $ujian->id)
+                ->whereIn('exam_session_id', $sesiUtamaIds)
+                ->where('status', ExamParticipant::STATUS_TERDAFTAR)
+                ->whereHas('pesertaEvent.kelas', fn ($q) => $q->whereIn('grade_level', $tingkatBersih))
+                ->get();
+
+            $dipindah = 0;
+            $direset = 0;
+
+            foreach ($penempatan as $p) {
+                if ($pemindah->resetDanPindahkan($p, $tujuan, $pelaku, $alasan)) {
+                    $direset++;
+                }
+
+                $p->forceFill([
+                    'exam_session_id' => $tujuan->id,
+                    'exam_session_room_id' => null,
+                    'assigned_at' => null,
+                ])->save();
+
+                $dipindah++;
+            }
+
+            return ['dipindah' => $dipindah, 'direset' => $direset];
+        });
+    }
+
+    /**
      * Pindahkan peserta ke sesi susulan.
      *
      * @param  array<int, int>  $pesertaIds  Id `exam_participants`.

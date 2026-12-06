@@ -2471,3 +2471,78 @@ it('menolak melepas ruang event yang masih dipakai sesi ujian, bukan galat 1451'
 
     expect(EventRoom::query()->where('id', $ruangDipakai->id)->exists())->toBeTrue();
 });
+
+it('mereset pengerjaan dan memindahkan peserta per tingkat ke sesi susulan tanpa menyentuh tingkat lain', function () {
+    $kelas7 = SchoolClass::query()->whereIn('id', $this->event->classes()->pluck('class_id'))->firstOrFail();
+    $kelas7->forceFill(['grade_level' => 7])->save();
+
+    $kelas9 = SchoolClass::factory()->create([
+        'school_id' => $this->sekolah->id,
+        'academic_year_id' => $kelas7->academic_year_id,
+        'grade_level' => 9,
+        'name' => 'IX-A',
+    ]);
+    $this->event->classes()->create(['school_id' => $this->sekolah->id, 'class_id' => $kelas9->id]);
+
+    $siswa9 = User::factory()->siswa()->create(['school_id' => $this->sekolah->id]);
+    $this->event->participants()->create([
+        'school_id' => $this->sekolah->id,
+        'student_id' => $siswa9->id,
+        'class_id' => $kelas9->id,
+    ]);
+
+    $data = jadwalkan($this->event, $this->mapel, $this->admin);
+    $susulan = buatSesiSusulan($data['ujian'], $this->event);
+
+    $peserta7 = ExamParticipant::query()
+        ->where('exam_session_id', $data['sesi']->id)
+        ->whereHas('pesertaEvent', fn ($q) => $q->where('class_id', $kelas7->id))
+        ->firstOrFail();
+    $peserta9 = ExamParticipant::query()
+        ->where('exam_session_id', $data['sesi']->id)
+        ->where('student_id', $siswa9->id)
+        ->firstOrFail();
+
+    tandaiPresensi($peserta7, 'hadir');
+    tandaiPresensi($peserta9, 'hadir');
+
+    $attempt7 = ExamAttempt::create([
+        'school_id' => $this->sekolah->id,
+        'exam_participant_id' => $peserta7->id,
+        'attempt_number' => 1,
+        'started_at' => now(),
+        'status' => 'dikirim',
+    ]);
+    $attempt9 = ExamAttempt::create([
+        'school_id' => $this->sekolah->id,
+        'exam_participant_id' => $peserta9->id,
+        'attempt_number' => 1,
+        'started_at' => now(),
+        'status' => 'dikirim',
+    ]);
+
+    masukSebagai($this, $this->admin)
+        ->post("/admin/events/{$this->event->id}/ujian/{$data['ujian']->id}/sesi/{$susulan->id}/reset-susulan-tingkat", [
+            'tingkat' => [7],
+            'alasan' => 'Soal PAI kelas 7 tertukar dengan kelas 9',
+        ])
+        ->assertSessionHas('sukses');
+
+    // Peserta tingkat 7 direset attempt-nya, presensinya kembali pending, dan pindah ke sesi susulan.
+    $peserta7->refresh();
+    $attempt7->refresh();
+    $record7 = AttendanceRecord::query()->where('exam_participant_id', $peserta7->id)->firstOrFail();
+
+    expect((int) $peserta7->exam_session_id)->toBe((int) $susulan->id)
+        ->and($attempt7->status)->toBe(ExamAttempt::STATUS_BATAL)
+        ->and($record7->attendance_status->value)->toBe('pending')
+        ->and(AttendanceLog::query()
+            ->where('attendance_record_id', $record7->id)
+            ->where('old_status', 'hadir')
+            ->where('new_status', 'pending')
+            ->exists())->toBeTrue();
+
+    // Peserta tingkat 9 tetap di sesi utama dan attempt-nya tidak berubah.
+    expect((int) $peserta9->refresh()->exam_session_id)->toBe((int) $data['sesi']->id)
+        ->and($attempt9->refresh()->status)->toBe('dikirim');
+});

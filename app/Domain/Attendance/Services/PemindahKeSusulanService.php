@@ -48,6 +48,80 @@ use DomainException;
  */
 class PemindahKeSusulanService implements PemindahKeSusulan
 {
+    private const STATUS_ATTEMPT_AKTIF = [
+        ExamAttempt::STATUS_BERJALAN,
+        ExamAttempt::STATUS_DIKIRIM,
+        ExamAttempt::STATUS_KEDALUWARSA,
+        ExamAttempt::STATUS_DIKUNCI,
+    ];
+
+    public function __construct(
+        private readonly PengendaliPengerjaan $kendali,
+    ) {}
+
+    public function ringkasanTingkat(Exam $ujian): array
+    {
+        $sesiUtamaIds = ExamSession::query()
+            ->where('exam_id', $ujian->id)
+            ->where('jenis', '!=', 'susulan')
+            ->pluck('id');
+
+        if ($sesiUtamaIds->isEmpty()) {
+            return [];
+        }
+
+        $penempatan = ExamParticipant::query()
+            ->where('exam_id', $ujian->id)
+            ->whereIn('exam_session_id', $sesiUtamaIds)
+            ->where('status', ExamParticipant::STATUS_TERDAFTAR)
+            ->with(['pesertaEvent.kelas:id,grade_level'])
+            ->get();
+
+        if ($penempatan->isEmpty()) {
+            return [];
+        }
+
+        $punyaAttempt = ExamAttempt::query()
+            ->whereIn('exam_participant_id', $penempatan->pluck('id'))
+            ->whereIn('status', self::STATUS_ATTEMPT_AKTIF)
+            ->pluck('exam_participant_id')
+            ->flip();
+
+        $kelompok = [];
+
+        foreach ($penempatan as $p) {
+            $tingkat = $p->pesertaEvent?->kelas?->grade_level;
+
+            if ($tingkat === null) {
+                continue;
+            }
+
+            $tingkat = (int) $tingkat;
+
+            if (! isset($kelompok[$tingkat])) {
+                $kelompok[$tingkat] = [
+                    'tingkat' => $tingkat,
+                    'label' => "Tingkat {$tingkat}",
+                    'total' => 0,
+                    'sudah_mengerjakan' => 0,
+                    'belum_mengerjakan' => 0,
+                ];
+            }
+
+            $kelompok[$tingkat]['total']++;
+
+            if ($punyaAttempt->has($p->id)) {
+                $kelompok[$tingkat]['sudah_mengerjakan']++;
+            } else {
+                $kelompok[$tingkat]['belum_mengerjakan']++;
+            }
+        }
+
+        ksort($kelompok);
+
+        return array_values($kelompok);
+    }
+
     public function kandidat(Exam $ujian): array
     {
         // Sesi UTAMA ujian ini saja. Siswa yang sudah dipindah ke sesi susulan
@@ -108,12 +182,7 @@ class PemindahKeSusulanService implements PemindahKeSusulan
         // dan nilainya menempel pada attempt itu. Ditolak, bukan dibiarkan.
         $sudahMengerjakan = ExamAttempt::query()
             ->where('exam_participant_id', $penempatan->id)
-            ->whereIn('status', [
-                ExamAttempt::STATUS_BERJALAN,
-                ExamAttempt::STATUS_DIKIRIM,
-                ExamAttempt::STATUS_KEDALUWARSA,
-                ExamAttempt::STATUS_DIKUNCI,
-            ])
+            ->whereIn('status', self::STATUS_ATTEMPT_AKTIF)
             ->exists();
 
         if ($sudahMengerjakan) {
@@ -122,6 +191,32 @@ class PemindahKeSusulanService implements PemindahKeSusulan
             );
         }
 
+        $this->resetPresensiKePending($penempatan, $alasan);
+    }
+
+    public function resetDanPindahkan(
+        ExamParticipant $penempatan,
+        ExamSession $tujuan,
+        string $pelaku,
+        string $alasan,
+    ): bool {
+        $attempts = ExamAttempt::query()
+            ->where('exam_participant_id', $penempatan->id)
+            ->whereIn('status', self::STATUS_ATTEMPT_AKTIF)
+            ->orderByDesc('attempt_number')
+            ->get();
+
+        foreach ($attempts as $attempt) {
+            $this->kendali->reset($attempt, $pelaku, $alasan);
+        }
+
+        $this->resetPresensiKePending($penempatan, $alasan);
+
+        return $attempts->isNotEmpty();
+    }
+
+    private function resetPresensiKePending(ExamParticipant $penempatan, string $alasan): void
+    {
         $record = AttendanceRecord::query()
             ->where('exam_participant_id', $penempatan->id)
             ->first();

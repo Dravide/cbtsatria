@@ -25,6 +25,14 @@ import {
     nadaStatus,
 } from '@/Components/ui';
 
+type RingkasanTingkatSusulan = {
+    tingkat: number;
+    label: string;
+    total: number;
+    sudah_mengerjakan: number;
+    belum_mengerjakan: number;
+};
+
 type Props = {
     event: JadwalEvent;
     ujian_aktif: Ujian;
@@ -33,6 +41,7 @@ type Props = {
     validasi: ValidasiItem[];
     ruang: RuangEvent[];
     susulan_kandidat: Record<number, KandidatSusulan[]>;
+    susulan_tingkat: Record<number, RingkasanTingkatSusulan[]>;
     angka: { ujian: number; sesi: number; konflik: number; belum_ditempatkan: number };
 };
 
@@ -44,6 +53,7 @@ export default function EventSesi({
     validasi,
     ruang,
     susulan_kandidat,
+    susulan_tingkat,
     angka,
 }: Props) {
     const [panelSesi, setPanelSesi] = useState(false);
@@ -51,6 +61,7 @@ export default function EventSesi({
     const [panelSusulan, setPanelSusulan] = useState(false);
     const [sesiDiubah, setSesiDiubah] = useState<Baris | null>(null);
     const [susulanDiisi, setSusulanDiisi] = useState<Baris | null>(null);
+    const [resetSusulanDiisi, setResetSusulanDiisi] = useState<Baris | null>(null);
 
     const [saringStatus, setSaringStatus] = useState('semua');
     const [cari, setCari] = useState('');
@@ -284,6 +295,17 @@ export default function EventSesi({
                 </div>
             )}
 
+            {resetSusulanDiisi && (
+                <div className="mt-4">
+                    <PanelResetSusulanTingkat
+                        jalur={jalur}
+                        baris={resetSusulanDiisi}
+                        tingkat={susulan_tingkat[resetSusulanDiisi.ujian_id] ?? []}
+                        padaTutup={() => setResetSusulanDiisi(null)}
+                    />
+                </div>
+            )}
+
             {sesiDiubah && (
                 <div className="mt-4">
                     <FormSesi
@@ -411,6 +433,7 @@ export default function EventSesi({
                                             padaUbah={setSesiDiubah}
                                             padaGelombang={() => setPanelGelombang(true)}
                                             padaSusulan={setSusulanDiisi}
+                                            padaResetSusulan={setResetSusulanDiisi}
                                         />
                                     ))}
                                 </tbody>
@@ -493,6 +516,7 @@ function BarisSesi({
     padaUbah,
     padaGelombang,
     padaSusulan,
+    padaResetSusulan,
 }: {
     jalur: string;
     baris: Baris;
@@ -502,6 +526,7 @@ function BarisSesi({
     padaUbah: (baris: Baris) => void;
     padaGelombang: () => void;
     padaSusulan: (baris: Baris) => void;
+    padaResetSusulan: (baris: Baris) => void;
 }) {
     const final = baris.status === 'selesai' || baris.status === 'batal';
 
@@ -616,6 +641,7 @@ function BarisSesi({
                             padaUbah={padaUbah}
                             padaGelombang={padaGelombang}
                             padaSusulan={padaSusulan}
+                            padaResetSusulan={padaResetSusulan}
                         />
                     </div>
                 </td>
@@ -757,6 +783,7 @@ function AksiLainnya({
     padaUbah,
     padaGelombang,
     padaSusulan,
+    padaResetSusulan,
 }: {
     jalur: string;
     baris: Baris;
@@ -767,6 +794,7 @@ function AksiLainnya({
     padaUbah: (baris: Baris) => void;
     padaGelombang: () => void;
     padaSusulan: (baris: Baris) => void;
+    padaResetSusulan: (baris: Baris) => void;
 }) {
     const [menuTerbuka, setMenuTerbuka] = useState(false);
     const [posisi, setPosisi] = useState<{
@@ -903,18 +931,32 @@ function AksiLainnya({
                     )}
 
                     {baris.susulan && (
-                        <button
-                            type="button"
-                            role="menuitem"
-                            disabled={final}
-                            onClick={() => {
-                                setMenuTerbuka(false);
-                                padaSusulan(baris);
-                            }}
-                            className="block w-full px-3 py-2 text-left text-xs text-ink-2 hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3/50"
-                        >
-                            Daftarkan peserta susulan
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                disabled={final}
+                                onClick={() => {
+                                    setMenuTerbuka(false);
+                                    padaSusulan(baris);
+                                }}
+                                className="block w-full px-3 py-2 text-left text-xs text-ink-2 hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3/50"
+                            >
+                                Daftarkan peserta susulan
+                            </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                disabled={final}
+                                onClick={() => {
+                                    setMenuTerbuka(false);
+                                    padaResetSusulan(baris);
+                                }}
+                                className="block w-full px-3 py-2 text-left text-xs text-ink-2 hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3/50"
+                            >
+                                Reset &amp; pindah per tingkat
+                            </button>
+                        </>
                     )}
 
                     {!final && (
@@ -1103,6 +1145,187 @@ function PanelSusulan({
                                 className={kelasInput}
                             />
                         </Field>
+                    </div>
+                </>
+            )}
+        </Kotak>
+    );
+}
+
+function PanelResetSusulanTingkat({
+    jalur,
+    baris,
+    tingkat,
+    padaTutup,
+}: {
+    jalur: string;
+    baris: Baris;
+    tingkat: RingkasanTingkatSusulan[];
+    padaTutup: () => void;
+}) {
+    const [pilih, setPilih] = useState<number[]>([]);
+    const [alasan, setAlasan] = useState('');
+    const [konfirmasiTeks, setKonfirmasiTeks] = useState('');
+    const [mengirim, setMengirim] = useState(false);
+    const [galat, setGalat] = useState<string | null>(null);
+
+    const tingkatTerpilih = tingkat.filter((t) => pilih.includes(t.tingkat));
+    const totalDipindah = tingkatTerpilih.reduce((acc, t) => acc + t.total, 0);
+    const totalDireset = tingkatTerpilih.reduce((acc, t) => acc + t.sudah_mengerjakan, 0);
+    const perluKetikReset = totalDireset > 0;
+    const siapKirim =
+        !mengirim &&
+        totalDipindah > 0 &&
+        alasan.trim().length >= 4 &&
+        (!perluKetikReset || konfirmasiTeks.trim() === 'RESET');
+
+    const simpan = () => {
+        setGalat(null);
+        setMengirim(true);
+
+        router.post(
+            `${jalur}/ujian/${baris.ujian_id}/sesi/${baris.id}/reset-susulan-tingkat`,
+            { tingkat: pilih, alasan },
+            {
+                preserveScroll: true,
+                onFinish: () => setMengirim(false),
+                onSuccess: () => padaTutup(),
+                onError: (e: Record<string, string>) =>
+                    setGalat(Object.values(e)[0] ?? 'Peserta tidak bisa direset dan dipindahkan.'),
+            },
+        );
+    };
+
+    return (
+        <Kotak
+            judul={`Reset & pindah ke susulan · ${baris.label}`}
+            aksi={
+                <>
+                    <Tombol nada="sek" onClick={padaTutup}>
+                        Batal
+                    </Tombol>
+                    <Tombol nada="pri" disabled={!siapKirim} onClick={simpan}>
+                        {mengirim ? 'Memproses...' : `Reset & Pindahkan ${totalDipindah}`}
+                    </Tombol>
+                </>
+            }
+        >
+            <div className="mb-3">
+                <Peringatan>
+                    Tindakan ini membatalkan pengerjaan dan <strong>menghapus nilai</strong> peserta
+                    pada tingkat yang dipilih agar dapat mengulang di sesi susulan. Tingkat lain yang
+                    tidak dipilih tetap aman.
+                </Peringatan>
+            </div>
+
+            {galat && (
+                <div className="mb-3">
+                    <Peringatan>{galat}</Peringatan>
+                </div>
+            )}
+
+            {tingkat.length === 0 ? (
+                <p className="text-sm text-ink-3">
+                    Tidak ada peserta sesi utama yang tersisa untuk ujian ini.
+                </p>
+            ) : (
+                <>
+                    <p className="mb-2 text-xs font-medium text-ink-2">
+                        Pilih tingkat yang akan direset &amp; dipindahkan:
+                    </p>
+                    <div className="divide-y divide-line overflow-hidden rounded-wf border border-line">
+                        {tingkat.map((t) => {
+                            const aktif = pilih.includes(t.tingkat);
+
+                            return (
+                                <label
+                                    key={t.tingkat}
+                                    className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-surface-2/50"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        className="mt-1"
+                                        checked={aktif}
+                                        onChange={(e) =>
+                                            setPilih(
+                                                e.target.checked
+                                                    ? [...pilih, t.tingkat]
+                                                    : pilih.filter((x) => x !== t.tingkat),
+                                            )
+                                        }
+                                    />
+                                    <div className="flex-1 text-sm">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="font-medium text-ink">{t.label}</span>
+                                            <span className="text-xs text-ink-3">
+                                                {t.total} peserta
+                                            </span>
+                                        </div>
+                                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-ink-2">
+                                            <span>
+                                                {t.sudah_mengerjakan} sudah mengerjakan / punya nilai{' '}
+                                                {t.sudah_mengerjakan > 0 && (
+                                                    <strong className="text-bad">→ akan DIRESET</strong>
+                                                )}
+                                            </span>
+                                            <span>
+                                                {t.belum_mengerjakan} belum mulai / alpa / izin →
+                                                langsung dipindah
+                                            </span>
+                                        </div>
+                                    </div>
+                                </label>
+                            );
+                        })}
+                    </div>
+
+                    {totalDipindah > 0 && (
+                        <div className="mt-3 rounded-wf border border-line bg-surface-2/50 px-3 py-2.5 text-xs text-ink-2">
+                            <div className="flex justify-between py-0.5">
+                                <span>Total dipindahkan ke {baris.label}</span>
+                                <strong className="text-ink">{totalDipindah} peserta</strong>
+                            </div>
+                            <div className="flex justify-between py-0.5">
+                                <span>Pengerjaan &amp; nilai yang dihapus</span>
+                                <strong className={totalDireset > 0 ? 'text-bad' : 'text-ink'}>
+                                    {totalDireset} peserta
+                                </strong>
+                            </div>
+                            <div className="flex justify-between py-0.5">
+                                <span>Presensi direset ke &quot;pending&quot;</span>
+                                <strong className="text-ink">{totalDipindah} peserta</strong>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <Field
+                            label="Alasan reset & pemindahan"
+                            petunjuk="Wajib diisi (min. 4 karakter), masuk ke log presensi & aktivitas"
+                        >
+                            <input
+                                value={alasan}
+                                onChange={(e) => setAlasan(e.target.value)}
+                                placeholder="mis. Soal PAI kelas 7 & 8 tertukar dengan kelas 9"
+                                maxLength={200}
+                                className={kelasInput}
+                            />
+                        </Field>
+
+                        {perluKetikReset && (
+                            <Field
+                                label={`Ketik "RESET" untuk menghapus nilai ${totalDireset} peserta`}
+                                petunjuk="Konfirmasi penghapusan nilai yang sudah ada"
+                            >
+                                <input
+                                    value={konfirmasiTeks}
+                                    onChange={(e) => setKonfirmasiTeks(e.target.value)}
+                                    placeholder="RESET"
+                                    maxLength={10}
+                                    className={kelasInput}
+                                />
+                            </Field>
+                        )}
                     </div>
                 </>
             )}

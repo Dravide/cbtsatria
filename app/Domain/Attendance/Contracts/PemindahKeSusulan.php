@@ -50,6 +50,14 @@ interface PemindahKeSusulan
     public function kandidat(Exam $ujian): array;
 
     /**
+     * Ringkasan peserta sesi utama per tingkat (`grade_level`) untuk fitur
+     * reset & pindah ke sesi susulan per tingkat.
+     *
+     * @return array<int, array{tingkat: int, label: string, total: int, sudah_mengerjakan: int, belum_mengerjakan: int}>
+     */
+    public function ringkasanTingkat(Exam $ujian): array;
+
+    /**
      * Pindahkan peserta ke sesi susulan, beserta reset presensinya.
      *
      * Pemanggil (modul Exam) sudah memastikan sesi tujuan benar-benar sesi
@@ -67,4 +75,17 @@ interface PemindahKeSusulan
      *                          diverifikasi.
      */
     public function pindahkan(ExamParticipant $penempatan, ExamSession $tujuan, string $alasan): void;
+
+    /**
+     * Batalkan attempt (jika ada) beserta nilainya, lalu reset presensi ke
+     * `pending` agar peserta dapat mengulang pada sesi susulan.
+     *
+     * @return bool True jika ada pengerjaan (attempt) yang direset.
+     */
+    public function resetDanPindahkan(
+        ExamParticipant $penempatan,
+        ExamSession $tujuan,
+        string $pelaku,
+        string $alasan,
+    ): bool;
 }
