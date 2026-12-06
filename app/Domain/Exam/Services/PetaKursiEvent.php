@@ -206,7 +206,9 @@ final class PetaKursiEvent
         }
 
         return ExamParticipant::query()
-            ->whereHas('room.session.exam', fn ($q) => $q->where('event_id', $event->id))
+            ->whereHas('room.session', fn ($q) => $q
+                ->where('jenis', '!=', 'susulan')
+                ->whereHas('exam', fn ($e) => $e->where('event_id', $event->id)))
             ->with(['room:id,event_room_id', 'originRoom:id,event_room_id'])
             ->get()
             ->groupBy(fn (ExamParticipant $p) => (int) ($p->originRoom?->event_room_id ?? $p->room?->event_room_id))
@@ -674,6 +676,7 @@ final class PetaKursiEvent
     {
         $sessionRoomIds = ExamSessionRoom::query()
             ->where('event_room_id', $eventRoomId)
+            ->whereHas('session', fn ($q) => $q->where('jenis', '!=', 'susulan'))
             ->pluck('id')
             ->all();
 

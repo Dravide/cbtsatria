@@ -119,6 +119,20 @@ type PerbandinganBenih = {
     }[];
 };
 
+type SusulanSesi = {
+    sesi_id: number;
+    ujian_id: number;
+    ujian: string;
+    sesi: string;
+    tanggal: string | null;
+    jam: string | null;
+    peserta: number;
+    tertempatkan: number;
+    ruang: number;
+    status: string;
+    status_label: string;
+};
+
 type Props = {
     event: { id: number; kode: string; nama: string; status: string; status_label: string };
     laman: {
@@ -166,6 +180,7 @@ type Props = {
         bisa_sebar: boolean;
     };
     baris: Baris[];
+    susulan_sesi?: SusulanSesi[];
     pratinjau: Pratinjau | null;
     riwayat_benih: RiwayatBenih[];
     perbandingan: PerbandinganBenih | null;
@@ -192,6 +207,7 @@ export default function EventPenempatan({
     event,
     laman,
     baris,
+    susulan_sesi = [],
     pratinjau,
     riwayat_benih,
     perbandingan,
@@ -974,6 +990,75 @@ export default function EventPenempatan({
                     ]}
                 />
             </Kotak>
+
+            {susulan_sesi.length > 0 && (
+                <div className="mt-4">
+                    <Kotak judul="Sesi susulan — penempatan terpisah (per kelas)">
+                        <Tabel<SusulanSesi>
+                            hal={{ data: susulan_sesi, total: susulan_sesi.length }}
+                            kunci={(s) => `${s.sesi_id}`}
+                            kosong="Belum ada sesi susulan."
+                            kolom={[
+                                {
+                                    judul: 'Ujian · sesi',
+                                    render: (s) => (
+                                        <span className="inline-flex flex-wrap items-center gap-1.5">
+                                            <span className="text-sm text-ink">{s.sesi}</span>
+                                            <Chip nada="info">Susulan</Chip>
+                                            <span className="text-xs text-ink-2">{s.ujian}</span>
+                                            <span className="text-[11px] text-ink-3">
+                                                {s.tanggal} {s.jam}
+                                            </span>
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    judul: 'Ruang',
+                                    kelas: 'w-24',
+                                    render: (s) => (
+                                        <span className="font-mono text-xs text-ink-2">
+                                            {s.ruang}
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    judul: 'Tertempatkan',
+                                    kelas: 'w-32',
+                                    render: (s) => (
+                                        <span className="font-mono text-xs text-ink-2">
+                                            {s.tertempatkan}/{s.peserta}
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    judul: 'Aksi',
+                                    kelas: 'w-60',
+                                    render: (s) => (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Tombol
+                                                nada="sek"
+                                                disabled={s.peserta === 0}
+                                                onClick={() =>
+                                                    router.post(
+                                                        `${jalur}/ujian/${s.ujian_id}/sesi/${s.sesi_id}/tempatkan-susulan`,
+                                                        {},
+                                                        { preserveScroll: true },
+                                                    )
+                                                }
+                                            >
+                                                Tempatkan per kelas
+                                            </Tombol>
+                                            <TombolTautan href={`${denah_url}?sesi=${s.sesi_id}`}>
+                                                Denah
+                                            </TombolTautan>
+                                        </div>
+                                    ),
+                                },
+                            ]}
+                        />
+                    </Kotak>
+                </div>
+            )}
 
             {bermasalah.length > 0 && (
                 <div className="mt-3">

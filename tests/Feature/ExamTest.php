@@ -2625,3 +2625,50 @@ it('menempatkan peserta sesi susulan berurutan per kelas tanpa diacak', function
                 ->value('attendance_status')?->value)->toBe('pending');
     }
 });
+
+it('memisahkan denah utama dan denah sesi susulan agar penghuni ruang tidak tercampur', function () {
+    $data = jadwalkan($this->event, $this->mapel, $this->admin);
+    $ruangEvent = $this->event->rooms()->orderBy('id')->firstOrFail();
+
+    $susulan = app(ExamSusulanService::class)->buatSesi($data['ujian'], [
+        'access_opens_at' => '2026-12-16 09:00:00',
+        'access_closes_at' => '2026-12-16 10:30:00',
+        'hard_end_at' => '2026-12-16 11:00:00',
+        'event_room_id' => [$ruangEvent->id],
+    ]);
+
+    $pesertaSusulan = ExamParticipant::query()
+        ->where('exam_session_id', $data['sesi']->id)
+        ->firstOrFail();
+
+    tandaiPresensi($pesertaSusulan, 'tidak_hadir');
+
+    app(ExamSusulanService::class)->pindahkan(
+        $data['ujian'],
+        $susulan,
+        [$pesertaSusulan->id],
+        'Sakit',
+    );
+    app(ExamSusulanService::class)->tempatkanPerKelas($data['ujian'], $susulan);
+
+    // Denah utama hanya menampilkan peserta sesi reguler (3 peserta), tidak tercampur susulan.
+    masukSebagai($this, $this->admin)
+        ->get("/admin/events/{$this->event->id}/penempatan/denah?ruang={$ruangEvent->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Admin/Event/Denah')
+            ->where('sesi_susulan_id', null)
+            ->has('daftar_susulan', 1)
+            ->where('ruang.terisi', fn (int $n) => $n <= 3)
+        );
+
+    // Denah khusus susulan hanya menampilkan 1 peserta susulan.
+    masukSebagai($this, $this->admin)
+        ->get("/admin/events/{$this->event->id}/penempatan/denah?sesi={$susulan->id}&ruang={$ruangEvent->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Admin/Event/Denah')
+            ->where('sesi_susulan_id', $susulan->id)
+            ->where('ruang.terisi', 1)
+        );
+});

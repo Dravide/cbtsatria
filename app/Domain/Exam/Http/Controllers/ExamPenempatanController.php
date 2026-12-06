@@ -9,7 +9,9 @@ use App\Domain\Event\Models\SchoolEvent;
 use App\Domain\Exam\Enums\ModePenempatan;
 use App\Domain\Exam\Jobs\BuatKartuPeserta;
 use App\Domain\Exam\Models\ExamEventShuffle;
+use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamSession;
+use App\Domain\Exam\Models\ExamSessionRoom;
 use App\Domain\Exam\Services\DenahRuang;
 use App\Domain\Exam\Services\KartuPeserta;
 use App\Domain\Exam\Services\PapanKursi;
@@ -119,6 +121,7 @@ class ExamPenempatanController
                 'bisa_sebar' => $this->bisaSebar($susunan, $baris),
             ],
             'baris' => $baris,
+            'susulan_sesi' => $this->daftarSesiSusulan($event),
             'denah_url' => "/admin/events/{$event->id}/penempatan/denah",
             'tablo_url' => "/admin/events/{$event->id}/penempatan/tablo",
             'kartu_peserta_url' => "/admin/events/{$event->id}/penempatan/kartu-peserta",
@@ -384,7 +387,7 @@ class ExamPenempatanController
         );
     }
 
-    /** Denah tempat duduk satu ruang event berdasarkan peta benih tersimpan (bukan per sesi). */
+    /** Denah tempat duduk satu ruang event berdasarkan peta benih tersimpan, atau khusus satu sesi susulan bila `?sesi=` diberikan. */
     public function denah(
         Request $request,
         SchoolEvent $event,
@@ -393,6 +396,51 @@ class ExamPenempatanController
         PetaKursiEvent $peta,
     ): Response {
         Gate::authorize('view', $event);
+
+        $daftarSusulan = $this->daftarSesiSusulan($event);
+        $sesiSusulanId = $request->integer('sesi') ?: null;
+        $sesiSusulan = $sesiSusulanId === null
+            ? null
+            : ExamSession::query()
+                ->where('id', $sesiSusulanId)
+                ->where('jenis', 'susulan')
+                ->whereHas('exam', fn ($q) => $q->where('event_id', $event->id))
+                ->with(['exam.subject:id,name', 'rooms.eventRoom.room:id,code,name,capacity'])
+                ->first();
+
+        if ($sesiSusulan !== null) {
+            $ruangSesi = $sesiSusulan->rooms->sortBy('event_room_id')->values();
+            $terisiSesi = ExamParticipant::query()
+                ->where('exam_session_id', $sesiSusulan->id)
+                ->where('status', ExamParticipant::STATUS_TERDAFTAR)
+                ->whereNotNull('exam_session_room_id')
+                ->selectRaw('exam_session_room_id, COUNT(*) as total')
+                ->groupBy('exam_session_room_id')
+                ->pluck('total', 'exam_session_room_id');
+
+            $ruangIdDiminta = $request->integer('ruang') ?: null;
+            $pilihSesiRuang = $ruangIdDiminta === null
+                ? $ruangSesi->first()
+                : ($ruangSesi->firstWhere('event_room_id', $ruangIdDiminta) ?? $ruangSesi->first());
+
+            return Inertia::render('Admin/Event/Denah', [
+                'event' => $this->kepalaEvent($event),
+                'tablo_url' => "/admin/events/{$event->id}/penempatan/tablo",
+                'daftar_peserta_url' => "/admin/events/{$event->id}/penempatan/daftar-peserta",
+                'denah_url' => "/admin/events/{$event->id}/penempatan/denah",
+                'pdf_url' => "/admin/events/{$event->id}/penempatan/denah/pdf",
+                'daftar_susulan' => $daftarSusulan,
+                'sesi_susulan_id' => (int) $sesiSusulan->id,
+                'daftar_ruang' => $ruangSesi->map(fn (ExamSessionRoom $sr) => [
+                    'id' => (int) $sr->event_room_id,
+                    'kode' => $sr->eventRoom?->room?->code ?? "R-{$sr->event_room_id}",
+                    'nama' => $sr->eventRoom?->room?->name,
+                    'terisi' => (int) ($terisiSesi[$sr->id] ?? 0),
+                    'kapasitas' => $sr->kapasitasEfektif(),
+                ])->values()->all(),
+                'ruang' => $pilihSesiRuang === null ? null : $papan->susunSesiRuang($pilihSesiRuang),
+            ]);
+        }
 
         $ruang = $kocok->ruanganEvent($event);
         $pilih = $this->ruangEventDiminta($request, $ruang);
@@ -406,6 +454,8 @@ class ExamPenempatanController
             'daftar_peserta_url' => "/admin/events/{$event->id}/penempatan/daftar-peserta",
             'denah_url' => "/admin/events/{$event->id}/penempatan/denah",
             'pdf_url' => "/admin/events/{$event->id}/penempatan/denah/pdf",
+            'daftar_susulan' => $daftarSusulan,
+            'sesi_susulan_id' => null,
             'daftar_ruang' => $ruang->map(fn (EventRoom $r) => [
                 'id' => (int) $r->id,
                 'kode' => $r->room?->code ?? "R-{$r->id}",
@@ -801,6 +851,44 @@ class ExamPenempatanController
         }
 
         return $baris;
+    }
+
+    /**
+     * Daftar sesi susulan pada event ini agar Penempatan & Denah dapat
+     * memisahkannya dari peta reguler.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function daftarSesiSusulan(SchoolEvent $event): array
+    {
+        $sesiSusulan = ExamSession::query()
+            ->where('jenis', 'susulan')
+            ->whereNotIn('status', ['batal'])
+            ->whereHas('exam', fn ($q) => $q->where('event_id', $event->id))
+            ->with(['exam.subject:id,name'])
+            ->withCount([
+                'rooms',
+                'participants as peserta_total_count' => fn ($q) => $q->where('status', ExamParticipant::STATUS_TERDAFTAR),
+                'participants as peserta_tertempatkan_count' => fn ($q) => $q
+                    ->where('status', ExamParticipant::STATUS_TERDAFTAR)
+                    ->whereNotNull('exam_session_room_id'),
+            ])
+            ->orderBy('access_opens_at')
+            ->get();
+
+        return $sesiSusulan->map(fn (ExamSession $s) => [
+            'sesi_id' => (int) $s->id,
+            'ujian_id' => (int) $s->exam_id,
+            'ujian' => $s->exam?->subject?->name ?? $s->exam?->title,
+            'sesi' => $s->label(),
+            'tanggal' => $s->access_opens_at?->format('d M'),
+            'jam' => $s->access_opens_at?->format('H:i'),
+            'peserta' => (int) $s->peserta_total_count,
+            'tertempatkan' => (int) $s->peserta_tertempatkan_count,
+            'ruang' => (int) $s->rooms_count,
+            'status' => $s->status->value,
+            'status_label' => $s->status->label(),
+        ])->values()->all();
     }
 
     /**

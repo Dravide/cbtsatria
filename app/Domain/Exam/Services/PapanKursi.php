@@ -3,6 +3,7 @@
 namespace App\Domain\Exam\Services;
 
 use App\Domain\Event\Models\EventRoom;
+use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Exam\Models\ExamSessionRoom;
 
@@ -98,6 +99,82 @@ final class PapanKursi
     public function susunEvent(EventRoom $ruang, ?ExamSession $sesi = null): array
     {
         return $this->rakit($ruang, $sesi, $ruang->kapasitasEfektif());
+    }
+
+    /**
+     * Susun denah kursi khusus untuk satu ruang-sesi (mis. sesi susulan),
+     * hanya memuat peserta yang ditempatkan di `exam_session_room_id` tersebut.
+     *
+     * @return array<string, mixed>
+     */
+    public function susunSesiRuang(ExamSessionRoom $ruang): array
+    {
+        $eventRoom = $ruang->eventRoom;
+        $sesi = $ruang->session;
+        $fisik = $eventRoom?->room;
+        $kapasitas = $ruang->kapasitasEfektif();
+
+        $penempatan = ExamParticipant::query()
+            ->where('exam_session_room_id', $ruang->id)
+            ->where('status', ExamParticipant::STATUS_TERDAFTAR)
+            ->with([
+                'student:id,name',
+                'student.studentProfile:id,user_id,nis',
+                'pesertaEvent.kelas:id,grade_level,name',
+            ])
+            ->get()
+            ->sort(function (ExamParticipant $a, ExamParticipant $b): int {
+                return [
+                    (int) ($a->pesertaEvent?->kelas?->grade_level ?? 0),
+                    (string) ($a->pesertaEvent?->kelas?->name ?? ''),
+                    (string) ($a->student?->name ?? ''),
+                    $a->id,
+                ] <=> [
+                    (int) ($b->pesertaEvent?->kelas?->grade_level ?? 0),
+                    (string) ($b->pesertaEvent?->kelas?->name ?? ''),
+                    (string) ($b->student?->name ?? ''),
+                    $b->id,
+                ];
+            })
+            ->values();
+
+        $sel = $this->kursi->denah($penempatan, $kapasitas);
+        $byId = $penempatan->keyBy('id');
+        $baris = collect($sel)
+            ->filter(fn (array $s) => $s['peserta'] !== null)
+            ->map(function (array $s) use ($byId): array {
+                $id = (int) ($s['peserta']['id'] ?? 0);
+
+                return [
+                    'kursi' => $s['kursi'],
+                    'meja' => $s['meja'],
+                    'peserta_id' => $id ?: null,
+                    'student_id' => (int) ($byId->get($id)?->student_id ?? 0),
+                    'nama' => $s['peserta']['nama'],
+                    'nis' => $s['peserta']['nis'] ?? null,
+                    'kelas' => $s['peserta']['kelas'] ?? null,
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'id' => (int) ($eventRoom?->id ?? 0),
+            'kode' => $fisik?->code ?? ($eventRoom === null ? 'R-?' : "R-{$eventRoom->id}"),
+            'nama' => $fisik?->name,
+            'ujian' => $sesi?->exam?->subject?->name ?? $sesi?->exam?->title,
+            'sesi' => $sesi?->label(),
+            'tanggal' => $sesi?->access_opens_at?->format('d M Y'),
+            'jam' => $sesi === null || $sesi->access_opens_at === null
+                ? null
+                : $sesi->access_opens_at->format('H:i').'–'.$sesi->hard_end_at->format('H:i'),
+            'kapasitas' => $kapasitas,
+            'terisi' => $penempatan->count(),
+            'kursi_per_meja' => NomorKursi::KURSI_PER_MEJA,
+            'meja_per_baris' => NomorKursi::MEJA_PER_BARIS,
+            'sel' => $sel,
+            'baris' => $baris,
+        ];
     }
 
     /**

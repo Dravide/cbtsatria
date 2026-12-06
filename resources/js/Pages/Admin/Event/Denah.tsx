@@ -91,6 +91,18 @@ type Ruang = {
     }[];
 };
 
+type SusulanOpsi = {
+    sesi_id: number;
+    ujian_id: number;
+    ujian: string;
+    sesi: string;
+    tanggal: string | null;
+    jam: string | null;
+    peserta: number;
+    tertempatkan: number;
+    ruang: number;
+};
+
 type Props = {
     event: { id: number; kode: string; nama: string; status: string; status_label: string };
     tablo_url: string;
@@ -98,6 +110,8 @@ type Props = {
     denah_url: string;
     /** PDF denah - lembar yang ditempel di meja. `?ruang=` memilih satu. */
     pdf_url: string;
+    daftar_susulan?: SusulanOpsi[];
+    sesi_susulan_id?: number | null;
     daftar_ruang: { id: number; kode: string; nama: string | null; terisi: number; kapasitas: number }[];
     ruang: Ruang | null;
 };
@@ -108,6 +122,8 @@ export default function EventDenah({
     daftar_peserta_url,
     denah_url,
     pdf_url,
+    daftar_susulan = [],
+    sesi_susulan_id = null,
     daftar_ruang,
     ruang,
 }: Props) {
@@ -130,13 +146,38 @@ export default function EventDenah({
             <Head title={`Denah kursi · ${event.nama}`} />
 
             <div className="mb-3 flex flex-wrap items-center gap-2">
+                {daftar_susulan.length > 0 && (
+                    <label className="flex items-center gap-2 text-xs text-ink-2">
+                        <span className="text-ink-3">Peta</span>
+                        <select
+                            className="rounded-wf border border-line bg-surface px-2 py-1 text-xs text-ink"
+                            value={sesi_susulan_id ?? ''}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                router.get(
+                                    jalur,
+                                    val ? { sesi: Number(val) } : {},
+                                    { preserveScroll: true },
+                                );
+                            }}
+                        >
+                            <option value="">Peta Utama (Reguler)</option>
+                            {daftar_susulan.map((s) => (
+                                <option key={s.sesi_id} value={s.sesi_id}>
+                                    Susulan · {s.ujian} · {s.sesi} ({s.tertempatkan}/{s.peserta})
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                )}
+
                 {daftar_ruang.length > 0 && (
                     <label className="flex items-center gap-2 text-xs text-ink-2">
                         <span className="text-ink-3">Ruang</span>
                         <select
                             className="rounded-wf border border-line bg-surface px-2 py-1 text-xs text-ink"
                             value={ruang?.id ?? ''}
-                            onChange={(e) => pilihRuang(jalur, Number(e.target.value))}
+                            onChange={(e) => pilihRuang(jalur, Number(e.target.value), sesi_susulan_id)}
                         >
                             {ruang === null && <option value="">Pilih ruang</option>}
                             {daftar_ruang.map((r) => (
@@ -195,9 +236,10 @@ export default function EventDenah({
                     </div>
 
                     <Kotak
-                        judul={`${ruang.kode}${ruang.nama ? ` · ${ruang.nama}` : ''}`}
+                        judul={`${ruang.kode}${ruang.nama ? ` · ${ruang.nama}` : ''}${sesi_susulan_id !== null && ruang.ujian ? ` · ${ruang.ujian} (${ruang.sesi})` : ''}`}
                         aksi={
                             <>
+                                {sesi_susulan_id !== null && <Chip nada="info">Susulan</Chip>}
                                 <Chip nada="info">
                                     {ruang.meja_per_baris} kolom × {Math.ceil(jumlahMeja / ruang.meja_per_baris)}{' '}
                                     baris
@@ -393,6 +435,10 @@ function KPI({ label, nilai, nada }: { label: string; nilai: number; nada?: 'war
 
 /* --------------------------------------------------------------- Aksi */
 
-function pilihRuang(jalur: string, ruangId: number) {
-    router.get(jalur, { ruang: ruangId }, { preserveScroll: true, preserveState: true });
+function pilihRuang(jalur: string, ruangId: number, sesiSusulanId: number | null) {
+    router.get(
+        jalur,
+        sesiSusulanId ? { sesi: sesiSusulanId, ruang: ruangId } : { ruang: ruangId },
+        { preserveScroll: true, preserveState: true },
+    );
 }
