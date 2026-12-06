@@ -212,7 +212,71 @@ class ExamSusulanService
             ];
         })->values();
 
-        return $this->penempatan->sebarBerurutan($ujian, $sesi, $antrean);
+        $ruangan = $sesi->rooms()
+            ->with('eventRoom.room:id,capacity')
+            ->orderBy('id')
+            ->get();
+
+        $totalKapasitas = $ruangan->sum(fn ($r) => $r->kapasitasEfektif());
+
+        if ($antrean->count() > $totalKapasitas) {
+            throw new DomainException(
+                "Kapasitas sesi {$sesi->label()} hanya {$totalKapasitas} kursi untuk {$antrean->count()} peserta.",
+            );
+        }
+
+        // Usahakan satu kelas tidak terpecah antar ruang selama ruang yang
+        // tersisa masih mencukupi tanpa meluap.
+        $perKelas = $antrean->groupBy(fn (ExamParticipant $p) => (int) ($p->pesertaEvent?->class_id ?? 0))->values();
+        $peta = [];
+        $idxRuang = 0;
+        $jumlahRuang = $ruangan->count();
+        $sisaKursi = $jumlahRuang > 0 ? $ruangan[0]->kapasitasEfektif() : 0;
+        $ruangSudahTerisi = false;
+        $terpecah = false;
+
+        foreach ($perKelas as $idxKelas => $anggota) {
+            $butuh = $anggota->count();
+            $sisaKelas = $perKelas->count() - $idxKelas;
+            $sisaRuangSetelahIni = max(0, $jumlahRuang - ($idxRuang + 1));
+
+            // Jika masih cukup ruang tersendiri untuk setiap kelas tersisa, beri kelas ini ruang baru.
+            $bolehGabungDiRuangIni = ! $ruangSudahTerisi || $sisaRuangSetelahIni < $sisaKelas;
+
+            if ($idxRuang < $jumlahRuang && $bolehGabungDiRuangIni && $butuh <= $sisaKursi) {
+                $ruangId = $ruangan[$idxRuang]->id;
+                foreach ($anggota as $p) {
+                    $peta[$p->id] = $ruangId;
+                }
+                $sisaKursi -= $butuh;
+                $ruangSudahTerisi = true;
+
+                continue;
+            }
+
+            $idxRuang++;
+            while ($idxRuang < $jumlahRuang && $ruangan[$idxRuang]->kapasitasEfektif() < $butuh) {
+                $idxRuang++;
+            }
+
+            if ($idxRuang >= $jumlahRuang) {
+                $terpecah = true;
+                break;
+            }
+
+            $ruangId = $ruangan[$idxRuang]->id;
+            foreach ($anggota as $p) {
+                $peta[$p->id] = $ruangId;
+            }
+            $sisaKursi = $ruangan[$idxRuang]->kapasitasEfektif() - $butuh;
+            $ruangSudahTerisi = true;
+        }
+
+        if ($terpecah) {
+            return $this->penempatan->sebarBerurutan($ujian, $sesi, $antrean);
+        }
+
+        return $this->penempatan->sebarKeRuang($ujian, $sesi, $peta);
     }
 
     /**

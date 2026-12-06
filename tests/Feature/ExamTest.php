@@ -2672,3 +2672,52 @@ it('memisahkan denah utama dan denah sesi susulan agar penghuni ruang tidak terc
             ->where('ruang.terisi', 1)
         );
 });
+
+it('tidak memecah satu kelas ke ruang berikutnya saat menempatkan susulan per kelas jika ruang mencukupi', function () {
+    $kelas7A = SchoolClass::query()->whereIn('id', $this->event->classes()->pluck('class_id'))->firstOrFail();
+    $kelas7A->forceFill(['grade_level' => 7, 'name' => '7A'])->save();
+
+    $kelas7B = SchoolClass::factory()->create([
+        'school_id' => $this->sekolah->id,
+        'academic_year_id' => $kelas7A->academic_year_id,
+        'grade_level' => 7,
+        'name' => '7B',
+    ]);
+    $this->event->classes()->create(['school_id' => $this->sekolah->id, 'class_id' => $kelas7B->id]);
+
+    $siswa7B = User::factory()->siswa()->create(['school_id' => $this->sekolah->id]);
+    $this->event->participants()->create([
+        'school_id' => $this->sekolah->id,
+        'student_id' => $siswa7B->id,
+        'class_id' => $kelas7B->id,
+    ]);
+
+    $data = jadwalkan($this->event, $this->mapel, $this->admin);
+    $ruangEvents = $this->event->rooms()->orderBy('id')->take(2)->get();
+
+    // Kapasitas tiap ruang = 5 (lebih besar dari 4 siswa 7A), namun 7B harus masuk ruang 2 agar tidak bercampur di ruang 1.
+    foreach ($ruangEvents as $re) {
+        $re->forceFill(['capacity_override' => 5])->save();
+    }
+
+    $susulan = app(ExamSusulanService::class)->buatSesi($data['ujian'], [
+        'access_opens_at' => '2026-12-16 09:00:00',
+        'access_closes_at' => '2026-12-16 10:30:00',
+        'hard_end_at' => '2026-12-16 11:00:00',
+        'event_room_id' => $ruangEvents->pluck('id')->all(),
+    ]);
+
+    app(ExamSusulanService::class)->resetDanPindahkanTingkat(
+        $data['ujian'],
+        $susulan,
+        [7],
+        'Admin Test',
+        'Susulan per kelas tanpa pecah ruang',
+    );
+
+    $perRuang = app(ExamSusulanService::class)->tempatkanPerKelas($data['ujian'], $susulan);
+    $ruangSesi = $susulan->rooms()->orderBy('id')->get();
+
+    expect($perRuang[$ruangSesi[0]->id])->toBe(4)
+        ->and($perRuang[$ruangSesi[1]->id])->toBe(1);
+});
