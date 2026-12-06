@@ -1,7 +1,7 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
 import GuruLayout from '@/Layouts/GuruLayout';
-import { Chip, Inbox, Kotak, Peringatan, PilihCari, Tabel, Tombol } from '@/Components/ui';
+import { Chip, Inbox, Modal, Peringatan, PilihCari, Tabel, Tombol } from '@/Components/ui';
 import { formatDayaBeda, formatPersen } from '@/Components/angka';
 
 /**
@@ -139,12 +139,6 @@ export default function AnalisisUjian({
             aksi={
                 <>
                     <span className="self-center text-[11px] text-ink-3">setelah ujian</span>
-                    <Link
-                        href={`/guru/nilai/${ujian.id}`}
-                        className="rounded-wf border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
-                    >
-                        Nilai &amp; Jawaban Siswa
-                    </Link>
                     <a
                         href={urlUnduh}
                         target="_blank"
@@ -185,77 +179,76 @@ export default function AnalisisUjian({
                             placeholder="Semua kelas yang diampu"
                         />
 
-            {butirTerpilih && (
-                <div className="mt-4">
-                    <Kotak
-                        judul={`Detail Soal No. ${butirTerpilih.nomor} · ${butirTerpilih.jenis_label}`}
-                        aksi={
-                            <Tombol nada="sek" onClick={() => setButirTerpilih(null)}>
-                                Tutup
-                            </Tombol>
-                        }
-                    >
-                        <div className="space-y-3 text-sm text-ink">
-                            {butirTerpilih.soal ? (
-                                <div
-                                    className="prose prose-sm max-w-none text-ink"
-                                    dangerouslySetInnerHTML={{ __html: butirTerpilih.soal }}
-                                />
-                            ) : (
-                                <p className="text-ink-3">Teks soal tidak tersedia.</p>
-                            )}
+            <Modal
+                judul={
+                    butirTerpilih
+                        ? `Detail Soal No. ${butirTerpilih.nomor} · ${butirTerpilih.jenis_label}`
+                        : 'Detail Soal'
+                }
+                terbuka={butirTerpilih !== null}
+                padaTutup={() => setButirTerpilih(null)}
+            >
+                {butirTerpilih && (
+                    <div className="space-y-3 text-sm text-ink">
+                        {butirTerpilih.soal ? (
+                            <div
+                                className="prose prose-sm max-w-none text-ink"
+                                dangerouslySetInnerHTML={{ __html: butirTerpilih.soal }}
+                            />
+                        ) : (
+                            <p className="text-ink-3">Teks soal tidak tersedia.</p>
+                        )}
 
-                            {butirTerpilih.opsi && Object.keys(butirTerpilih.opsi).length > 0 && (
-                                <div className="space-y-1 rounded-wf border border-line bg-surface-2/40 p-2.5 text-xs">
-                                    {Object.entries(butirTerpilih.opsi).map(([k, v]) => {
-                                        const adalahKunci =
-                                            (butirTerpilih.kunci_opsi ?? []).includes(k) ||
-                                            butirTerpilih.kunci === k;
+                        {butirTerpilih.opsi && Object.keys(butirTerpilih.opsi).length > 0 && (
+                            <div className="space-y-1 rounded-wf border border-line bg-surface-2/40 p-2.5 text-xs">
+                                {Object.entries(butirTerpilih.opsi).map(([k, v]) => {
+                                    const adalahKunci =
+                                        (butirTerpilih.kunci_opsi ?? []).includes(k) ||
+                                        butirTerpilih.kunci === k;
 
-                                        return (
-                                            <div
-                                                key={k}
-                                                className={`flex gap-2 rounded px-2 py-1 ${
-                                                    adalahKunci
-                                                        ? 'bg-ok-bg font-medium text-ok'
-                                                        : 'text-ink-2'
-                                                }`}
-                                            >
-                                                <span className="font-mono font-semibold">{k}.</span>
-                                                <span
-                                                    className="min-w-0 flex-1"
-                                                    dangerouslySetInnerHTML={{ __html: v }}
-                                                />
-                                                {adalahKunci && (
-                                                    <span className="shrink-0 text-[10px] font-semibold uppercase">
-                                                        Kunci
-                                                    </span>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                                    return (
+                                        <div
+                                            key={k}
+                                            className={`flex gap-2 rounded px-2 py-1 ${
+                                                adalahKunci
+                                                    ? 'bg-ok-bg font-medium text-ok'
+                                                    : 'text-ink-2'
+                                            }`}
+                                        >
+                                            <span className="font-mono font-semibold">{k}.</span>
+                                            <span
+                                                className="min-w-0 flex-1"
+                                                dangerouslySetInnerHTML={{ __html: v }}
+                                            />
+                                            {adalahKunci && (
+                                                <span className="shrink-0 text-[10px] font-semibold uppercase">
+                                                    Kunci
+                                                </span>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
 
-                            {butirTerpilih.kunci && (
-                                <p className="text-xs text-ink-2">
-                                    Kunci jawaban:{' '}
-                                    <strong className="font-mono text-ink">
-                                        {butirTerpilih.kunci}
-                                    </strong>
-                                </p>
-                            )}
+                        {butirTerpilih.kunci && (
+                            <p className="text-xs text-ink-2">
+                                Kunci jawaban:{' '}
+                                <strong className="font-mono text-ink">
+                                    {butirTerpilih.kunci}
+                                </strong>
+                            </p>
+                        )}
 
-                            {butirTerpilih.penjelasan && (
-                                <div className="rounded-wf border border-line bg-surface-2/60 p-2.5 text-xs leading-relaxed text-ink-2">
-                                    <strong className="text-ink">Analisis putusan: </strong>
-                                    {butirTerpilih.penjelasan}
-                                </div>
-                            )}
-                        </div>
-                    </Kotak>
-                </div>
-            )}
+                        {butirTerpilih.penjelasan && (
+                            <div className="rounded-wf border border-line bg-surface-2/60 p-2.5 text-xs leading-relaxed text-ink-2">
+                                <strong className="text-ink">Analisis putusan: </strong>
+                                {butirTerpilih.penjelasan}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </Modal>
                     </div>
                 )}
             </div>
@@ -425,77 +418,76 @@ export default function AnalisisUjian({
                 ]}
             />
 
-            {butirTerpilih && (
-                <div className="mt-4">
-                    <Kotak
-                        judul={`Detail Soal No. ${butirTerpilih.nomor} · ${butirTerpilih.jenis_label}`}
-                        aksi={
-                            <Tombol nada="sek" onClick={() => setButirTerpilih(null)}>
-                                Tutup
-                            </Tombol>
-                        }
-                    >
-                        <div className="space-y-3 text-sm text-ink">
-                            {butirTerpilih.soal ? (
-                                <div
-                                    className="prose prose-sm max-w-none text-ink"
-                                    dangerouslySetInnerHTML={{ __html: butirTerpilih.soal }}
-                                />
-                            ) : (
-                                <p className="text-ink-3">Teks soal tidak tersedia.</p>
-                            )}
+            <Modal
+                judul={
+                    butirTerpilih
+                        ? `Detail Soal No. ${butirTerpilih.nomor} · ${butirTerpilih.jenis_label}`
+                        : 'Detail Soal'
+                }
+                terbuka={butirTerpilih !== null}
+                padaTutup={() => setButirTerpilih(null)}
+            >
+                {butirTerpilih && (
+                    <div className="space-y-3 text-sm text-ink">
+                        {butirTerpilih.soal ? (
+                            <div
+                                className="prose prose-sm max-w-none text-ink"
+                                dangerouslySetInnerHTML={{ __html: butirTerpilih.soal }}
+                            />
+                        ) : (
+                            <p className="text-ink-3">Teks soal tidak tersedia.</p>
+                        )}
 
-                            {butirTerpilih.opsi && Object.keys(butirTerpilih.opsi).length > 0 && (
-                                <div className="space-y-1 rounded-wf border border-line bg-surface-2/40 p-2.5 text-xs">
-                                    {Object.entries(butirTerpilih.opsi).map(([k, v]) => {
-                                        const adalahKunci =
-                                            (butirTerpilih.kunci_opsi ?? []).includes(k) ||
-                                            butirTerpilih.kunci === k;
+                        {butirTerpilih.opsi && Object.keys(butirTerpilih.opsi).length > 0 && (
+                            <div className="space-y-1 rounded-wf border border-line bg-surface-2/40 p-2.5 text-xs">
+                                {Object.entries(butirTerpilih.opsi).map(([k, v]) => {
+                                    const adalahKunci =
+                                        (butirTerpilih.kunci_opsi ?? []).includes(k) ||
+                                        butirTerpilih.kunci === k;
 
-                                        return (
-                                            <div
-                                                key={k}
-                                                className={`flex gap-2 rounded px-2 py-1 ${
-                                                    adalahKunci
-                                                        ? 'bg-ok-bg font-medium text-ok'
-                                                        : 'text-ink-2'
-                                                }`}
-                                            >
-                                                <span className="font-mono font-semibold">{k}.</span>
-                                                <span
-                                                    className="min-w-0 flex-1"
-                                                    dangerouslySetInnerHTML={{ __html: v }}
-                                                />
-                                                {adalahKunci && (
-                                                    <span className="shrink-0 text-[10px] font-semibold uppercase">
-                                                        Kunci
-                                                    </span>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                                    return (
+                                        <div
+                                            key={k}
+                                            className={`flex gap-2 rounded px-2 py-1 ${
+                                                adalahKunci
+                                                    ? 'bg-ok-bg font-medium text-ok'
+                                                    : 'text-ink-2'
+                                            }`}
+                                        >
+                                            <span className="font-mono font-semibold">{k}.</span>
+                                            <span
+                                                className="min-w-0 flex-1"
+                                                dangerouslySetInnerHTML={{ __html: v }}
+                                            />
+                                            {adalahKunci && (
+                                                <span className="shrink-0 text-[10px] font-semibold uppercase">
+                                                    Kunci
+                                                </span>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
 
-                            {butirTerpilih.kunci && (
-                                <p className="text-xs text-ink-2">
-                                    Kunci jawaban:{' '}
-                                    <strong className="font-mono text-ink">
-                                        {butirTerpilih.kunci}
-                                    </strong>
-                                </p>
-                            )}
+                        {butirTerpilih.kunci && (
+                            <p className="text-xs text-ink-2">
+                                Kunci jawaban:{' '}
+                                <strong className="font-mono text-ink">
+                                    {butirTerpilih.kunci}
+                                </strong>
+                            </p>
+                        )}
 
-                            {butirTerpilih.penjelasan && (
-                                <div className="rounded-wf border border-line bg-surface-2/60 p-2.5 text-xs leading-relaxed text-ink-2">
-                                    <strong className="text-ink">Analisis putusan: </strong>
-                                    {butirTerpilih.penjelasan}
-                                </div>
-                            )}
-                        </div>
-                    </Kotak>
-                </div>
-            )}
+                        {butirTerpilih.penjelasan && (
+                            <div className="rounded-wf border border-line bg-surface-2/60 p-2.5 text-xs leading-relaxed text-ink-2">
+                                <strong className="text-ink">Analisis putusan: </strong>
+                                {butirTerpilih.penjelasan}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </Modal>
 
             {kemiripan_kursi.length > 0 && (
                 <div className="mt-4 rounded-wf border border-warn bg-surface p-3">

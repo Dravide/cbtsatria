@@ -66,8 +66,8 @@ const NILAI: ItemNav[] = [
     // `/guru/analisis/{ujian}`), dan menu utama harus tetap menyala saat
     // Guru sedang berada di salah satunya.
     { label: 'Koreksi Uraian', href: '/guru/koreksi', awalan: true, ikon: 'koreksi' },
-    { label: 'Nilai Kelas', href: '/guru/nilai', awalan: false, ikon: 'nilai' },
-    { label: 'Analisis Butir Soal', href: '/guru/analisis', awalan: false, ikon: 'analisis' },
+    { label: 'Nilai & Jawaban Siswa', href: '/guru/nilai', awalan: true, ikon: 'nilai' },
+    { label: 'Analisis Butir Soal', href: '/guru/analisis', awalan: true, ikon: 'analisis' },
 ];
 
 const AKUN: ItemNav[] = [
