@@ -1086,15 +1086,16 @@ function PanelSusulan({
 
             {kandidat.length === 0 ? (
                 <p className="text-sm text-ink-3">
-                    Tidak ada siswa yang ditandai tidak hadir atau izin di sesi utama ujian ini.
-                    Sesi susulan hanya untuk siswa yang sudah dipresensi alpa di sesi utama.
+                    Tidak ada siswa alpa, izin, atau hadir yang belum mengerjakan di sesi utama ujian
+                    ini.
                 </p>
             ) : (
                 <>
                     <p className="mb-2 text-xs text-ink-2">
-                        Siswa yang tidak hadir di sesi utama. Memindahkan mereka mengoreksi
-                        presensinya ke <strong>pending</strong> (tercatat di log), dan nilai yang
-                        sudah ada tidak berubah.
+                        Siswa yang tidak hadir, izin, atau sudah dihadirkan tetapi belum mengerjakan
+                        di sesi utama. Memindahkan mereka mengoreksi presensinya ke{' '}
+                        <strong>pending</strong> (tercatat di log), dan nilai yang sudah ada tidak
+                        berubah.
                     </p>
                     <div className="overflow-hidden rounded-wf border border-line">
                         <table className="w-full text-sm">

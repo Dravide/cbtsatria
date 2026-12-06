@@ -2561,3 +2561,34 @@ it('tidak melaporkan benturan ruang untuk sesi susulan yang memakai ruang sama p
 
     expect($benturan)->toBeEmpty();
 });
+
+it('menampilkan siswa yang dihadirkan pengawas tetapi belum mengerjakan sebagai kandidat susulan', function () {
+    $data = jadwalkan($this->event, $this->mapel, $this->admin);
+    $daftar = ExamParticipant::query()
+        ->where('exam_session_id', $data['sesi']->id)
+        ->orderBy('id')
+        ->get();
+
+    $hadirBelumKerja = $daftar[0];
+    $hadirSudahKerja = $daftar[1];
+
+    tandaiPresensi($hadirBelumKerja, 'hadir');
+    tandaiPresensi($hadirSudahKerja, 'hadir');
+
+    ExamAttempt::create([
+        'school_id' => $this->sekolah->id,
+        'exam_participant_id' => $hadirSudahKerja->id,
+        'attempt_number' => 1,
+        'started_at' => now(),
+        'status' => 'dikirim',
+    ]);
+
+    $kandidat = collect(app(ExamSusulanService::class)->kandidat($data['ujian']));
+
+    expect($kandidat->pluck('peserta_id')->all())->toContain($hadirBelumKerja->id)
+        ->not->toContain($hadirSudahKerja->id);
+
+    $item = $kandidat->firstWhere('peserta_id', $hadirBelumKerja->id);
+    expect($item['status'])->toBe('hadir')
+        ->and($item['status_label'])->toBe('Hadir (belum mengerjakan)');
+});

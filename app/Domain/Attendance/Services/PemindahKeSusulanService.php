@@ -142,14 +142,28 @@ class PemindahKeSusulanService implements PemindahKeSusulan
             ->with(['student:id,name,username', 'pesertaEvent.kelas:id,name'])
             ->get();
 
+        if ($penempatan->isEmpty()) {
+            return [];
+        }
+
         $presensi = AttendanceRecord::query()
             ->whereIn('exam_participant_id', $penempatan->pluck('id'))
             ->get()
             ->keyBy('exam_participant_id');
 
+        $punyaAttempt = ExamAttempt::query()
+            ->whereIn('exam_participant_id', $penempatan->pluck('id'))
+            ->whereIn('status', self::STATUS_ATTEMPT_AKTIF)
+            ->pluck('exam_participant_id')
+            ->flip();
+
         $kandidat = [];
 
         foreach ($penempatan as $p) {
+            if ($punyaAttempt->has($p->id)) {
+                continue;
+            }
+
             $record = $presensi->get($p->id);
 
             if ($record === null) {
@@ -158,9 +172,18 @@ class PemindahKeSusulanService implements PemindahKeSusulan
 
             $status = $record->attendance_status;
 
-            if (! in_array($status, [StatusPresensi::TidakHadir, StatusPresensi::Izin], true)) {
+            if (! in_array($status, [
+                StatusPresensi::TidakHadir,
+                StatusPresensi::Izin,
+                StatusPresensi::Hadir,
+                StatusPresensi::Terlambat,
+            ], true)) {
                 continue;
             }
+
+            $label = in_array($status, [StatusPresensi::Hadir, StatusPresensi::Terlambat], true)
+                ? $status->label().' (belum mengerjakan)'
+                : $status->label();
 
             $kandidat[] = [
                 'peserta_id' => $p->id,
@@ -168,7 +191,7 @@ class PemindahKeSusulanService implements PemindahKeSusulan
                 'nama' => (string) $p->student?->name,
                 'kelas' => $p->pesertaEvent?->kelas?->name,
                 'status' => $status->value,
-                'status_label' => $status->label(),
+                'status_label' => $label,
             ];
         }
 
