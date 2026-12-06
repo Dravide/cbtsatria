@@ -69,56 +69,67 @@ class JawabanService
     ): StudentAnswer {
         $this->pastikanMilikAttempt($attempt, $butir);
 
-        // `attempts: 3` menangani deadlock InnoDB gap-lock (1213) ketika simpanan pertama dan autosave tiba bersamaan.
-        $hasil = DB::transaction(function () use ($attempt, $butir, $isi, $versi, $ditandai) {
-            $baris = StudentAnswer::query()
-                ->where('attempt_question_id', $butir->id)
-                ->lockForUpdate()
-                ->first();
+        $bersih = $this->bersihkan($isi);
 
-            // Attempt yang sudah ditutup: disimpan diam-diam sebagai "tidak
-            // berubah". Lihat catatan kelas ini.
-            if ($attempt->status !== ExamAttempt::STATUS_BERJALAN) {
-                return $baris ?? new StudentAnswer([
-                    'school_id' => $attempt->school_id,
-                    'attempt_question_id' => $butir->id,
-                    'version' => 0,
-                    'answer_json' => null,
-                ]);
+        // Baca tanpa kunci lebih dulu agar tidak memasang InnoDB Gap Lock saat baris belum ada.
+        $ada = StudentAnswer::query()
+            ->where('school_id', $attempt->school_id)
+            ->where('attempt_question_id', $butir->id)
+            ->first();
+
+        if ($attempt->status !== ExamAttempt::STATUS_BERJALAN) {
+            return $ada ?? new StudentAnswer([
+                'school_id' => $attempt->school_id,
+                'attempt_question_id' => $butir->id,
+                'version' => 0,
+                'answer_json' => null,
+            ]);
+        }
+
+        if ($ada === null) {
+            // Klien yang mengirim versi padahal belum ada barisnya
+            // memegang salinan dari baris yang sudah dihapus - keadaan
+            // yang tidak bisa terjadi lewat UI, dan karenanya ditolak
+            // daripada ditebak.
+            if ($versi !== null && $versi !== 0) {
+                $this->bentrok();
             }
 
-            if ($baris === null) {
-                // Klien yang mengirim versi padahal belum ada barisnya
-                // memegang salinan dari baris yang sudah dihapus - keadaan
-                // yang tidak bisa terjadi lewat UI, dan karenanya ditolak
-                // daripada ditebak.
-                if ($versi !== null && $versi !== 0) {
+            try {
+                $hasil = StudentAnswer::create([
+                    'school_id' => $attempt->school_id,
+                    'attempt_question_id' => $butir->id,
+                    'answer_json' => $bersih,
+                    'saved_at' => now(),
+                    'version' => 1,
+                    'ditandai' => $ditandai ?? false,
+                    // is_correct dan score_awarded sengaja TIDAK diisi:
+                    // null berarti "belum dinilai", dan penilaian otomatis
+                    // adalah Fase 8. Menulisnya sekarang berarti menjawab
+                    // pertanyaan yang belum boleh dijawab.
+                ]);
+
+                Cache::forget("attempt_progres:{$attempt->id}");
+
+                return $hasil;
+            } catch (UniqueConstraintViolationException) {
+                if ($versi !== null) {
                     $this->bentrok();
                 }
+            }
+        }
 
-                try {
-                    return StudentAnswer::create([
-                        'school_id' => $attempt->school_id,
-                        'attempt_question_id' => $butir->id,
-                        'answer_json' => $this->bersihkan($isi),
-                        'saved_at' => now(),
-                        'version' => 1,
-                        'ditandai' => $ditandai ?? false,
-                        // is_correct dan score_awarded sengaja TIDAK diisi:
-                        // null berarti "belum dinilai", dan penilaian otomatis
-                        // adalah Fase 8. Menulisnya sekarang berarti menjawab
-                        // pertanyaan yang belum boleh dijawab.
-                    ]);
-                } catch (UniqueConstraintViolationException) {
-                    if ($versi !== null) {
-                        $this->bentrok();
-                    }
+        // Baris dipastikan sudah ada, sehingga `lockForUpdate()` pada indeks unik
+        // `(school_id, attempt_question_id)` hanya memasang Record Lock (tanpa Gap Lock).
+        $hasil = DB::transaction(function () use ($attempt, $butir, $bersih, $versi, $ditandai) {
+            $baris = StudentAnswer::query()
+                ->where('school_id', $attempt->school_id)
+                ->where('attempt_question_id', $butir->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-                    $baris = StudentAnswer::query()
-                        ->where('attempt_question_id', $butir->id)
-                        ->lockForUpdate()
-                        ->firstOrFail();
-                }
+            if ($attempt->status !== ExamAttempt::STATUS_BERJALAN) {
+                return $baris;
             }
 
             if ($versi !== null && $versi !== $baris->version) {
@@ -126,14 +137,14 @@ class JawabanService
             }
 
             $baris->forceFill([
-                'answer_json' => $this->bersihkan($isi),
+                'answer_json' => $bersih,
                 'saved_at' => now(),
                 'version' => $baris->version + 1,
                 'ditandai' => $ditandai ?? $baris->ditandai,
             ])->save();
 
             return $baris;
-        }, 3);
+        }, 5);
 
         Cache::forget("attempt_progres:{$attempt->id}");
 
@@ -152,34 +163,41 @@ class JawabanService
     {
         $this->pastikanMilikAttempt($attempt, $butir);
 
+        $ada = StudentAnswer::query()
+            ->where('school_id', $attempt->school_id)
+            ->where('attempt_question_id', $butir->id)
+            ->first();
+
+        if ($ada === null) {
+            try {
+                $hasil = StudentAnswer::create([
+                    'school_id' => $attempt->school_id,
+                    'attempt_question_id' => $butir->id,
+                    'answer_json' => null,
+                    'saved_at' => now(),
+                    'version' => 1,
+                    'ditandai' => $ditandai,
+                ]);
+
+                Cache::forget("attempt_progres:{$attempt->id}");
+
+                return $hasil;
+            } catch (UniqueConstraintViolationException) {
+                // Lanjut ke pembaruan di bawah jika baris baru saja dibuat permintaan lain.
+            }
+        }
+
         $hasil = DB::transaction(function () use ($attempt, $butir, $ditandai) {
             $baris = StudentAnswer::query()
+                ->where('school_id', $attempt->school_id)
                 ->where('attempt_question_id', $butir->id)
                 ->lockForUpdate()
-                ->first();
-
-            if ($baris === null) {
-                try {
-                    return StudentAnswer::create([
-                        'school_id' => $attempt->school_id,
-                        'attempt_question_id' => $butir->id,
-                        'answer_json' => null,
-                        'saved_at' => now(),
-                        'version' => 1,
-                        'ditandai' => $ditandai,
-                    ]);
-                } catch (UniqueConstraintViolationException) {
-                    $baris = StudentAnswer::query()
-                        ->where('attempt_question_id', $butir->id)
-                        ->lockForUpdate()
-                        ->firstOrFail();
-                }
-            }
+                ->firstOrFail();
 
             $baris->forceFill(['ditandai' => $ditandai])->save();
 
             return $baris;
-        }, 3);
+        }, 5);
 
         Cache::forget("attempt_progres:{$attempt->id}");
 
