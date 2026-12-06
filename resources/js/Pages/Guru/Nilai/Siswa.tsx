@@ -465,7 +465,10 @@ function ButirSoal({ butir: b }: { butir: Butir }) {
             </div>
 
             {b.soal && (
-                <p className="mt-1.5 text-sm leading-relaxed text-ink">{b.soal}</p>
+                <div
+                    className="prose prose-sm mt-1.5 max-w-none leading-relaxed text-ink"
+                    dangerouslySetInnerHTML={{ __html: b.soal }}
+                />
             )}
 
             {Object.keys(b.opsi).length > 0 && (
@@ -489,7 +492,10 @@ function ButirSoal({ butir: b }: { butir: Butir }) {
                                 <span className="font-mono text-[11px] text-ink-3">
                                     {kunci}
                                 </span>
-                                <span className="min-w-0 flex-1">{teks}</span>
+                                <span
+                                    className="min-w-0 flex-1"
+                                    dangerouslySetInnerHTML={{ __html: teks }}
+                                />
                                 {dipilih && (
                                     <span className="shrink-0 text-[11px] text-ink-3">
                                         dijawab
