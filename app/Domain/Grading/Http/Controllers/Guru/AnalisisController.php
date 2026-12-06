@@ -21,8 +21,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -123,10 +123,14 @@ class AnalisisController
             ? array_values(array_intersect($kelasDiampuIds, [(int) $kelas]))
             : $kelasDiampuIds;
 
+        $hanyaKemiripan = $request->header('X-Inertia-Partial-Data') === 'kemiripan_kursi'
+            && $request->header('X-Inertia-Partial-Component') === 'Guru/Analisis/Ujian';
+
         return Inertia::render('Guru/Analisis/Ujian', [
-            ...$this->siapkanDataUjian($ujian, $kelasDipilihIds),
-            'filter' => ['kelas' => $kelas],
-            'kelas' => AmpuanKelasGuru::opsiKelasUjian((int) $guru->id, $ujian),
+            ...($hanyaKemiripan ? [] : $this->siapkanDataUjian($ujian, $kelasDipilihIds)),
+            'kemiripan_kursi' => Inertia::optional(fn () => $this->siapkanKemiripan($ujian, $kelasDipilihIds)),
+            'filter' => fn () => ['kelas' => $kelas],
+            'kelas' => fn () => AmpuanKelasGuru::opsiKelasUjian((int) $guru->id, $ujian),
         ]);
     }
 
@@ -145,6 +149,7 @@ class AnalisisController
             : $kelasDiampuIds;
 
         $data = $this->siapkanDataUjian($ujian, $kelasDipilihIds);
+        $kemiripan = $this->siapkanKemiripan($ujian, $kelasDipilihIds);
         $sekolah = KopSekolah::dari($guru->school);
 
         $namaBerkas = 'analisis-'.str($ujian->code ?: $ujian->title)->slug().'.pdf';
@@ -153,7 +158,7 @@ class AnalisisController
             'sekolah' => $sekolah,
             'ujian' => $data['ujian'],
             'baris' => $data['baris'],
-            'kemiripan' => $data['kemiripan_kursi'],
+            'kemiripan' => $kemiripan,
         ])->setPaper('a4', 'landscape')->download($namaBerkas);
     }
 
@@ -166,7 +171,7 @@ class AnalisisController
         $sortedKelas = $kelasDipilihIds;
         sort($sortedKelas);
         $versi = (int) Cache::get("analisis_ujian_ver:{$ujian->id}", 1);
-        $kunciCache = "analisis_ujian:{$ujian->id}:v{$versi}:".md5(implode(',', $sortedKelas));
+        $kunciCache = "analisis_ujian_v2:{$ujian->id}:v{$versi}:".md5(implode(',', $sortedKelas));
 
         $tersimpan = Cache::get($kunciCache);
 
@@ -181,6 +186,22 @@ class AnalisisController
         }
 
         return $data;
+    }
+
+    /**
+     * @param  array<int, int>  $kelasDipilihIds
+     * @return array<int, array<string, mixed>>
+     */
+    private function siapkanKemiripan(Exam $ujian, array $kelasDipilihIds): array
+    {
+        $sortedKelas = $kelasDipilihIds;
+        sort($sortedKelas);
+        $versi = (int) Cache::get("analisis_ujian_ver:{$ujian->id}", 1);
+        $kunciCache = "analisis_kemiripan_v2:{$ujian->id}:v{$versi}:".md5(implode(',', $sortedKelas));
+
+        return Cache::remember($kunciCache, now()->addMinutes(10), function () use ($ujian, $kelasDipilihIds): array {
+            return $this->kemiripan->untukUjian($ujian->id, $kelasDipilihIds);
+        });
     }
 
     /**
@@ -207,72 +228,14 @@ class AnalisisController
 
         $hasilKelas = $this->analisis->analisisUntukKelas($ujian->id, $kelasDipilihIds, $soalDaftar);
         $analisis = $hasilKelas['analisis'];
-        $attemptIds = $hasilKelas['attempt_ids'];
-
-        $butirIds = $soalDaftar->pluck('id')->all();
-        $durasiPerButir = [];
-        $opsiTerpilihPerButir = [];
-
-        if ($attemptIds !== [] && $butirIds !== []) {
-            $durasiPerButir = DB::table('attempt_questions')
-                ->whereIn('exam_question_id', $butirIds)
-                ->whereIn('exam_attempt_id', $attemptIds)
-                ->where('durasi_detik', '>', 0)
-                ->selectRaw('exam_question_id, ROUND(AVG(durasi_detik)) as rata_durasi')
-                ->groupBy('exam_question_id')
-                ->pluck('rata_durasi', 'exam_question_id')
-                ->all();
-
-            $pgIds = $soalDaftar
-                ->filter(fn (ExamQuestion $b) => $b->jenis->value === 'pilihan_ganda')
-                ->pluck('id')
-                ->all();
-
-            if ($pgIds !== []) {
-                $driver = DB::connection()->getDriverName();
-
-                if ($driver === 'mysql' || $driver === 'mariadb') {
-                    $opsiRows = DB::table('attempt_questions as aq')
-                        ->join('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
-                        ->whereIn('aq.exam_question_id', $pgIds)
-                        ->whereIn('aq.exam_attempt_id', $attemptIds)
-                        ->whereNotNull('sa.answer_json')
-                        ->selectRaw("DISTINCT aq.exam_question_id, JSON_UNQUOTE(JSON_EXTRACT(sa.answer_json, '$.opsi[0]')) as dipilih")
-                        ->get();
-
-                    foreach ($opsiRows as $row) {
-                        if ($row->dipilih !== null && $row->dipilih !== '' && $row->dipilih !== 'null') {
-                            $opsiTerpilihPerButir[(int) $row->exam_question_id][(string) $row->dipilih] = true;
-                        }
-                    }
-                } else {
-                    $opsiCursor = DB::table('attempt_questions as aq')
-                        ->join('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
-                        ->whereIn('aq.exam_question_id', $pgIds)
-                        ->whereIn('aq.exam_attempt_id', $attemptIds)
-                        ->whereNotNull('sa.answer_json')
-                        ->select(['aq.exam_question_id', 'sa.answer_json'])
-                        ->cursor();
-
-                    foreach ($opsiCursor as $row) {
-                        $json = is_string($row->answer_json)
-                            ? json_decode($row->answer_json, true)
-                            : $row->answer_json;
-                        $dipilih = $json['opsi'][0] ?? null;
-
-                        if ($dipilih !== null && $dipilih !== '') {
-                            $opsiTerpilihPerButir[(int) $row->exam_question_id][(string) $dipilih] = true;
-                        }
-                    }
-                }
-            }
-        }
+        $durasiPerButir = $hasilKelas['rata_durasi'];
+        $opsiTerpilihPerButir = $hasilKelas['opsi_terpilih'];
 
         $ringkas = new RingkasJawaban;
 
         $baris = $soalDaftar->map(function (ExamQuestion $butir) use ($analisis, $durasiPerButir, $opsiTerpilihPerButir, $ringkas) {
             $a = $analisis->get($butir->id);
-            $rataDurasi = isset($durasiPerButir[$butir->id]) ? (int) $durasiPerButir[$butir->id] : null;
+            $rataDurasi = $durasiPerButir[$butir->id] ?? null;
 
             $opsiMati = [];
             $terpilih = $opsiTerpilihPerButir[$butir->id] ?? [];
@@ -300,12 +263,14 @@ class AnalisisController
 
             $dayaBeda = $a['discrimination'] ?? null;
             $kunciRingkas = $ringkas->kunci($butir->jenis, $butir->kunci_json, $butir->butir_json);
+            $teksSoal = $this->teksSoal($butir->soal_json);
 
             return [
                 'butir_id' => $butir->id,
                 'nomor' => $butir->position,
                 'judul' => $butir->judul,
-                'soal' => $this->teksSoal($butir->soal_json),
+                'ringkas' => $this->ringkasSoal($teksSoal),
+                'soal' => $teksSoal,
                 'opsi' => $this->opsiSoal($butir->opsi_json),
                 'kunci' => $this->formatKunciTeks($kunciRingkas),
                 'kunci_opsi' => $kunciRingkas['dipilih'] ?? [],
@@ -344,7 +309,6 @@ class AnalisisController
             ],
             'baris' => $baris->all(),
             'ada_analisis' => $analisis->isNotEmpty(),
-            'kemiripan_kursi' => $this->kemiripan->untukUjian($ujian->id, $kelasDipilihIds),
             'ambang' => [
                 'mudah' => QuestionAnalysis::MUDAH_DI_ATAS,
                 'sulit' => QuestionAnalysis::SULIT_DI_BAWAH,
@@ -468,6 +432,18 @@ class AnalisisController
         $teks = $isi['teks'] ?? null;
 
         return is_string($teks) && trim($teks) !== '' ? trim($teks) : null;
+    }
+
+    private function ringkasSoal(?string $html): ?string
+    {
+        if ($html === null) {
+            return null;
+        }
+
+        $polos = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $bersih = trim((string) preg_replace('/\s+/u', ' ', $polos));
+
+        return $bersih === '' ? null : Str::limit($bersih, 180);
     }
 
     /**

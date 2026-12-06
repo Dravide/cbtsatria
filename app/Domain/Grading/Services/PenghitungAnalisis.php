@@ -72,8 +72,10 @@ class PenghitungAnalisis
             return 0;
         }
 
-        $peringkat = $this->susunPeringkat($examId);
-        $hasil = $this->hitungDataButir($butir, $peringkat);
+        $schoolId = (int) $butir->first()->school_id;
+        $peringkat = $this->susunPeringkat($schoolId, $examId);
+        $dataHitung = $this->hitungDataButir($butir, $peringkat);
+        $hasil = $dataHitung['analisis'];
 
         $hasilHitung = DB::transaction(function () use ($butir, $hasil) {
             foreach ($butir as $satu) {
@@ -102,13 +104,15 @@ class PenghitungAnalisis
             return $butir->count();
         });
 
-        Cache::increment("analisis_ujian_ver:{$examId}");
+        $versiBaru = ((int) Cache::get("analisis_ujian_ver:{$examId}", 1)) + 1;
+        Cache::forever("analisis_ujian_ver:{$examId}", $versiBaru);
 
         return $hasilHitung;
     }
 
     /**
-     * Hitung analisis butir secara terisolasi hanya untuk kelas-kelas tertentu.
+     * Hitung analisis butir beserta telemetri durasi & opsi terpilih dalam satu kali jalan
+     * secara terisolasi hanya untuk kelas-kelas tertentu.
      *
      * @param  array<int, int>  $classIds
      * @param  Collection<int, ExamQuestion>|null  $butir
@@ -121,13 +125,20 @@ class PenghitungAnalisis
      *         verdict: string,
      *         nada: string
      *     }>,
-     *     attempt_ids: array<int, int>
+     *     attempt_ids: array<int, int>,
+     *     rata_durasi: array<int, int>,
+     *     opsi_terpilih: array<int, array<string, bool>>
      * }
      */
     public function analisisUntukKelas(int $examId, array $classIds, ?Collection $butir = null): array
     {
         if ($classIds === []) {
-            return ['analisis' => collect(), 'attempt_ids' => []];
+            return [
+                'analisis' => collect(),
+                'attempt_ids' => [],
+                'rata_durasi' => [],
+                'opsi_terpilih' => [],
+            ];
         }
 
         $butir ??= ExamQuestion::query()
@@ -136,18 +147,33 @@ class PenghitungAnalisis
             ->get();
 
         if ($butir->isEmpty()) {
-            return ['analisis' => collect(), 'attempt_ids' => []];
+            return [
+                'analisis' => collect(),
+                'attempt_ids' => [],
+                'rata_durasi' => [],
+                'opsi_terpilih' => [],
+            ];
         }
 
-        $peringkat = $this->susunPeringkat($examId, $classIds);
+        $schoolId = (int) $butir->first()->school_id;
+        $peringkat = $this->susunPeringkat($schoolId, $examId, $classIds);
 
         if ($peringkat->isEmpty()) {
-            return ['analisis' => collect(), 'attempt_ids' => []];
+            return [
+                'analisis' => collect(),
+                'attempt_ids' => [],
+                'rata_durasi' => [],
+                'opsi_terpilih' => [],
+            ];
         }
 
+        $dataHitung = $this->hitungDataButir($butir, $peringkat, true);
+
         return [
-            'analisis' => $this->hitungDataButir($butir, $peringkat),
+            'analisis' => $dataHitung['analisis'],
             'attempt_ids' => $peringkat->pluck('exam_attempt_id')->map(fn ($id) => (int) $id)->all(),
+            'rata_durasi' => $dataHitung['rata_durasi'],
+            'opsi_terpilih' => $dataHitung['opsi_terpilih'],
         ];
     }
 
@@ -155,14 +181,21 @@ class PenghitungAnalisis
      * @param  array<int, int>|null  $classIds
      * @return Collection<int, ExamResult>
      */
-    private function susunPeringkat(int $examId, ?array $classIds = null): Collection
+    private function susunPeringkat(int $schoolId, int $examId, ?array $classIds = null): Collection
     {
-        // Nilai setiap attempt, diurutkan. `exam_results` sudah menyimpan
-        // persentasenya, jadi tabel inilah sumber urutannya - bukan hitungan
-        // ulang yang bisa berbeda dari yang dilihat Guru di plate 07.
-        $kueri = ExamResult::query()
-            ->join('exam_attempts as a', 'a.id', '=', 'exam_results.exam_attempt_id')
-            ->join('exam_participants as p', 'p.id', '=', 'a.exam_participant_id')
+        // Mulai dari `exam_participants (school_id, exam_id)` agar seluruh JOIN
+        // menembak composite unique index B-Tree bertumpu `school_id`.
+        $kueri = ExamResult::withoutGlobalScopes()
+            ->from('exam_participants as p')
+            ->join('exam_attempts as a', function ($join): void {
+                $join->on('a.school_id', '=', 'p.school_id')
+                    ->on('a.exam_participant_id', '=', 'p.id');
+            })
+            ->join('exam_results as er', function ($join): void {
+                $join->on('er.school_id', '=', 'a.school_id')
+                    ->on('er.exam_attempt_id', '=', 'a.id');
+            })
+            ->where('p.school_id', $schoolId)
             ->where('p.exam_id', $examId)
             ->whereIn('a.status', [
                 ExamAttempt::STATUS_DIKIRIM,
@@ -171,15 +204,17 @@ class PenghitungAnalisis
             ]);
 
         if ($classIds !== null) {
-            $kueri->join('event_participants as ep', 'ep.id', '=', 'p.event_participant_id')
-                ->whereIn('ep.class_id', $classIds);
+            $kueri->join('event_participants as ep', function ($join): void {
+                $join->on('ep.school_id', '=', 'p.school_id')
+                    ->on('ep.id', '=', 'p.event_participant_id');
+            })->whereIn('ep.class_id', $classIds);
         }
 
         return $kueri
-            ->orderByDesc('exam_results.final_percentage')
+            ->orderByDesc('er.final_percentage')
             ->select([
-                'exam_results.exam_attempt_id',
-                'exam_results.final_percentage',
+                'er.exam_attempt_id',
+                'er.final_percentage',
             ])
             ->get();
     }
@@ -187,33 +222,59 @@ class PenghitungAnalisis
     /**
      * @param  Collection<int, ExamQuestion>  $butir
      * @param  Collection<int, ExamResult>  $peringkat
-     * @return Collection<int, array{
-     *     answered_count: int,
-     *     correct_count: int,
-     *     percent_correct: float,
-     *     discrimination: float|null,
-     *     verdict: string,
-     *     nada: string
-     * }>
+     * @return array{
+     *     analisis: Collection<int, array{
+     *         answered_count: int,
+     *         correct_count: int,
+     *         percent_correct: float,
+     *         discrimination: float|null,
+     *         verdict: string,
+     *         nada: string
+     *     }>,
+     *     rata_durasi: array<int, int>,
+     *     opsi_terpilih: array<int, array<string, bool>>
+     * }
      */
-    private function hitungDataButir(Collection $butir, Collection $peringkat): Collection
-    {
+    private function hitungDataButir(
+        Collection $butir,
+        Collection $peringkat,
+        bool $sertakanTelemetri = false,
+    ): array {
         $jumlahAttempt = $peringkat->count();
         $kelompok = $this->susunKelompok($peringkat);
+        $schoolId = (int) ($butir->first()?->school_id ?? 0);
         $butirIds = $butir->pluck('id')->all();
         $attemptIds = $peringkat->pluck('exam_attempt_id')->all();
 
-        // Streaming kueri ringan tanpa hidrasi model Eloquent untuk mencegah kehabisan memori.
-        $jawabanPerButir = [];
+        $pgLookup = [];
+        if ($sertakanTelemetri) {
+            foreach ($butir as $b) {
+                if ($b->jenis->value === 'pilihan_ganda') {
+                    $pgLookup[(int) $b->id] = true;
+                }
+            }
+        }
 
-        if ($butirIds !== [] && $attemptIds !== []) {
+        // Satu kali pembacaan berindeks (`school_id` wajib disertakan agar
+        // `attempt_soal_unik` dan `jawaban_unik` terpakai penuh oleh MySQL).
+        $jawabanPerButir = [];
+        $durasiJumlah = [];
+        $durasiCacah = [];
+        $opsiTerpilih = [];
+
+        if ($schoolId > 0 && $butirIds !== [] && $attemptIds !== []) {
             $barisCursor = DB::table('attempt_questions as aq')
-                ->leftJoin('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
-                ->whereIn('aq.exam_question_id', $butirIds)
+                ->leftJoin('student_answers as sa', function ($join): void {
+                    $join->on('sa.school_id', '=', 'aq.school_id')
+                        ->on('sa.attempt_question_id', '=', 'aq.id');
+                })
+                ->where('aq.school_id', $schoolId)
                 ->whereIn('aq.exam_attempt_id', $attemptIds)
+                ->whereIn('aq.exam_question_id', $butirIds)
                 ->select([
                     'aq.exam_question_id',
                     'aq.exam_attempt_id',
+                    'aq.durasi_detik',
                     'sa.id as answer_id',
                     'sa.is_correct',
                     'sa.answer_json',
@@ -221,7 +282,10 @@ class PenghitungAnalisis
                 ->cursor();
 
             foreach ($barisCursor as $row) {
+                $qid = (int) $row->exam_question_id;
+                $aid = (int) $row->exam_attempt_id;
                 $terjawab = true;
+                $isi = null;
 
                 if ($row->answer_id !== null) {
                     $isi = is_string($row->answer_json)
@@ -230,11 +294,31 @@ class PenghitungAnalisis
                     $terjawab = StudentAnswer::isiTerjawab($isi);
                 }
 
-                $jawabanPerButir[(int) $row->exam_question_id][(int) $row->exam_attempt_id] = [
+                $jawabanPerButir[$qid][$aid] = [
                     'terjawab' => $terjawab,
                     'benar' => (bool) $row->is_correct,
                 ];
+
+                if ($sertakanTelemetri) {
+                    $durasi = (int) ($row->durasi_detik ?? 0);
+                    if ($durasi > 0) {
+                        $durasiJumlah[$qid] = ($durasiJumlah[$qid] ?? 0) + $durasi;
+                        $durasiCacah[$qid] = ($durasiCacah[$qid] ?? 0) + 1;
+                    }
+
+                    if (isset($pgLookup[$qid]) && is_array($isi)) {
+                        $dipilih = $isi['opsi'][0] ?? null;
+                        if ($dipilih !== null && $dipilih !== '') {
+                            $opsiTerpilih[$qid][(string) $dipilih] = true;
+                        }
+                    }
+                }
             }
+        }
+
+        $rataDurasi = [];
+        foreach ($durasiJumlah as $qid => $total) {
+            $rataDurasi[$qid] = (int) round($total / $durasiCacah[$qid]);
         }
 
         $hasil = collect();
@@ -252,7 +336,11 @@ class PenghitungAnalisis
             }
         }
 
-        return $hasil;
+        return [
+            'analisis' => $hasil,
+            'rata_durasi' => $rataDurasi,
+            'opsi_terpilih' => $opsiTerpilih,
+        ];
     }
 
     /**

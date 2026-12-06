@@ -29,6 +29,7 @@ type Baris = {
     butir_id: number;
     nomor: number;
     judul: string | null;
+    ringkas?: string | null;
     soal?: string | null;
     opsi?: Record<string, string>;
     kunci?: string | null;
@@ -86,7 +87,7 @@ export default function AnalisisUjian({
     ujian,
     baris,
     ada_analisis,
-    kemiripan_kursi = [],
+    kemiripan_kursi,
     ambang,
     filter = { kelas: '' },
     kelas = [],
@@ -94,13 +95,26 @@ export default function AnalisisUjian({
     const [kirim, setKirim] = useState(false);
     const [butirTerpilih, setButirTerpilih] = useState<Baris | null>(null);
     const [modalKemiripan, setModalKemiripan] = useState(false);
+    const [memuatKemiripan, setMemuatKemiripan] = useState(false);
 
     const pilihKelas = (nilai: string | null) => {
         router.get(
             `/guru/analisis/${ujian.id}`,
             nilai ? { kelas: nilai } : {},
-            { preserveState: true, preserveScroll: true, replace: true },
+            { preserveScroll: true, replace: true },
         );
+    };
+
+    const bukaKemiripan = () => {
+        setModalKemiripan(true);
+
+        if (kemiripan_kursi === undefined && !memuatKemiripan) {
+            setMemuatKemiripan(true);
+            router.reload({
+                only: ['kemiripan_kursi'],
+                onFinish: () => setMemuatKemiripan(false),
+            });
+        }
     };
 
     const urlUnduh = filter.kelas
@@ -140,9 +154,11 @@ export default function AnalisisUjian({
             aksi={
                 <>
                     <span className="self-center text-[11px] text-ink-3">setelah ujian</span>
-                    {kemiripan_kursi.length > 0 && (
-                        <Tombol nada="sek" onClick={() => setModalKemiripan(true)}>
-                            Korelasi Kursi ({kemiripan_kursi.length})
+                    {ada_analisis && (
+                        <Tombol nada="sek" onClick={bukaKemiripan}>
+                            {kemiripan_kursi !== undefined
+                                ? `Korelasi Kursi (${kemiripan_kursi.length})`
+                                : 'Korelasi Kursi'}
                         </Tombol>
                     )}
                     <a
@@ -184,77 +200,6 @@ export default function AnalisisUjian({
                             labelKosong="Semua kelas yang diampu"
                             placeholder="Semua kelas yang diampu"
                         />
-
-            <Modal
-                judul={
-                    butirTerpilih
-                        ? `Detail Soal No. ${butirTerpilih.nomor} · ${butirTerpilih.jenis_label}`
-                        : 'Detail Soal'
-                }
-                terbuka={butirTerpilih !== null}
-                padaTutup={() => setButirTerpilih(null)}
-            >
-                {butirTerpilih && (
-                    <div className="space-y-3 text-sm text-ink">
-                        {butirTerpilih.soal ? (
-                            <div
-                                className="prose prose-sm max-w-none text-ink"
-                                dangerouslySetInnerHTML={{ __html: butirTerpilih.soal }}
-                            />
-                        ) : (
-                            <p className="text-ink-3">Teks soal tidak tersedia.</p>
-                        )}
-
-                        {butirTerpilih.opsi && Object.keys(butirTerpilih.opsi).length > 0 && (
-                            <div className="space-y-1 rounded-wf border border-line bg-surface-2/40 p-2.5 text-xs">
-                                {Object.entries(butirTerpilih.opsi).map(([k, v]) => {
-                                    const adalahKunci =
-                                        (butirTerpilih.kunci_opsi ?? []).includes(k) ||
-                                        butirTerpilih.kunci === k;
-
-                                    return (
-                                        <div
-                                            key={k}
-                                            className={`flex gap-2 rounded px-2 py-1 ${
-                                                adalahKunci
-                                                    ? 'bg-ok-bg font-medium text-ok'
-                                                    : 'text-ink-2'
-                                            }`}
-                                        >
-                                            <span className="font-mono font-semibold">{k}.</span>
-                                            <span
-                                                className="min-w-0 flex-1"
-                                                dangerouslySetInnerHTML={{ __html: v }}
-                                            />
-                                            {adalahKunci && (
-                                                <span className="shrink-0 text-[10px] font-semibold uppercase">
-                                                    Kunci
-                                                </span>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        )}
-
-                        {butirTerpilih.kunci && (
-                            <p className="text-xs text-ink-2">
-                                Kunci jawaban:{' '}
-                                <strong className="font-mono text-ink">
-                                    {butirTerpilih.kunci}
-                                </strong>
-                            </p>
-                        )}
-
-                        {butirTerpilih.penjelasan && (
-                            <div className="rounded-wf border border-line bg-surface-2/60 p-2.5 text-xs leading-relaxed text-ink-2">
-                                <strong className="text-ink">Analisis putusan: </strong>
-                                {butirTerpilih.penjelasan}
-                            </div>
-                        )}
-                    </div>
-                )}
-            </Modal>
                     </div>
                 )}
             </div>
@@ -304,42 +249,38 @@ export default function AnalisisUjian({
                     },
                     {
                         judul: 'Soal',
-                        render: (b) => {
-                            const ringkas = b.soal ? stripHtml(b.soal) : null;
-
-                            return (
-                                <div className="min-w-0 max-w-md space-y-1">
-                                    <p className="line-clamp-2 text-sm text-ink">
-                                        {ringkas || b.judul || 'Tanpa teks soal'}
-                                    </p>
-                                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
-                                        <span>
-                                            {b.jenis_label} · bobot {b.bobot}
+                        render: (b) => (
+                            <div className="min-w-0 max-w-md space-y-1">
+                                <p className="line-clamp-2 text-sm text-ink">
+                                    {b.ringkas || b.judul || 'Tanpa teks soal'}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
+                                    <span>
+                                        {b.jenis_label} · bobot {b.bobot}
+                                    </span>
+                                    {b.kunci && (
+                                        <span className="font-mono text-ink-2">
+                                            Kunci: {b.kunci}
                                         </span>
-                                        {b.kunci && (
-                                            <span className="font-mono text-ink-2">
-                                                Kunci: {b.kunci}
-                                            </span>
-                                        )}
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setButirTerpilih(
-                                                    butirTerpilih?.butir_id === b.butir_id
-                                                        ? null
-                                                        : b,
-                                                )
-                                            }
-                                            className="font-medium text-accent hover:underline"
-                                        >
-                                            {butirTerpilih?.butir_id === b.butir_id
-                                                ? 'Tutup soal'
-                                                : 'Lihat soal'}
-                                        </button>
-                                    </div>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setButirTerpilih(
+                                                butirTerpilih?.butir_id === b.butir_id
+                                                    ? null
+                                                    : b,
+                                            )
+                                        }
+                                        className="font-medium text-accent hover:underline"
+                                    >
+                                        {butirTerpilih?.butir_id === b.butir_id
+                                            ? 'Tutup soal'
+                                            : 'Lihat soal'}
+                                    </button>
                                 </div>
-                            );
-                        },
+                            </div>
+                        ),
                     },
                     {
                         judul: 'Dijawab',
@@ -503,20 +444,31 @@ export default function AnalisisUjian({
                 <p className="text-xs text-ink-3">
                     Pasangan kursi bersebelahan dengan minimal 3 jawaban salah yang identik.
                 </p>
-                <div className="mt-3 max-h-96 space-y-1.5 overflow-y-auto">
-                    {kemiripan_kursi.map((k, i) => (
-                        <div
-                            key={`${k.ruang}-${k.kursi_a}-${k.kursi_b}-${i}`}
-                            className="flex items-center justify-between gap-2 rounded-wf border border-line bg-surface-2 px-2.5 py-1.5 text-xs"
-                        >
-                            <span>
-                                <strong className="font-mono">{k.ruang}</strong> · Kursi{' '}
-                                {k.kursi_a} ({k.nama_a}) &amp; Kursi {k.kursi_b} ({k.nama_b})
-                            </span>
-                            <Chip nada="warn">{k.salah_sama} salah identik</Chip>
-                        </div>
-                    ))}
-                </div>
+                {memuatKemiripan || kemiripan_kursi === undefined ? (
+                    <p className="mt-3 py-4 text-center text-xs text-ink-3">
+                        Memeriksa korelasi kursi…
+                    </p>
+                ) : kemiripan_kursi.length === 0 ? (
+                    <p className="mt-3 py-4 text-center text-xs text-ink-3">
+                        Tidak ditemukan pasangan kursi bersebelahan dengan minimal 3 jawaban salah
+                        identik.
+                    </p>
+                ) : (
+                    <div className="mt-3 max-h-96 space-y-1.5 overflow-y-auto">
+                        {kemiripan_kursi.map((k, i) => (
+                            <div
+                                key={`${k.ruang}-${k.kursi_a}-${k.kursi_b}-${i}`}
+                                className="flex items-center justify-between gap-2 rounded-wf border border-line bg-surface-2 px-2.5 py-1.5 text-xs"
+                            >
+                                <span>
+                                    <strong className="font-mono">{k.ruang}</strong> · Kursi{' '}
+                                    {k.kursi_a} ({k.nama_a}) &amp; Kursi {k.kursi_b} ({k.nama_b})
+                                </span>
+                                <Chip nada="warn">{k.salah_sama} salah identik</Chip>
+                            </div>
+                        ))}
+                    </div>
+                )}
             </Modal>
 
             <div className="mt-4 rounded-wf border border-line bg-surface-2/40 p-3 text-[11px] leading-relaxed text-ink-2">
@@ -549,10 +501,6 @@ export default function AnalisisUjian({
             </div>
         </GuruLayout>
     );
-}
-
-function stripHtml(html: string): string {
-    return html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /**

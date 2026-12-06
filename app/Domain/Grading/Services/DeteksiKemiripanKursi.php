@@ -29,12 +29,15 @@ class DeteksiKemiripanKursi
         }
 
         $peserta = ExamParticipant::query()
-            ->where('exam_id', $examId)
-            ->whereNotNull('exam_session_room_id')
-            ->when($classIds !== null, fn ($q) => $q->whereHas(
-                'pesertaEvent',
-                fn ($sub) => $sub->whereIn('class_id', $classIds),
-            ))
+            ->where('exam_participants.exam_id', $examId)
+            ->whereNotNull('exam_participants.exam_session_room_id')
+            ->when($classIds !== null, function ($q) use ($classIds): void {
+                $q->join('event_participants as ep', function ($join): void {
+                    $join->on('ep.school_id', '=', 'exam_participants.school_id')
+                        ->on('ep.id', '=', 'exam_participants.event_participant_id');
+                })->whereIn('ep.class_id', $classIds);
+            })
+            ->select('exam_participants.*')
             ->with([
                 'student:id,name',
                 'room.eventRoom.room:id,code,name',
@@ -44,6 +47,8 @@ class DeteksiKemiripanKursi
         if ($peserta->count() < 2) {
             return [];
         }
+
+        $schoolId = (int) $peserta->first()->school_id;
 
         $attempt = ExamAttempt::query()
             ->whereIn('exam_participant_id', $peserta->pluck('id'))
@@ -59,10 +64,14 @@ class DeteksiKemiripanKursi
             return [];
         }
 
-        // Kumpulkan peta jawaban salah per attempt tanpa hidrasi model Eloquent.
+        // Kumpulkan peta jawaban salah per attempt menggunakan composite index bertumpu `school_id`.
         $salahPerAttempt = [];
         $cursor = DB::table('attempt_questions as aq')
-            ->join('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
+            ->join('student_answers as sa', function ($join): void {
+                $join->on('sa.school_id', '=', 'aq.school_id')
+                    ->on('sa.attempt_question_id', '=', 'aq.id');
+            })
+            ->where('aq.school_id', $schoolId)
             ->whereIn('aq.exam_attempt_id', $attemptIds)
             ->where('sa.is_correct', false)
             ->whereNotNull('sa.answer_json')
