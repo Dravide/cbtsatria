@@ -8,6 +8,7 @@ use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Grading\Models\ExamResult;
 use App\Domain\Grading\Models\QuestionAnalysis;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -74,7 +75,7 @@ class PenghitungAnalisis
         $peringkat = $this->susunPeringkat($examId);
         $hasil = $this->hitungDataButir($butir, $peringkat);
 
-        return DB::transaction(function () use ($butir, $hasil) {
+        $hasilHitung = DB::transaction(function () use ($butir, $hasil) {
             foreach ($butir as $satu) {
                 $baris = $hasil->get($satu->id);
 
@@ -100,6 +101,10 @@ class PenghitungAnalisis
 
             return $butir->count();
         });
+
+        Cache::increment("analisis_ujian_ver:{$examId}");
+
+        return $hasilHitung;
     }
 
     /**
@@ -155,23 +160,28 @@ class PenghitungAnalisis
         // Nilai setiap attempt, diurutkan. `exam_results` sudah menyimpan
         // persentasenya, jadi tabel inilah sumber urutannya - bukan hitungan
         // ulang yang bisa berbeda dari yang dilihat Guru di plate 07.
-        return ExamResult::query()
-            ->whereIn('exam_attempt_id', ExamAttempt::query()
-                ->whereHas('penempatan', function ($q) use ($examId, $classIds): void {
-                    $q->where('exam_id', $examId);
+        $kueri = ExamResult::query()
+            ->join('exam_attempts as a', 'a.id', '=', 'exam_results.exam_attempt_id')
+            ->join('exam_participants as p', 'p.id', '=', 'a.exam_participant_id')
+            ->where('p.exam_id', $examId)
+            ->whereIn('a.status', [
+                ExamAttempt::STATUS_DIKIRIM,
+                ExamAttempt::STATUS_KEDALUWARSA,
+                ExamAttempt::STATUS_DIKUNCI,
+            ]);
 
-                    if ($classIds !== null) {
-                        $q->whereHas('pesertaEvent', fn ($sub) => $sub->whereIn('class_id', $classIds));
-                    }
-                })
-                ->whereIn('status', [
-                    ExamAttempt::STATUS_DIKIRIM,
-                    ExamAttempt::STATUS_KEDALUWARSA,
-                    ExamAttempt::STATUS_DIKUNCI,
-                ])
-                ->select('id'))
-            ->orderByDesc('final_percentage')
-            ->get(['exam_attempt_id', 'final_percentage']);
+        if ($classIds !== null) {
+            $kueri->join('event_participants as ep', 'ep.id', '=', 'p.event_participant_id')
+                ->whereIn('ep.class_id', $classIds);
+        }
+
+        return $kueri
+            ->orderByDesc('exam_results.final_percentage')
+            ->select([
+                'exam_results.exam_attempt_id',
+                'exam_results.final_percentage',
+            ])
+            ->get();
     }
 
     /**

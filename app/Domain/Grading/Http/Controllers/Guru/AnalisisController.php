@@ -20,6 +20,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -162,6 +163,32 @@ class AnalisisController
      */
     private function siapkanDataUjian(Exam $ujian, array $kelasDipilihIds): array
     {
+        $sortedKelas = $kelasDipilihIds;
+        sort($sortedKelas);
+        $versi = (int) Cache::get("analisis_ujian_ver:{$ujian->id}", 1);
+        $kunciCache = "analisis_ujian:{$ujian->id}:v{$versi}:".md5(implode(',', $sortedKelas));
+
+        $tersimpan = Cache::get($kunciCache);
+
+        if (is_array($tersimpan)) {
+            return $tersimpan;
+        }
+
+        $data = $this->rakitDataUjian($ujian, $kelasDipilihIds);
+
+        if ($data['ada_analisis']) {
+            Cache::put($kunciCache, $data, now()->addMinutes(10));
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<int, int>  $kelasDipilihIds
+     * @return array<string, mixed>
+     */
+    private function rakitDataUjian(Exam $ujian, array $kelasDipilihIds): array
+    {
         $infoKelas = $kelasDipilihIds === []
             ? collect()
             : SchoolClass::query()
@@ -202,22 +229,40 @@ class AnalisisController
                 ->all();
 
             if ($pgIds !== []) {
-                $opsiCursor = DB::table('attempt_questions as aq')
-                    ->join('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
-                    ->whereIn('aq.exam_question_id', $pgIds)
-                    ->whereIn('aq.exam_attempt_id', $attemptIds)
-                    ->whereNotNull('sa.answer_json')
-                    ->select(['aq.exam_question_id', 'sa.answer_json'])
-                    ->cursor();
+                $driver = DB::connection()->getDriverName();
 
-                foreach ($opsiCursor as $row) {
-                    $json = is_string($row->answer_json)
-                        ? json_decode($row->answer_json, true)
-                        : $row->answer_json;
-                    $dipilih = $json['opsi'][0] ?? null;
+                if ($driver === 'mysql' || $driver === 'mariadb') {
+                    $opsiRows = DB::table('attempt_questions as aq')
+                        ->join('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
+                        ->whereIn('aq.exam_question_id', $pgIds)
+                        ->whereIn('aq.exam_attempt_id', $attemptIds)
+                        ->whereNotNull('sa.answer_json')
+                        ->selectRaw("DISTINCT aq.exam_question_id, JSON_UNQUOTE(JSON_EXTRACT(sa.answer_json, '$.opsi[0]')) as dipilih")
+                        ->get();
 
-                    if ($dipilih !== null && $dipilih !== '') {
-                        $opsiTerpilihPerButir[(int) $row->exam_question_id][(string) $dipilih] = true;
+                    foreach ($opsiRows as $row) {
+                        if ($row->dipilih !== null && $row->dipilih !== '' && $row->dipilih !== 'null') {
+                            $opsiTerpilihPerButir[(int) $row->exam_question_id][(string) $row->dipilih] = true;
+                        }
+                    }
+                } else {
+                    $opsiCursor = DB::table('attempt_questions as aq')
+                        ->join('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
+                        ->whereIn('aq.exam_question_id', $pgIds)
+                        ->whereIn('aq.exam_attempt_id', $attemptIds)
+                        ->whereNotNull('sa.answer_json')
+                        ->select(['aq.exam_question_id', 'sa.answer_json'])
+                        ->cursor();
+
+                    foreach ($opsiCursor as $row) {
+                        $json = is_string($row->answer_json)
+                            ? json_decode($row->answer_json, true)
+                            : $row->answer_json;
+                        $dipilih = $json['opsi'][0] ?? null;
+
+                        if ($dipilih !== null && $dipilih !== '') {
+                            $opsiTerpilihPerButir[(int) $row->exam_question_id][(string) $dipilih] = true;
+                        }
                     }
                 }
             }
