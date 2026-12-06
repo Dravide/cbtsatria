@@ -277,6 +277,7 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::post('/events/{event}/ujian/{ujian}/sesi/{sesi}/batal', [ExamJadwalController::class, 'batalSesi'])->name('events.sesi.batal');
     Route::post('/events/{event}/ujian/{ujian}/sesi/{sesi}/pindah-susulan', [ExamJadwalController::class, 'pindahSusulan'])->name('events.sesi.pindah-susulan');
     Route::post('/events/{event}/ujian/{ujian}/sesi/{sesi}/reset-susulan-tingkat', [ExamJadwalController::class, 'resetSusulanTingkat'])->name('events.sesi.reset-susulan-tingkat');
+    Route::post('/events/{event}/ujian/{ujian}/sesi/{sesi}/tempatkan-susulan', [ExamJadwalController::class, 'tempatkanSusulan'])->name('events.sesi.tempatkan-susulan');
     Route::delete('/events/{event}/ujian/{ujian}/sesi/{sesi}', [ExamJadwalController::class, 'hapusSesi'])->name('events.sesi.hapus');
 
     // Peta ruang berlaku untuk satu event; rute /sesi/{sesi} menerapkan peta event ke satu sesi sasaran.

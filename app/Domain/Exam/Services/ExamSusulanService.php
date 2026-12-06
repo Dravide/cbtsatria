@@ -48,7 +48,10 @@ use Illuminate\Support\Facades\DB;
  */
 class ExamSusulanService
 {
-    public function __construct(private readonly SesiService $sesi) {}
+    public function __construct(
+        private readonly SesiService $sesi,
+        private readonly PenempatanService $penempatan,
+    ) {}
 
     /**
      * Buat sesi susulan pada satu ujian.
@@ -170,6 +173,46 @@ class ExamSusulanService
 
             return ['dipindah' => $dipindah, 'direset' => $direset];
         });
+    }
+
+    /**
+     * Tempatkan seluruh peserta di sesi susulan ke ruang-ruang sesi tersebut
+     * secara berurutan per tingkat, kelas, dan nama (tidak diacak).
+     *
+     * @return array<int, int> Jumlah peserta per exam_session_room_id.
+     */
+    public function tempatkanPerKelas(Exam $ujian, ExamSession $sesi): array
+    {
+        if (! $sesi->susulan() || (int) $sesi->exam_id !== (int) $ujian->id) {
+            throw new DomainException('Sesi tujuan bukan sesi susulan pada ujian ini.');
+        }
+
+        $peserta = ExamParticipant::query()
+            ->where('exam_id', $ujian->id)
+            ->where('exam_session_id', $sesi->id)
+            ->where('status', ExamParticipant::STATUS_TERDAFTAR)
+            ->with(['pesertaEvent.kelas:id,grade_level,name', 'student:id,name'])
+            ->get();
+
+        if ($peserta->isEmpty()) {
+            throw new DomainException('Belum ada peserta pada sesi susulan ini.');
+        }
+
+        $antrean = $peserta->sort(function (ExamParticipant $a, ExamParticipant $b): int {
+            return [
+                (int) ($a->pesertaEvent?->kelas?->grade_level ?? 0),
+                (string) ($a->pesertaEvent?->kelas?->name ?? ''),
+                (string) ($a->student?->name ?? ''),
+                $a->id,
+            ] <=> [
+                (int) ($b->pesertaEvent?->kelas?->grade_level ?? 0),
+                (string) ($b->pesertaEvent?->kelas?->name ?? ''),
+                (string) ($b->student?->name ?? ''),
+                $b->id,
+            ];
+        })->values();
+
+        return $this->penempatan->sebarBerurutan($ujian, $sesi, $antrean);
     }
 
     /**

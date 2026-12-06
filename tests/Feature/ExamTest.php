@@ -2592,3 +2592,36 @@ it('menampilkan siswa yang dihadirkan pengawas tetapi belum mengerjakan sebagai 
     expect($item['status'])->toBe('hadir')
         ->and($item['status_label'])->toBe('Hadir (belum mengerjakan)');
 });
+
+it('menempatkan peserta sesi susulan berurutan per kelas tanpa diacak', function () {
+    $data = jadwalkan($this->event, $this->mapel, $this->admin);
+    $susulan = buatSesiSusulan($data['ujian'], $this->event);
+
+    $peserta = ExamParticipant::query()
+        ->where('exam_session_id', $data['sesi']->id)
+        ->orderBy('id')
+        ->take(2)
+        ->get();
+
+    foreach ($peserta as $p) {
+        tandaiPresensi($p, 'tidak_hadir');
+    }
+
+    app(ExamSusulanService::class)->pindahkan(
+        $data['ujian'],
+        $susulan,
+        $peserta->pluck('id')->all(),
+        'Susulan per kelas',
+    );
+
+    masukSebagai($this, $this->admin)
+        ->post("/admin/events/{$this->event->id}/ujian/{$data['ujian']->id}/sesi/{$susulan->id}/tempatkan-susulan")
+        ->assertSessionHas('sukses');
+
+    foreach ($peserta as $p) {
+        expect($p->refresh()->exam_session_room_id)->not->toBeNull()
+            ->and(AttendanceRecord::query()
+                ->where('exam_participant_id', $p->id)
+                ->value('attendance_status')?->value)->toBe('pending');
+    }
+});

@@ -956,6 +956,34 @@ function AksiLainnya({
                             >
                                 Reset &amp; pindah per tingkat
                             </button>
+                            <button
+                                type="button"
+                                role="menuitem"
+                                disabled={final || baris.peserta === 0}
+                                onClick={async () => {
+                                    setMenuTerbuka(false);
+
+                                    const ok = await konfirmasi({
+                                        judul: `Tempatkan ${baris.peserta} peserta ${baris.label} per kelas?`,
+                                        pesan: 'Peserta di sesi susulan ini akan diurutkan per kelas lalu nama (tanpa diacak) dan dimasukkan ke ruang yang dipilih pada sesi susulan.',
+                                        labelYa: 'Tempatkan sekarang',
+                                        labelTidak: 'Batal',
+                                    });
+
+                                    if (!ok) {
+                                        return;
+                                    }
+
+                                    router.post(
+                                        `${jalur}/ujian/${baris.ujian_id}/sesi/${baris.id}/tempatkan-susulan`,
+                                        {},
+                                        { preserveScroll: true },
+                                    );
+                                }}
+                                className="block w-full px-3 py-2 text-left text-xs text-ink-2 hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:text-ink-3/50"
+                            >
+                                Tempatkan ruang (per kelas)
+                            </button>
                         </>
                     )}
 

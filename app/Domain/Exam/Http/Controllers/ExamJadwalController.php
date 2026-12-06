@@ -691,6 +691,40 @@ class ExamJadwalController
         return back()->with('sukses', $pesan.'.');
     }
 
+    /** Tempatkan peserta sesi susulan ke ruangnya berurutan per kelas (tanpa kocokan acak). */
+    public function tempatkanSusulan(
+        SchoolEvent $event,
+        Exam $ujian,
+        ExamSession $sesi,
+        ExamSusulanService $susulan,
+        ActivityLogger $logger,
+    ): RedirectResponse {
+        Gate::authorize('update', $sesi);
+        $this->pastikanMilikEvent($ujian->event_id, $event);
+        $this->pastikanSesiMilikUjian($sesi->exam_id, $ujian);
+
+        try {
+            $perRuang = $susulan->tempatkanPerKelas($ujian, $sesi);
+        } catch (DomainException $e) {
+            return back()->with('galat', $e->getMessage());
+        }
+
+        $total = array_sum($perRuang);
+        $jumlahRuang = count(array_filter($perRuang, fn (int $n) => $n > 0));
+
+        $logger->log('Menempatkan peserta sesi susulan per kelas', $event, [
+            'ujian' => $ujian->code,
+            'sesi' => $sesi->label(),
+            'peserta' => $total,
+            'ruang' => $jumlahRuang,
+        ]);
+
+        return back()->with(
+            'sukses',
+            "{$total} peserta {$sesi->label()} ditempatkan berurutan per kelas ke {$jumlahRuang} ruang.",
+        );
+    }
+
     public function ubahSesi(
         Request $request,
         SchoolEvent $event,
