@@ -2546,3 +2546,18 @@ it('mereset pengerjaan dan memindahkan peserta per tingkat ke sesi susulan tanpa
     expect((int) $peserta9->refresh()->exam_session_id)->toBe((int) $data['sesi']->id)
         ->and($attempt9->refresh()->status)->toBe('dikirim');
 });
+
+it('tidak melaporkan benturan ruang untuk sesi susulan yang memakai ruang sama pada jam bersamaan', function () {
+    $data = jadwalkan($this->event, $this->mapel, $this->admin);
+    $susulan = buatSesiSusulan($data['ujian'], $this->event, $data['sesi']->access_opens_at->format('Y-m-d H:i:s'));
+
+    $susulan->forceFill([
+        'access_closes_at' => $data['sesi']->access_closes_at,
+        'hard_end_at' => $data['sesi']->hard_end_at,
+    ])->save();
+
+    $benturan = collect(app(KonflikJadwal::class)->periksa($this->event->refresh()))
+        ->where('jenis', 'benturan-ruang');
+
+    expect($benturan)->toBeEmpty();
+});

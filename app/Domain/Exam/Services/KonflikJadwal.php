@@ -270,6 +270,12 @@ class KonflikJadwal
                         continue;
                     }
 
+                    // Sesi susulan sengaja diizinkan memakai ruang yang sama (mis.
+                    // Media Center) secara bersamaan dengan sesi lain.
+                    if ($sesiA->susulan() || $sesiB->susulan()) {
+                        continue;
+                    }
+
                     // Aturan TINGKAT berlaku di sini juga - lihat
                     // `beririsanTingkat()`.
                     //
