@@ -41,6 +41,7 @@ type Baris = {
     nilai_terbit?: boolean;
     status: string;
     nada: string;
+    susulan?: boolean;
     /** Hanya dikirim untuk kartu utama jika sudah punya ruang; bentuk mengikuti `TempatUjianSiswa`. */
     tempat?: TempatUjian | null;
 };
@@ -102,6 +103,7 @@ export default function Jadwal({
         typeof navigator !== 'undefined' ? navigator.onLine : true,
     );
     const [tampilRiwayat, setTampilRiwayat] = useState(false);
+    const [tabUjian, setTabUjian] = useState<'utama' | 'susulan'>('utama');
     const [menyegarkan, setMenyegarkan] = useState(false);
 
     const segarkanJadwal = () => {
@@ -172,10 +174,12 @@ export default function Jadwal({
         };
     }, [utama?.peserta_id, utama?.boleh_mulai, utama?.terkunci, utama?.presensi.status]);
 
-    // Kecualikan ujian yang sudah tampil di pita utama agar tidak dihitung ganda.
-    const sisa = jadwal.filter((b) => b.peserta_id !== utama?.peserta_id);
-    const mendatang = sisa.filter((b) => !b.selesai && b.status !== 'terlewat');
-    const riwayat = sisa.filter((b) => b.selesai || b.status === 'terlewat');
+    // Kecualikan ujian yang sudah tampil di pita utama agar tidak dihitung ganda pada tab Ujian Utama.
+    const sisaUtama = jadwal.filter((b) => !b.susulan && b.peserta_id !== utama?.peserta_id);
+    const daftarSusulan = jadwal.filter((b) => b.susulan);
+    const daftarAktif = tabUjian === 'susulan' ? daftarSusulan : sisaUtama;
+    const mendatang = daftarAktif.filter((b) => !b.selesai && b.status !== 'terlewat');
+    const riwayat = daftarAktif.filter((b) => b.selesai || b.status === 'terlewat');
 
     const inisial = nama
         .split(/\s+/)
@@ -318,12 +322,39 @@ export default function Jadwal({
                     )}
                 </header>
 
-                {sisa.length === 0 ? (
+                <div className="flex border-b border-line bg-surface-2/40 px-3 pt-1.5 gap-4">
+                    <button
+                        type="button"
+                        onClick={() => setTabUjian('utama')}
+                        className={`border-b-2 pb-2 text-[12px] font-medium transition-colors ${
+                            tabUjian === 'utama'
+                                ? 'border-accent text-accent'
+                                : 'border-transparent text-ink-2 hover:text-ink'
+                        }`}
+                    >
+                        Ujian Utama ({jadwal.filter((b) => !b.susulan).length})
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setTabUjian('susulan')}
+                        className={`border-b-2 pb-2 text-[12px] font-medium transition-colors ${
+                            tabUjian === 'susulan'
+                                ? 'border-accent text-accent'
+                                : 'border-transparent text-ink-2 hover:text-ink'
+                        }`}
+                    >
+                        Susulan ({daftarSusulan.length})
+                    </button>
+                </div>
+
+                {daftarAktif.length === 0 ? (
                     <div className="px-3 py-6">
                         <p className="text-[13px] leading-relaxed text-ink-2">
-                            {jadwal.length === 0
-                                ? 'Belum ada ujian yang ditempatkan untuk Anda. Jadwal ditetapkan Admin lewat peserta event, dan akan muncul di sini begitu Anda terdaftar.'
-                                : 'Tidak ada ujian lain yang menunggu. Semua yang ditempatkan untuk Anda sudah tampil di atas.'}
+                            {tabUjian === 'susulan'
+                                ? 'Tidak ada jadwal ujian susulan untuk Anda.'
+                                : jadwal.length === 0
+                                    ? 'Belum ada ujian yang ditempatkan untuk Anda. Jadwal ditetapkan Admin lewat peserta event, dan akan muncul di sini begitu Anda terdaftar.'
+                                    : 'Tidak ada ujian utama lain yang menunggu. Semua yang ditempatkan untuk Anda sudah tampil di atas.'}
                         </p>
                     </div>
                 ) : (

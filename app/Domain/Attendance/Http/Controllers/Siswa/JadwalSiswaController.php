@@ -382,6 +382,7 @@ class JadwalSiswaController extends SiswaDasar
 
             'status' => $status,
             'nada' => $this->nadaBaris($status),
+            'susulan' => (bool) ($sesi?->susulan() ?? false),
         ];
     }
 
