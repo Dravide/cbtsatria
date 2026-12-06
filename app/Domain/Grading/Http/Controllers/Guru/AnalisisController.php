@@ -3,7 +3,6 @@
 namespace App\Domain\Grading\Http\Controllers\Guru;
 
 use App\Domain\Academic\Models\SchoolClass;
-use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Support\RingkasJawaban;
 use App\Domain\Exam\Models\Exam;
@@ -21,6 +20,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -182,33 +182,59 @@ class AnalisisController
         $analisis = $hasilKelas['analisis'];
         $attemptIds = $hasilKelas['attempt_ids'];
 
-        $telemetri = $attemptIds === []
-            ? collect()
-            : AttemptQuestion::query()
-                ->whereIn('exam_question_id', $soalDaftar->pluck('id')->all())
+        $butirIds = $soalDaftar->pluck('id')->all();
+        $durasiPerButir = [];
+        $opsiTerpilihPerButir = [];
+
+        if ($attemptIds !== [] && $butirIds !== []) {
+            $durasiPerButir = DB::table('attempt_questions')
+                ->whereIn('exam_question_id', $butirIds)
                 ->whereIn('exam_attempt_id', $attemptIds)
-                ->with('jawaban:id,attempt_question_id,answer_json')
-                ->get()
-                ->groupBy('exam_question_id');
+                ->where('durasi_detik', '>', 0)
+                ->selectRaw('exam_question_id, ROUND(AVG(durasi_detik)) as rata_durasi')
+                ->groupBy('exam_question_id')
+                ->pluck('rata_durasi', 'exam_question_id')
+                ->all();
+
+            $pgIds = $soalDaftar
+                ->filter(fn (ExamQuestion $b) => $b->jenis->value === 'pilihan_ganda')
+                ->pluck('id')
+                ->all();
+
+            if ($pgIds !== []) {
+                $opsiCursor = DB::table('attempt_questions as aq')
+                    ->join('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
+                    ->whereIn('aq.exam_question_id', $pgIds)
+                    ->whereIn('aq.exam_attempt_id', $attemptIds)
+                    ->whereNotNull('sa.answer_json')
+                    ->select(['aq.exam_question_id', 'sa.answer_json'])
+                    ->cursor();
+
+                foreach ($opsiCursor as $row) {
+                    $json = is_string($row->answer_json)
+                        ? json_decode($row->answer_json, true)
+                        : $row->answer_json;
+                    $dipilih = $json['opsi'][0] ?? null;
+
+                    if ($dipilih !== null && $dipilih !== '') {
+                        $opsiTerpilihPerButir[(int) $row->exam_question_id][(string) $dipilih] = true;
+                    }
+                }
+            }
+        }
 
         $ringkas = new RingkasJawaban;
 
-        $baris = $soalDaftar->map(function (ExamQuestion $butir) use ($analisis, $telemetri, $ringkas) {
+        $baris = $soalDaftar->map(function (ExamQuestion $butir) use ($analisis, $durasiPerButir, $opsiTerpilihPerButir, $ringkas) {
             $a = $analisis->get($butir->id);
-            $rekaman = $telemetri->get($butir->id, collect());
-            $durasiPositif = $rekaman->pluck('durasi_detik')->filter(fn ($d) => (int) $d > 0);
-            $rataDurasi = $durasiPositif->isEmpty() ? null : (int) round($durasiPositif->avg());
+            $rataDurasi = isset($durasiPerButir[$butir->id]) ? (int) $durasiPerButir[$butir->id] : null;
 
             $opsiMati = [];
-            if ($butir->jenis->value === 'pilihan_ganda' && is_array($butir->opsi_json) && $rekaman->isNotEmpty()) {
-                $terpilih = $rekaman
-                    ->map(fn (AttemptQuestion $aq) => $aq->jawaban?->answer_json['opsi'][0] ?? null)
-                    ->filter()
-                    ->flip();
-
+            $terpilih = $opsiTerpilihPerButir[$butir->id] ?? [];
+            if ($butir->jenis->value === 'pilihan_ganda' && is_array($butir->opsi_json) && $terpilih !== []) {
                 foreach ($butir->opsi_json as $o) {
                     $k = $o['kunci'] ?? $o['option_key'] ?? null;
-                    if ($k !== null && ! $terpilih->has($k)) {
+                    if ($k !== null && ! isset($terpilih[(string) $k])) {
                         $opsiMati[] = (string) $k;
                     }
                 }

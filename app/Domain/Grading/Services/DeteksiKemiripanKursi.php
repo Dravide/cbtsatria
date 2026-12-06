@@ -2,10 +2,10 @@
 
 namespace App\Domain\Grading\Services;
 
-use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Exam\Models\ExamParticipant;
 use App\Domain\Exam\Services\NomorKursi;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Deteksi kemiripan jawaban salah identik antar kursi bersebelahan pasca-ujian.
@@ -59,24 +59,27 @@ class DeteksiKemiripanKursi
             return [];
         }
 
-        // Kumpulkan peta jawaban salah per attempt: [exam_attempt_id => [exam_question_id => json_encode(answer_json)]]
-        $salahPerAttempt = AttemptQuestion::query()
-            ->whereIn('exam_attempt_id', $attemptIds)
-            ->whereHas('jawaban', fn ($q) => $q->where('is_correct', false))
-            ->with('jawaban:id,attempt_question_id,answer_json')
-            ->get()
-            ->groupBy('exam_attempt_id')
-            ->map(function ($butir) {
-                $peta = [];
+        // Kumpulkan peta jawaban salah per attempt tanpa hidrasi model Eloquent.
+        $salahPerAttempt = [];
+        $cursor = DB::table('attempt_questions as aq')
+            ->join('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
+            ->whereIn('aq.exam_attempt_id', $attemptIds)
+            ->where('sa.is_correct', false)
+            ->whereNotNull('sa.answer_json')
+            ->select(['aq.exam_attempt_id', 'aq.exam_question_id', 'sa.answer_json'])
+            ->cursor();
 
-                foreach ($butir as $b) {
-                    if ($b->jawaban?->answer_json !== null) {
-                        $peta[$b->exam_question_id] = json_encode($b->jawaban->answer_json);
-                    }
-                }
+        foreach ($cursor as $row) {
+            $jsonStr = is_string($row->answer_json)
+                ? $row->answer_json
+                : json_encode($row->answer_json);
 
-                return $peta;
-            });
+            if ($jsonStr !== false && $jsonStr !== 'null') {
+                $salahPerAttempt[(int) $row->exam_attempt_id][(int) $row->exam_question_id] = $jsonStr;
+            }
+        }
+
+        $salahPerAttempt = collect($salahPerAttempt);
 
         $hasil = [];
 
