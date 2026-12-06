@@ -5,6 +5,7 @@ namespace App\Domain\Grading\Http\Controllers\Guru;
 use App\Domain\Academic\Models\SchoolClass;
 use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
+use App\Domain\Attendance\Support\RingkasJawaban;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Grading\Models\ExamResult;
@@ -189,7 +190,9 @@ class AnalisisController
                 ->get()
                 ->groupBy('exam_question_id');
 
-        $baris = $soalDaftar->map(function (ExamQuestion $butir) use ($analisis, $telemetri) {
+        $ringkas = new RingkasJawaban;
+
+        $baris = $soalDaftar->map(function (ExamQuestion $butir) use ($analisis, $telemetri, $ringkas) {
             $a = $analisis->get($butir->id);
             $rekaman = $telemetri->get($butir->id, collect());
             $durasiPositif = $rekaman->pluck('durasi_detik')->filter(fn ($d) => (int) $d > 0);
@@ -223,10 +226,15 @@ class AnalisisController
                 };
             }
 
+            $dayaBeda = $a['discrimination'] ?? null;
+
             return [
                 'butir_id' => $butir->id,
                 'nomor' => $butir->position,
                 'judul' => $butir->judul,
+                'soal' => $this->teksSoal($butir->soal_json),
+                'opsi' => $this->opsiSoal($butir->opsi_json),
+                'kunci' => $ringkas->kunci($butir->jenis, $butir->kunci_json, $butir->butir_json),
                 'jenis' => $butir->jenis->value,
                 'jenis_label' => $butir->jenis->label(),
                 'bobot' => $butir->bobotBerlaku(),
@@ -234,9 +242,15 @@ class AnalisisController
                 'benar' => $a['correct_count'] ?? null,
                 'salah' => $a === null ? null : max(0, (int) $a['answered_count'] - (int) $a['correct_count']),
                 'persen_benar' => $persen,
-                'daya_beda' => $a['discrimination'] ?? null,
+                'daya_beda' => $dayaBeda,
                 'putusan' => $a['verdict'] ?? null,
                 'putusan_nada' => $a['nada'] ?? null,
+                'penjelasan' => $this->penjelasanPutusan(
+                    $a['verdict'] ?? null,
+                    $persen,
+                    $dayaBeda === null ? null : (float) $dayaBeda,
+                    $opsiMati,
+                ),
                 'rata_durasi_detik' => $rataDurasi,
                 'kuadran' => $kuadran,
                 'opsi_mati' => $opsiMati,
@@ -367,5 +381,87 @@ class AnalisisController
         return $soalDaftar
             ->filter(fn (ExamQuestion $q) => $q->grade_level === null || $tingkatDiampu->contains(trim((string) $q->grade_level)))
             ->values();
+    }
+
+    /** @param  array<string, mixed>|null  $isi */
+    private function teksSoal(?array $isi): ?string
+    {
+        $teks = $isi['teks'] ?? null;
+
+        return is_string($teks) && trim($teks) !== '' ? trim($teks) : null;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>|null  $opsi
+     * @return array<string, string>
+     */
+    private function opsiSoal(?array $opsi): array
+    {
+        if (! is_array($opsi)) {
+            return [];
+        }
+
+        $peta = [];
+
+        foreach ($opsi as $satu) {
+            if (! is_array($satu)) {
+                continue;
+            }
+
+            $kunci = $satu['kunci'] ?? $satu['option_key'] ?? null;
+
+            if ($kunci === null) {
+                continue;
+            }
+
+            $isi = $satu['teks'] ?? null;
+
+            if (is_array($isi)) {
+                $isi = $isi['teks'] ?? null;
+            }
+
+            $peta[(string) $kunci] = is_string($isi) ? trim($isi) : '';
+        }
+
+        return $peta;
+    }
+
+    /**
+     * Penjelasan rinci mengenai alasan putusan kualitas butir agar Guru mudah
+     * memahami tindakan lanjutan untuk tiap soal.
+     *
+     * @param  array<int, string>  $opsiMati
+     */
+    private function penjelasanPutusan(
+        ?string $putusan,
+        ?float $persenBenar,
+        ?float $dayaBeda,
+        array $opsiMati,
+    ): string {
+        if ($putusan === null || $persenBenar === null) {
+            return 'Belum dianalisis. Klik "Hitung ulang" setelah siswa mengumpulkan jawaban.';
+        }
+
+        $persenTeks = number_format($persenBenar, 1, ',', '.').'%';
+        $dbTeks = $dayaBeda === null
+            ? 'belum dihitung (peserta di bawah batas minimal)'
+            : number_format($dayaBeda, 2, ',', '.');
+
+        $inti = match ($putusan) {
+            QuestionAnalysis::PUTUSAN_PERIKSA_KUNCI => $dayaBeda !== null && $dayaBeda < 0
+                ? "Daya beda bernilai negatif ({$dbTeks}): siswa bernilai tinggi justru lebih banyak menjawab salah dibanding siswa bernilai rendah, sedangkan tingkat benar {$persenTeks}. Ini indikasi kuat kunci jawaban tertukar atau soal bermakna ganda."
+                : "Daya beda rendah ({$dbTeks}, di bawah ambang minimal ".number_format(QuestionAnalysis::DAYA_BEDA_MINIMAL, 2, ',', '.').") dengan tingkat benar {$persenTeks}: butir ini belum mampu membedakan siswa yang menguasai materi dan yang belum. Periksa kembali kejelasan soal, pengecoh, atau kunci jawaban.",
+            QuestionAnalysis::PUTUSAN_TERLALU_MUDAH => "Tingkat benar {$persenTeks} (melebihi ambang ".QuestionAnalysis::MUDAH_DI_ATAS.'%) dengan daya beda '.$dbTeks.': hampir seluruh siswa menjawab benar sehingga soal kurang menantang.',
+            QuestionAnalysis::PUTUSAN_SULIT => "Tingkat benar {$persenTeks} (di bawah ambang ".QuestionAnalysis::SULIT_DI_BAWAH.'%) dengan daya beda '.$dbTeks.': mayoritas siswa kesulitan menjawab benar. Evaluasi apakah soal terlalu sukar atau materi belum merata.',
+            default => $dayaBeda === null
+                ? "Tingkat benar {$persenTeks} berada pada rentang ideal (".QuestionAnalysis::SULIT_DI_BAWAH.'%–'.QuestionAnalysis::MUDAH_DI_ATAS.'%). Daya beda belum dihitung karena jumlah peserta belum mencukupi.'
+                : "Tingkat kesulitan seimbang ({$persenTeks} benar, rentang ideal ".QuestionAnalysis::SULIT_DI_BAWAH.'%–'.QuestionAnalysis::MUDAH_DI_ATAS."%) dan daya beda baik ({$dbTeks} ≥ ".number_format(QuestionAnalysis::DAYA_BEDA_MINIMAL, 2, ',', '.').'): butir ini efektif membedakan pemahaman siswa.',
+        };
+
+        if ($opsiMati !== []) {
+            $inti .= ' Opsi '.implode(', ', $opsiMati).' tidak dipilih sama sekali oleh siswa (pengecoh pasif).';
+        }
+
+        return $inti;
     }
 }
