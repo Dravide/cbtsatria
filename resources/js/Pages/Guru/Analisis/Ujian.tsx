@@ -32,6 +32,7 @@ type Baris = {
     soal?: string | null;
     opsi?: Record<string, string>;
     kunci?: string | null;
+    kunci_opsi?: string[];
     jenis: string;
     jenis_label: string;
     bobot: number;
@@ -207,7 +208,9 @@ export default function AnalisisUjian({
                             {butirTerpilih.opsi && Object.keys(butirTerpilih.opsi).length > 0 && (
                                 <div className="space-y-1 rounded-wf border border-line bg-surface-2/40 p-2.5 text-xs">
                                     {Object.entries(butirTerpilih.opsi).map(([k, v]) => {
-                                        const adalahKunci = butirTerpilih.kunci === k;
+                                        const adalahKunci =
+                                            (butirTerpilih.kunci_opsi ?? []).includes(k) ||
+                                            butirTerpilih.kunci === k;
 
                                         return (
                                             <div
@@ -445,7 +448,9 @@ export default function AnalisisUjian({
                             {butirTerpilih.opsi && Object.keys(butirTerpilih.opsi).length > 0 && (
                                 <div className="space-y-1 rounded-wf border border-line bg-surface-2/40 p-2.5 text-xs">
                                     {Object.entries(butirTerpilih.opsi).map(([k, v]) => {
-                                        const adalahKunci = butirTerpilih.kunci === k;
+                                        const adalahKunci =
+                                            (butirTerpilih.kunci_opsi ?? []).includes(k) ||
+                                            butirTerpilih.kunci === k;
 
                                         return (
                                             <div

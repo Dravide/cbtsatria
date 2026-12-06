@@ -75,6 +75,8 @@ type Ruang = {
     id: number;
     kode: string;
     nama: string | null;
+    ujian?: string | null;
+    sesi?: string | null;
     kapasitas: number;
     terisi: number;
     kursi_per_meja: number;

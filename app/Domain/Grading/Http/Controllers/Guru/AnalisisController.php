@@ -227,6 +227,7 @@ class AnalisisController
             }
 
             $dayaBeda = $a['discrimination'] ?? null;
+            $kunciRingkas = $ringkas->kunci($butir->jenis, $butir->kunci_json, $butir->butir_json);
 
             return [
                 'butir_id' => $butir->id,
@@ -234,7 +235,8 @@ class AnalisisController
                 'judul' => $butir->judul,
                 'soal' => $this->teksSoal($butir->soal_json),
                 'opsi' => $this->opsiSoal($butir->opsi_json),
-                'kunci' => $ringkas->kunci($butir->jenis, $butir->kunci_json, $butir->butir_json),
+                'kunci' => $this->formatKunciTeks($kunciRingkas),
+                'kunci_opsi' => $kunciRingkas['dipilih'] ?? [],
                 'jenis' => $butir->jenis->value,
                 'jenis_label' => $butir->jenis->label(),
                 'bobot' => $butir->bobotBerlaku(),
@@ -424,6 +426,32 @@ class AnalisisController
         }
 
         return $peta;
+    }
+
+    /** @param  array<string, mixed>  $kunci */
+    private function formatKunciTeks(array $kunci): ?string
+    {
+        if (! empty($kunci['dipilih']) && is_array($kunci['dipilih'])) {
+            return implode(', ', $kunci['dipilih']);
+        }
+
+        if (is_string($kunci['teks'] ?? null) && trim($kunci['teks']) !== '') {
+            return trim($kunci['teks']);
+        }
+
+        if (! empty($kunci['rumpang']) && is_array($kunci['rumpang'])) {
+            return implode(' · ', $kunci['rumpang']);
+        }
+
+        if (isset($kunci['angka']) && $kunci['angka'] !== null) {
+            return (string) $kunci['angka'];
+        }
+
+        if (is_string($kunci['uraian'] ?? null) && trim($kunci['uraian']) !== '') {
+            return trim($kunci['uraian']);
+        }
+
+        return null;
     }
 
     /**
