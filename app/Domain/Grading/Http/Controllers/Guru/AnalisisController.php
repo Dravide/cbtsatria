@@ -8,6 +8,7 @@ use App\Domain\Attendance\Models\ExamAttempt;
 use App\Domain\Attendance\Support\RingkasJawaban;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamQuestion;
+use App\Domain\Grading\Jobs\HitungUlangAnalisisUjian;
 use App\Domain\Grading\Models\ExamResult;
 use App\Domain\Grading\Models\QuestionAnalysis;
 use App\Domain\Grading\Services\DeteksiKemiripanKursi;
@@ -291,11 +292,16 @@ class AnalisisController
 
         $ujian = UjianGuru::satu($request->user()->id, $ujian->id);
 
-        $jumlah = $this->analisis->hitungUlang($ujian->id);
+        if (! ExamQuestion::query()->where('exam_id', $ujian->id)->exists()) {
+            return back()->with('sukses', 'Ujian ini belum punya butir untuk dianalisis.');
+        }
 
-        return back()->with('sukses', $jumlah === 0
-            ? 'Ujian ini belum punya butir untuk dianalisis.'
-            : "Analisis {$jumlah} butir dihitung ulang.");
+        HitungUlangAnalisisUjian::dispatch((int) $ujian->school_id, (int) $ujian->id);
+
+        return back()->with(
+            'sukses',
+            'Penghitungan ulang analisis butir dimasukkan ke antrean. Muat ulang halaman beberapa saat lagi.',
+        );
     }
 
     /**

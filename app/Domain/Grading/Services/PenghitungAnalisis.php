@@ -2,8 +2,8 @@
 
 namespace App\Domain\Grading\Services;
 
-use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
+use App\Domain\Attendance\Models\StudentAnswer;
 use App\Domain\Exam\Models\ExamQuestion;
 use App\Domain\Grading\Models\ExamResult;
 use App\Domain\Grading\Models\QuestionAnalysis;
@@ -190,19 +190,52 @@ class PenghitungAnalisis
     {
         $jumlahAttempt = $peringkat->count();
         $kelompok = $this->susunKelompok($peringkat);
+        $butirIds = $butir->pluck('id')->all();
+        $attemptIds = $peringkat->pluck('exam_attempt_id')->all();
 
-        // Satu kueri untuk seluruh jawaban ujian ini.
-        $jawaban = AttemptQuestion::query()
-            ->whereIn('exam_question_id', $butir->pluck('id')->all())
-            ->whereIn('exam_attempt_id', $peringkat->pluck('exam_attempt_id')->all())
-            ->with('jawaban:id,attempt_question_id,answer_json,is_correct')
-            ->get()
-            ->groupBy('exam_question_id');
+        // Streaming kueri ringan tanpa hidrasi model Eloquent untuk mencegah kehabisan memori.
+        $jawabanPerButir = [];
+
+        if ($butirIds !== [] && $attemptIds !== []) {
+            $barisCursor = DB::table('attempt_questions as aq')
+                ->leftJoin('student_answers as sa', 'sa.attempt_question_id', '=', 'aq.id')
+                ->whereIn('aq.exam_question_id', $butirIds)
+                ->whereIn('aq.exam_attempt_id', $attemptIds)
+                ->select([
+                    'aq.exam_question_id',
+                    'aq.exam_attempt_id',
+                    'sa.id as answer_id',
+                    'sa.is_correct',
+                    'sa.answer_json',
+                ])
+                ->cursor();
+
+            foreach ($barisCursor as $row) {
+                $terjawab = true;
+
+                if ($row->answer_id !== null) {
+                    $isi = is_string($row->answer_json)
+                        ? json_decode($row->answer_json, true)
+                        : $row->answer_json;
+                    $terjawab = StudentAnswer::isiTerjawab($isi);
+                }
+
+                $jawabanPerButir[(int) $row->exam_question_id][(int) $row->exam_attempt_id] = [
+                    'terjawab' => $terjawab,
+                    'benar' => (bool) $row->is_correct,
+                ];
+            }
+        }
 
         $hasil = collect();
 
         foreach ($butir as $satu) {
-            $baris = $this->hitungSatu($satu, $jawaban->get($satu->id, collect()), $kelompok, $jumlahAttempt);
+            $baris = $this->hitungSatu(
+                $satu,
+                $jawabanPerButir[$satu->id] ?? [],
+                $kelompok,
+                $jumlahAttempt,
+            );
 
             if ($baris !== null) {
                 $hasil->put($satu->id, $baris);
@@ -238,7 +271,7 @@ class PenghitungAnalisis
     /**
      * Hitung satu butir tanpa menulis ke basis data.
      *
-     * @param  Collection<int, AttemptQuestion>  $jawaban
+     * @param  array<int, array{terjawab: bool, benar: bool}>  $jawaban
      * @param  array{atas: array<int, int>, bawah: array<int, int>}  $kelompok
      * @return array{
      *     answered_count: int,
@@ -251,7 +284,7 @@ class PenghitungAnalisis
      */
     private function hitungSatu(
         ExamQuestion $butir,
-        Collection $jawaban,
+        array $jawaban,
         array $kelompok,
         int $jumlahAttempt,
     ): ?array {
@@ -264,11 +297,17 @@ class PenghitungAnalisis
             return null;
         }
 
-        $terjawab = $jawaban->filter(fn (AttemptQuestion $q) => $q->jawaban?->terjawab() !== false);
-        $benar = $terjawab->filter(fn (AttemptQuestion $q) => $q->jawaban?->is_correct === true);
+        $jumlahTerjawab = 0;
+        $jumlahBenar = 0;
 
-        $jumlahTerjawab = $terjawab->count();
-        $jumlahBenar = $benar->count();
+        foreach ($jawaban as $item) {
+            if ($item['terjawab']) {
+                $jumlahTerjawab++;
+                if ($item['benar']) {
+                    $jumlahBenar++;
+                }
+            }
+        }
 
         $persen = $jumlahTerjawab > 0
             ? round($jumlahBenar / $jumlahTerjawab * 100, 2)
@@ -290,22 +329,20 @@ class PenghitungAnalisis
     /**
      * Indeks daya beda: (benar atas - benar bawah) / ukuran kelompok.
      *
-     * @param  Collection<int, AttemptQuestion>  $jawaban
+     * @param  array<int, array{terjawab: bool, benar: bool}>  $jawaban
      * @param  array{atas: array<int, int>, bawah: array<int, int>}  $kelompok
      */
-    private function dayaBeda(Collection $jawaban, array $kelompok, int $jumlahAttempt): ?float
+    private function dayaBeda(array $jawaban, array $kelompok, int $jumlahAttempt): ?float
     {
         if ($jumlahAttempt < self::MINIMAL_PESERTA || $kelompok['atas'] === [] || $kelompok['bawah'] === []) {
             return null;
         }
 
-        $perAttempt = $jawaban->keyBy('exam_attempt_id');
-
-        $benarDi = function (array $daftar) use ($perAttempt): int {
+        $benarDi = function (array $daftar) use ($jawaban): int {
             $jumlah = 0;
 
             foreach ($daftar as $attemptId) {
-                if ($perAttempt->get($attemptId)?->jawaban?->is_correct === true) {
+                if (($jawaban[$attemptId]['benar'] ?? false) === true) {
                     $jumlah++;
                 }
             }
