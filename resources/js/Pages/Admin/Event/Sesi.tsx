@@ -413,7 +413,7 @@ export default function EventSesi({
                                                     {g.sesi.length} sesi · {g.peserta} peserta
                                                 </span>
                                                 {g.konflik > 0 && (
-                                                    <Chip nada="bad">{g.konflik} bentrok</Chip>
+                                                    <Chip nada="warn">{g.konflik} peringatan</Chip>
                                                 )}
                                                 {!g.final && <Chip nada="mute">belum lengkap</Chip>}
                                             </div>
@@ -445,7 +445,7 @@ export default function EventSesi({
 
             {barisBentrok > 0 && (
                 <p className="mt-2 text-xs text-ink-3">
-                    {barisBentrok} sesi bertanda <span className="text-bad">bentrok</span>.
+                    {barisBentrok} sesi bertanda <span className="text-warn">peringatan</span>.
                     Tekan <em>Rincian</em> pada barisnya untuk melihat penyebabnya.
                 </p>
             )}
@@ -594,7 +594,7 @@ function BarisSesi({
                 <td className="px-3 py-2">
                     {baris.bentrok.length > 0 ? (
                         <span className="flex items-center gap-2">
-                            <Chip nada="bad">bentrok</Chip>
+                            <Chip nada="warn">peringatan</Chip>
                             <span className="font-mono text-[11px] text-ink-3">
                                 {baris.ruang} ruang
                             </span>
@@ -653,7 +653,7 @@ function BarisSesi({
                         <div className="space-y-1 text-xs leading-relaxed">
                             {baris.bentrok.length > 0 ? (
                                 baris.bentrok.map((t, i) => (
-                                    <p key={i} className="text-bad">
+                                    <p key={i} className="text-warn">
                                         <span className="font-medium">{t.jenis}</span> {t.pesan}
                                     </p>
                                 ))

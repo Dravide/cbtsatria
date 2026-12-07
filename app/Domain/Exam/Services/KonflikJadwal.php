@@ -398,14 +398,22 @@ class KonflikJadwal
             ->whereIn('id', array_keys($siswaKonflikIds))
             ->pluck('name', 'id');
 
+        $labelDenganMapel = static function (ExamSession $sesi): string {
+            $mapel = $sesi->exam?->subject?->name ?? $sesi->exam?->title;
+
+            return $mapel ? "{$sesi->label()} ({$mapel})" : $sesi->label();
+        };
+
         $temuan = [];
 
         foreach ($pasanganKonflik as [$sid, $sesiA, $sesiB]) {
             $nama = $namaSiswa[$sid] ?? 'Siswa';
+            $labelA = $labelDenganMapel($sesiA);
+            $labelB = $labelDenganMapel($sesiB);
 
             $temuan[] = $this->temuan(
                 'benturan-peserta',
-                "{$nama} punya {$sesiA->label()} dan {$sesiB->label()} pada jam yang sama.",
+                "{$nama} terjadwal di {$labelA} dan {$labelB} pada jam yang sama.",
                 $sesiA->id,
                 null,
                 $sid,
@@ -413,7 +421,7 @@ class KonflikJadwal
 
             $temuan[] = $this->temuan(
                 'benturan-peserta',
-                "{$nama} punya {$sesiB->label()} dan {$sesiA->label()} pada jam yang sama.",
+                "{$nama} terjadwal di {$labelB} dan {$labelA} pada jam yang sama.",
                 $sesiB->id,
                 null,
                 $sid,
@@ -597,7 +605,7 @@ class KonflikJadwal
         return ExamSession::query()
             ->whereHas('exam', fn ($q) => $q->where('event_id', $event->id))
             ->whereNotIn('status', ['batal'])
-            ->with('exam:id,event_id,title')
+            ->with('exam:id,event_id,title,subject_id', 'exam.subject:id,name')
             ->get();
     }
 
