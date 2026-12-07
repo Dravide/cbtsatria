@@ -267,3 +267,55 @@ it('mendukung tugaskan otomatis per sesi dan kosongkan sesi melalui endpoint', f
 
     expect(SupervisionAssignment::query()->whereIn('exam_session_room_id', $ruangSesi1)->count())->toBe(0);
 });
+
+it('mengizinkan pengawas ditugaskan di ruang yang sama pada sesi susulan meski aturan hindari_ruang_sama aktif', function () {
+    $d = buatPengawasEventDasar();
+    $service = app(PengawasService::class);
+    $service->simpanAturan($d['event'], ['hindari_ruang_sama' => true]);
+
+    $ruangSesi1 = ExamSessionRoom::query()
+        ->where('exam_session_id', $d['sesi1']->id)
+        ->orderBy('id')
+        ->firstOrFail();
+
+    $ruangSesi2 = ExamSessionRoom::query()
+        ->where('exam_session_id', $d['sesi2']->id)
+        ->where('event_room_id', $ruangSesi1->event_room_id)
+        ->firstOrFail();
+
+    // P1 ditugaskan di R-01 pada sesi utama 1.
+    $service->tugaskan($ruangSesi1, $d['p1'], $d['admin']->id);
+
+    // Di sesi utama 2, P1 tetap ditolak di R-01 karena hindari_ruang_sama aktif.
+    expect(fn () => $service->tugaskan($ruangSesi2, $d['p1'], $d['admin']->id))
+        ->toThrow(ValidationException::class);
+
+    // Buat sesi susulan yang memakai R-01 yang sama.
+    $sesiSusulan = app(SesiService::class)->buat($d['ujian'], [
+        'access_opens_at' => '2026-12-03 07:30:00',
+        'access_closes_at' => '2026-12-03 09:00:00',
+        'hard_end_at' => '2026-12-03 09:30:00',
+        'jenis' => 'susulan',
+        'event_room_id' => [$ruangSesi1->event_room_id],
+    ]);
+
+    $ruangSusulan = ExamSessionRoom::query()
+        ->where('exam_session_id', $sesiSusulan->id)
+        ->firstOrFail();
+
+    // Penugasan manual di sesi susulan harus berhasil.
+    $tugas = $service->tugaskan($ruangSusulan, $d['p1'], $d['admin']->id);
+    expect($tugas->supervisor_id)->toBe($d['p1']->id);
+
+    // Pastikan mode otomatis (cepat & expert) juga dapat menugaskan di sesi susulan meski pengawas pernah di ruang tsb.
+    $tugas->delete();
+    $service->tugaskan($ruangSesi1, $d['p2'], $d['admin']->id);
+
+    $hasilCepat = $service->tugaskanOtomatis($d['event'], $d['admin']->id, $sesiSusulan->id, 'cepat');
+    expect($hasilCepat['penugasan'])->toBe(1);
+
+    SupervisionAssignment::query()->where('exam_session_room_id', $ruangSusulan->id)->delete();
+
+    $hasilExpert = $service->tugaskanOtomatis($d['event'], $d['admin']->id, $sesiSusulan->id, 'expert');
+    expect($hasilExpert['penugasan'])->toBe(1);
+});

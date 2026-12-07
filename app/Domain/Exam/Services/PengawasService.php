@@ -224,10 +224,11 @@ class PengawasService
         if ($event !== null && $sesi !== null) {
             $aturan = $this->aturan($event);
 
-            if ($aturan['hindari_ruang_sama'] && $ruang->event_room_id !== null) {
+            if ($aturan['hindari_ruang_sama'] && ! $sesi->susulan() && $ruang->event_room_id !== null) {
                 $idRuangSama = ExamSessionRoom::query()
                     ->whereIn('exam_session_id', ExamSession::query()
                         ->whereIn('exam_id', $event->exams()->pluck('id'))
+                        ->where('jenis', '!=', 'susulan')
                         ->pluck('id'))
                     ->where('event_room_id', $ruang->event_room_id)
                     ->where('id', '!=', $ruang->id)
@@ -504,7 +505,7 @@ class PengawasService
             ->whereIn('exam_session_id', ExamSession::query()
                 ->whereIn('exam_id', $event->exams()->pluck('id'))
                 ->pluck('id'))
-            ->with(['session:id,access_opens_at', 'supervisors:id,exam_session_room_id,supervisor_id,status'])
+            ->with(['session:id,access_opens_at,jenis', 'supervisors:id,exam_session_room_id,supervisor_id,status'])
             ->get();
 
         foreach ($semuaRuangEvent as $sr) {
@@ -517,7 +518,7 @@ class PengawasService
                 if ($tgl !== '') {
                     $bebanHari[$sup->supervisor_id][$tgl] = ($bebanHari[$sup->supervisor_id][$tgl] ?? 0) + 1;
                 }
-                if ($sr->event_room_id !== null) {
+                if ($sr->event_room_id !== null && ! ($sr->session?->susulan() ?? false)) {
                     $ruangEventTerpakai[$sup->supervisor_id][(int) $sr->event_room_id] = true;
                 }
             }
@@ -600,7 +601,7 @@ class PengawasService
                         continue;
                     }
 
-                    if ($aturan['hindari_ruang_sama'] && $r->event_room_id !== null && isset($ruangEventTerpakai[$orang->id][(int) $r->event_room_id])) {
+                    if ($aturan['hindari_ruang_sama'] && ! ($r->session?->susulan() ?? false) && $r->event_room_id !== null && isset($ruangEventTerpakai[$orang->id][(int) $r->event_room_id])) {
                         $dilewati[$orang->id] = true;
 
                         continue;
@@ -620,7 +621,7 @@ class PengawasService
                         if ($tgl !== '') {
                             $bebanHari[$orang->id][$tgl] = ($bebanHari[$orang->id][$tgl] ?? 0) + 1;
                         }
-                        if ($r->event_room_id !== null) {
+                        if ($r->event_room_id !== null && ! ($r->session?->susulan() ?? false)) {
                             $ruangEventTerpakai[$orang->id][(int) $r->event_room_id] = true;
                         }
                         $r->load('supervisors');
@@ -732,6 +733,7 @@ class PengawasService
                     'school_id' => (int) $r->school_id,
                     'sesi_id' => (int) $r->exam_session_id,
                     'sesi_label' => $sesi?->label() ?? 'Sesi',
+                    'susulan' => (bool) ($sesi?->susulan() ?? false),
                     'tgl' => $sesi?->access_opens_at?->toDateString() ?? '',
                     'start_ts' => $startTs,
                     'end_ts' => $endTs,
@@ -783,7 +785,7 @@ class PengawasService
         $idSesiSemua = ExamSession::query()->whereIn('exam_id', $idUjianEvent)->pluck('id');
         $semuaRuangEvent = ExamSessionRoom::query()
             ->whereIn('exam_session_id', $idSesiSemua)
-            ->with(['session:id,access_opens_at', 'supervisors:id,exam_session_room_id,supervisor_id,status'])
+            ->with(['session:id,access_opens_at,jenis', 'supervisors:id,exam_session_room_id,supervisor_id,status'])
             ->get();
 
         foreach ($semuaRuangEvent as $sr) {
@@ -797,7 +799,7 @@ class PengawasService
                 if ($tgl !== '') {
                     $bebanHariAwal[$sid][$tgl] = ($bebanHariAwal[$sid][$tgl] ?? 0) + 1;
                 }
-                if ($sr->event_room_id !== null) {
+                if ($sr->event_room_id !== null && ! ($sr->session?->susulan() ?? false)) {
                     $ruangEventAwal[$sid][(int) $sr->event_room_id] = true;
                 }
             }
@@ -866,7 +868,7 @@ class PengawasService
                 if (array_key_exists("{$sl['sesi_id']}:{$sid}", $pengecualian)) {
                     continue;
                 }
-                if ($hindariRuangSama && $sl['event_room_id'] > 0 && isset($ruangEventAwal[$sid][$sl['event_room_id']])) {
+                if ($hindariRuangSama && ! $sl['susulan'] && $sl['event_room_id'] > 0 && isset($ruangEventAwal[$sid][$sl['event_room_id']])) {
                     continue;
                 }
                 if ($this->adaIrisanInterval($sibukAwal[$sid], $sl['start_ts'], $sl['end_ts'])) {
@@ -1287,7 +1289,7 @@ class PengawasService
                     $bentrok = true;
                     break;
                 }
-                if ($hindariRuangSama && $sl['event_room_id'] > 0 && $lain['event_room_id'] === $sl['event_room_id']) {
+                if ($hindariRuangSama && ! $sl['susulan'] && ! $lain['susulan'] && $sl['event_room_id'] > 0 && $lain['event_room_id'] === $sl['event_room_id']) {
                     $bentrok = true;
                     break;
                 }
@@ -1450,7 +1452,7 @@ class PengawasService
             foreach ($slotPerPengawas[$sid] ?? [] as $milikIdx) {
                 $milik = $slots[$milikIdx];
                 $bentrokWaktu = $sl['start_ts'] < $milik['end_ts'] && $milik['start_ts'] < $sl['end_ts'];
-                $ruangSama = $hindariRuangSama && $sl['event_room_id'] > 0 && $milik['event_room_id'] === $sl['event_room_id'];
+                $ruangSama = $hindariRuangSama && ! $sl['susulan'] && ! $milik['susulan'] && $sl['event_room_id'] > 0 && $milik['event_room_id'] === $sl['event_room_id'];
                 if ($bentrokWaktu || $ruangSama) {
                     $penghalang[] = $milikIdx;
                 }
