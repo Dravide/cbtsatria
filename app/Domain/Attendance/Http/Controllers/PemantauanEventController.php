@@ -1675,7 +1675,7 @@ class PemantauanEventController
         \Illuminate\Support\Collection $pelanggaran,
         \Illuminate\Support\Collection $terjawab,
     ): array {
-        $kursi = $this->kursi->petaRuangEvent((int) $ruang->eventRoom?->id);
+        $kursi = $this->kursi->petaRuang($ruang, $ruang->participants);
 
         return $ruang->participants
             ->map(function (ExamParticipant $p) use ($attempt, $pelanggaran, $kursi, $terjawab) {

@@ -81,7 +81,7 @@ class MonitoringController
         // satu siswa punya satu baris penempatan per ujian, dan menomori
         // barisnya akan menaruh siswa yang sama di dua kursi. Karena itu
         // `peta()` - yang berkunci id penempatan - tidak dipakai di sini.
-        $nomor = $this->kursi->petaRuangEvent((int) $ruang->eventRoom?->id);
+        $nomor = $this->kursi->petaRuang($ruang, $penempatan);
 
         $penempatan = $this->kursi->urutkan($penempatan);
 

@@ -230,7 +230,7 @@ class KehadiranService
      */
     public function nomorKursiRuang(ExamSessionRoom $ruang): array
     {
-        return $this->kursi->petaRuangEvent((int) $ruang->eventRoom?->id);
+        return $this->kursi->petaRuang($ruang);
     }
 
     /**

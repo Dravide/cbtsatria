@@ -3,6 +3,7 @@
 namespace App\Domain\Exam\Services;
 
 use App\Domain\Exam\Models\ExamParticipant;
+use App\Domain\Exam\Models\ExamSessionRoom;
 use Illuminate\Support\Collection;
 
 /**
@@ -219,6 +220,31 @@ final class NomorKursi
         }
 
         return app(PetaKursiEvent::class)->kursi($eventRoomId);
+    }
+
+    /**
+     * Nomor kursi penghuni satu ruang-sesi:
+     * - Sesi reguler: mengikuti peta RUANG EVENT (`petaRuangEvent`).
+     * - Sesi susulan: dihitung khusus dari peserta ruang-sesi ini (`1..N`)
+     *   agar siswa pindahan dari ruang asal berbeda tetap memiliki nomor kursi.
+     *
+     * @param  Collection<int, ExamParticipant>|null  $penempatan
+     * @return array<int, int> student_id => kursi (mulai 1)
+     */
+    public function petaRuang(ExamSessionRoom $ruang, ?Collection $penempatan = null): array
+    {
+        $ruang->loadMissing('session');
+
+        if ($ruang->session?->susulan()) {
+            $penempatan ??= ExamParticipant::query()
+                ->where('exam_session_room_id', $ruang->id)
+                ->with('student:id,name')
+                ->get();
+
+            return $this->beriNomor($penempatan, fn (ExamParticipant $p) => (int) $p->student_id);
+        }
+
+        return $this->petaRuangEvent((int) ($ruang->event_room_id ?? $ruang->eventRoom?->id));
     }
 
     /** Nomor meja sebuah kursi: kursi 1 dan 2 di meja 1, kursi 3 dan 4 di meja 2. */

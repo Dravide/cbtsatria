@@ -2721,3 +2721,50 @@ it('tidak memecah satu kelas ke ruang berikutnya saat menempatkan susulan per ke
     expect($perRuang[$ruangSesi[0]->id])->toBe(4)
         ->and($perRuang[$ruangSesi[1]->id])->toBe(1);
 });
+
+it('menomori kursi denah monitoring pengawas secara berurutan pada sesi susulan untuk peserta lintas ruang asal', function () {
+    $ruangEvent1 = $this->event->rooms()->orderBy('id')->firstOrFail();
+    $ruangEvent1->forceFill(['capacity_override' => 2])->save();
+
+    $data = jadwalkan($this->event, $this->mapel, $this->admin);
+    $ruangUtama = $data['sesi']->rooms()->orderBy('id')->get();
+
+    // Ambil 1 peserta dari R-01 dan 1 peserta dari R-02.
+    $pesertaR1 = ExamParticipant::query()
+        ->where('exam_session_room_id', $ruangUtama[0]->id)
+        ->firstOrFail();
+    $pesertaR2 = ExamParticipant::query()
+        ->where('exam_session_room_id', $ruangUtama[1]->id)
+        ->firstOrFail();
+
+    tandaiPresensi($pesertaR1, 'tidak_hadir');
+    tandaiPresensi($pesertaR2, 'tidak_hadir');
+
+    $susulan = app(ExamSusulanService::class)->buatSesi($data['ujian'], [
+        'access_opens_at' => '2026-12-16 09:00:00',
+        'access_closes_at' => '2026-12-16 10:30:00',
+        'hard_end_at' => '2026-12-16 11:00:00',
+        'event_room_id' => [$ruangEvent1->id],
+    ]);
+
+    app(ExamSusulanService::class)->pindahkan(
+        $data['ujian'],
+        $susulan,
+        [$pesertaR1->id, $pesertaR2->id],
+        'Sakit',
+    );
+    app(ExamSusulanService::class)->tempatkanPerKelas($data['ujian'], $susulan);
+
+    $ruangSusulan = $susulan->rooms()->firstOrFail();
+    app(PengawasService::class)->tugaskan($ruangSusulan, $data['pengawas'], $this->admin->id);
+
+    masukSebagai($this, $data['pengawas'])
+        ->get("/pengawas/ruang/{$ruangSusulan->id}/monitoring")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Pengawas/Monitoring')
+            ->has('kursi', 2)
+            ->where('kursi.0.kursi', 1)
+            ->where('kursi.1.kursi', 2)
+        );
+});

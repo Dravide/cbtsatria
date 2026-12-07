@@ -37,7 +37,7 @@ class RadarAnomaliRuang
         }
 
         $kolom = max(1, (int) ($ruang->eventRoom?->room?->columns ?? self::KOLOM_BAWAAN));
-        $petaNomor = $this->kursi->petaRuangEvent((int) $ruang->eventRoom?->id);
+        $petaNomor = $this->kursi->petaRuang($ruang, $penempatan);
 
         $posisi = [];
 
