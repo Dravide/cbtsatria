@@ -75,6 +75,24 @@ type Kejadian = {
     keadaan?: string;
 };
 
+type PelanggaranItem = {
+    id: number;
+    jenis: string;
+    jenis_label: string;
+    tingkat: string;
+    nada: 'ok' | 'warn' | 'bad' | 'info' | 'mute';
+    severity: number;
+    pada: string | null;
+    jam: string | null;
+    tanggal: string | null;
+    detik: number | null;
+    durasi: string | null;
+    sumber: string;
+    ditangani: boolean;
+    penyelesai: string | null;
+    tindakan_pengawas: boolean;
+};
+
 type Props = {
     ujian: { id: number; judul: string; kode: string | null; mapel: string | null };
     siswa: { peserta_id: number; nama: string | null; nis: string | null; kelas: string | null };
@@ -107,6 +125,7 @@ type Props = {
     } | null;
     kkm: number;
     butir: Butir[];
+    pelanggaran: PelanggaranItem[];
     linimasa: Kejadian[];
     jalur_ujian: string;
 };
@@ -118,6 +137,7 @@ export default function NilaiSiswa({
     hasil,
     kkm,
     butir,
+    pelanggaran,
     linimasa,
     jalur_ujian,
 }: Props) {
@@ -190,7 +210,13 @@ export default function NilaiSiswa({
                         <KPI
                             label="Pelanggaran"
                             nilai={String(pengerjaan.pelanggaran)}
-                            nada={pengerjaan.pelanggaran > 0 ? 'warn' : undefined}
+                            nada={
+                                pengerjaan.terberat >= 5
+                                    ? 'bad'
+                                    : pengerjaan.pelanggaran > 0
+                                      ? 'warn'
+                                      : undefined
+                            }
                         />
                         <KPI
                             label="Dikerjakan"
@@ -250,6 +276,62 @@ export default function NilaiSiswa({
                             tidak mencatat akumulasi waktu aktif, jadi waktu yang ia tinggalkan
                             (mis. jaringan putus) tetap terhitung.
                         </p>
+                    </Kotak>
+
+                    {/* ------------------------------------ pelanggaran */}
+                    <Kotak judul={`Pelanggaran saat mengerjakan (${pengerjaan.pelanggaran})`}>
+                        {pelanggaran.length === 0 ? (
+                            <p className="py-4 text-center text-xs text-ink-3">
+                                Tidak ada pelanggaran tercatat pada pengerjaan ini.
+                            </p>
+                        ) : (
+                            <div className="divide-y divide-line/60">
+                                {pelanggaran.map((p) => (
+                                    <div
+                                        key={p.id}
+                                        className="flex flex-wrap items-start justify-between gap-2 py-2 first:pt-0 last:pb-0"
+                                    >
+                                        <div className="flex min-w-0 items-start gap-3">
+                                            <div className="w-20 shrink-0">
+                                                <span className="block font-mono text-xs font-medium tabular-nums text-ink">
+                                                    {p.jam ?? '—'}
+                                                </span>
+                                                {p.detik !== null && (
+                                                    <span className="block font-mono text-[11px] tabular-nums text-ink-3">
+                                                        +{formatMenit(p.detik)}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-medium text-ink">
+                                                    {p.jenis_label}
+                                                </p>
+                                                <p className="mt-0.5 text-[11px] text-ink-3">
+                                                    {[
+                                                        p.tanggal,
+                                                        p.durasi,
+                                                        p.ditangani
+                                                            ? p.penyelesai
+                                                                ? `ditangani · ${p.penyelesai}`
+                                                                : 'ditangani'
+                                                            : null,
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(' · ')}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex shrink-0 items-center gap-2">
+                                            <span className="text-[11px] text-ink-3">
+                                                {p.sumber}
+                                            </span>
+                                            <Chip nada={p.nada}>{p.tingkat}</Chip>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </Kotak>
 
                     {/* ---------------------------------------- linimasa */}

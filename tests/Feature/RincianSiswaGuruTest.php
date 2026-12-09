@@ -5,6 +5,7 @@ use App\Domain\Academic\Models\Semester;
 use App\Domain\Academic\Models\TeachingAssignment;
 use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
+use App\Domain\Attendance\Models\ExamViolation;
 use App\Domain\Attendance\Models\StudentAnswer;
 use App\Domain\Event\Models\EventClass;
 use App\Domain\Exam\Models\Exam;
@@ -251,6 +252,7 @@ it('menampilkan peserta yang belum mulai sebagai tanpa pengerjaan', function () 
             ->where('pengerjaan', null)
             ->where('hasil', null)
             ->has('butir', 0)
+            ->has('pelanggaran', 0)
             ->has('linimasa', 0)
         );
 });
@@ -285,5 +287,69 @@ it('membawa id PENEMPATAN di baris nilai kelas, dan tautannya terbuka', function
             ->component('Guru/Nilai/Siswa')
             ->where('siswa.peserta_id', $pesertaId)
             ->where('siswa.nama', $data['siswa'][0]->name)
+        );
+});
+
+it('menampilkan daftar pelanggaran selama pengerjaan beserta detailnya untuk Guru', function () {
+    $data = siapkanUjianSiswa($this->sekolah, $this->tahun, $this->semester, $this->admin);
+    $guru = guruRincian($data['ujian']);
+
+    $attempt = kerjakanRincian($this, $data, 0);
+    $peserta = $data['peserta'][0];
+
+    ExamViolation::query()->create([
+        'school_id' => $this->sekolah->id,
+        'exam_attempt_id' => $attempt->id,
+        'exam_participant_id' => $peserta->id,
+        'violation_type' => 'pindah_tab',
+        'severity' => 3,
+        'occurred_at' => $attempt->started_at?->copy()->addSeconds(45) ?? now(),
+        'duration_ms' => 4200,
+        'reported_by_client' => true,
+        'created_at' => now(),
+    ]);
+
+    ExamViolation::query()->create([
+        'school_id' => $this->sekolah->id,
+        'exam_attempt_id' => $attempt->id,
+        'exam_participant_id' => $peserta->id,
+        'violation_type' => 'salin_tempel',
+        'severity' => 5,
+        'occurred_at' => $attempt->started_at?->copy()->addSeconds(90) ?? now(),
+        'duration_ms' => null,
+        'reported_by_client' => true,
+        'created_at' => now(),
+    ]);
+
+    $attempt->update([
+        'violation_count' => 2,
+        'violation_worst_severity' => 5,
+    ]);
+
+    masukUji($this, $guru)
+        ->get("/guru/nilai/{$data['ujian']->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('baris.data.0.pelanggaran', 2)
+            ->where('baris.data.0.terberat', 5)
+        );
+
+    masukUji($this, $guru)
+        ->get("/guru/nilai/{$data['ujian']->id}/siswa/{$peserta->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Guru/Nilai/Siswa')
+            ->where('pengerjaan.pelanggaran', 2)
+            ->where('pengerjaan.terberat', 5)
+            ->has('pelanggaran', 2)
+            ->where('pelanggaran.0.jenis', 'pindah_tab')
+            ->where('pelanggaran.0.jenis_label', 'Berpindah tab')
+            ->where('pelanggaran.0.tingkat', 'Sedang')
+            ->where('pelanggaran.0.durasi', '4.2 detik')
+            ->where('pelanggaran.0.sumber', 'peramban')
+            ->where('pelanggaran.1.jenis', 'salin_tempel')
+            ->where('pelanggaran.1.jenis_label', 'Menyalin / menempel')
+            ->where('pelanggaran.1.tingkat', 'Berat')
+            ->where('pelanggaran.1.durasi', null)
         );
 });

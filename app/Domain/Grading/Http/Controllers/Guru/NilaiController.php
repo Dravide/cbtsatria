@@ -4,6 +4,7 @@ namespace App\Domain\Grading\Http\Controllers\Guru;
 
 use App\Domain\Attendance\Models\AttemptQuestion;
 use App\Domain\Attendance\Models\ExamAttempt;
+use App\Domain\Attendance\Models\ExamViolation;
 use App\Domain\Attendance\Support\RingkasJawaban;
 use App\Domain\Exam\Models\Exam;
 use App\Domain\Exam\Models\ExamParticipant;
@@ -110,7 +111,7 @@ class NilaiController
             // karena yang terdaftar di situ adalah peserta EVENT yang
             // ditempatkan ke sebuah ujian.
             ->with([
-                'pengerjaan:id,exam_participant_id,status',
+                'pengerjaan:id,exam_participant_id,status,violation_count,violation_worst_severity',
                 'pengerjaan.penempatan:id,event_participant_id',
                 'pengerjaan.penempatan.pesertaEvent:id,student_id,class_id',
                 'pengerjaan.penempatan.pesertaEvent.student:id,name,username',
@@ -208,6 +209,8 @@ class NilaiController
                     // menampilkannya sebagai "remedial" akan menuduh siswa
                     // atas pekerjaan Guru yang belum selesai.
                     'lulus' => $r->final() ? $r->lulus($kkm) : null,
+                    'pelanggaran' => (int) ($r->pengerjaan?->violation_count ?? 0),
+                    'terberat' => (int) ($r->pengerjaan?->violation_worst_severity ?? 0),
                 ];
             }),
             'filter' => [
@@ -412,6 +415,7 @@ class NilaiController
             ->first();
 
         $butir = $attempt === null ? [] : $this->butirSiswa($attempt, $ringkas);
+        $pelanggaran = $attempt === null ? [] : $this->pelanggaranSiswa($attempt);
 
         return Inertia::render('Guru/Nilai/Siswa', [
             'ujian' => [
@@ -464,6 +468,7 @@ class NilaiController
             ],
             'kkm' => $kkm,
             'butir' => $butir,
+            'pelanggaran' => $pelanggaran,
             // Linimasa DIRAKIT dari `butir` dan attempt - bukan kueri kedua
             // atas tabel yang sama. Dua pembacaan atas data yang sama adalah
             // dua linimasa yang bisa berbeda diam-diam.
@@ -546,6 +551,49 @@ class NilaiController
                     'tersimpan_label' => $jawaban?->saved_at?->format('H:i:s'),
                     'versi' => $jawaban?->version,
                     'ditandai' => (bool) ($jawaban?->ditandai ?? false),
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * Daftar pelanggaran dan tindakan pengawas yang tercatat pada attempt ini.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function pelanggaranSiswa(ExamAttempt $attempt): array
+    {
+        $awal = $attempt->started_at;
+
+        return ExamViolation::query()
+            ->where('exam_attempt_id', $attempt->id)
+            ->with('penyelesai:id,name')
+            ->orderBy('occurred_at')
+            ->orderBy('id')
+            ->get()
+            ->map(function (ExamViolation $v) use ($awal) {
+                $terjadi = $v->occurred_at;
+
+                return [
+                    'id' => $v->id,
+                    'jenis' => $v->violation_type,
+                    'jenis_label' => $v->labelJenis(),
+                    'tingkat' => $v->labelTingkat(),
+                    'nada' => $v->nadaTingkat(),
+                    'severity' => (int) $v->severity,
+                    'pada' => $terjadi?->toIso8601String(),
+                    'jam' => $terjadi?->format('H:i:s'),
+                    'tanggal' => $terjadi?->format('d M Y'),
+                    'detik' => $awal !== null && $terjadi !== null
+                        ? max(0, (int) $awal->diffInSeconds($terjadi, false))
+                        : null,
+                    'durasi' => $v->duration_ms === null
+                        ? null
+                        : round($v->duration_ms / 1000, 1).' detik',
+                    'sumber' => $v->reported_by_client ? 'peramban' : 'server',
+                    'ditangani' => $v->resolved_at !== null,
+                    'penyelesai' => $v->penyelesai?->name,
+                    'tindakan_pengawas' => in_array($v->violation_type, ExamViolation::JENIS_PENGAWAS, true),
                 ];
             })
             ->all();

@@ -49,6 +49,8 @@ type Baris = {
     status_label: string;
     status_nada: string;
     lulus: boolean | null;
+    pelanggaran: number;
+    terberat: number;
 };
 
 type Props = {
@@ -341,9 +343,16 @@ export default function NilaiUjian({
                                         {b.nama ?? 'Siswa tidak dikenal'}
                                     </Link>
                                 )}
-                                {b.kelas && (
-                                    <span className="text-[11px] text-ink-3">{b.kelas}</span>
-                                )}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {b.kelas && (
+                                        <span className="text-[11px] text-ink-3">{b.kelas}</span>
+                                    )}
+                                    {b.pelanggaran > 0 && (
+                                        <Chip nada={b.terberat >= 5 ? 'bad' : 'warn'}>
+                                            {b.pelanggaran} pelanggaran
+                                        </Chip>
+                                    )}
+                                </div>
                             </div>
                         ),
                     },
