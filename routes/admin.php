@@ -13,8 +13,8 @@ use App\Domain\Admin\Http\Controllers\RoomController;
 use App\Domain\Admin\Http\Controllers\SchoolClassController;
 use App\Domain\Admin\Http\Controllers\SchoolProfileController;
 use App\Domain\Admin\Http\Controllers\SchoolSettingController;
-use App\Domain\Admin\Http\Controllers\UnduhanController;
 use App\Domain\Admin\Http\Controllers\SubjectController;
+use App\Domain\Admin\Http\Controllers\UnduhanController;
 use App\Domain\Admin\Http\Controllers\UserController;
 use App\Domain\Admin\Http\Controllers\UserExportController;
 use App\Domain\Admin\Http\Controllers\UserImportController;
@@ -299,6 +299,7 @@ Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
 
     Route::get('/events/{event}/pengawas', [ExamPengawasController::class, 'index'])->name('events.pengawas');
     Route::get('/events/{event}/pengawas/pdf', [ExamPengawasController::class, 'pdf'])->name('events.pengawas.pdf');
+    Route::get('/events/{event}/pengawas/rekap-excel', [ExamPengawasController::class, 'rekapExcel'])->name('events.pengawas.rekap-excel');
     Route::get('/events/{event}/pengawas/sesi/{sesi}', [ExamPengawasController::class, 'sesi'])->name('events.pengawas.sesi');
     Route::post('/events/{event}/pengawas/otomatis', [ExamPengawasController::class, 'otomatis'])->name('events.pengawas.otomatis');
     Route::post('/events/{event}/pengawas/reset', [ExamPengawasController::class, 'resetPengawasan'])->name('events.pengawas.reset');

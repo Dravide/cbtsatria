@@ -10,6 +10,7 @@ use App\Domain\Exam\Models\ExamSession;
 use App\Domain\Exam\Models\ExamSessionRoom;
 use App\Domain\Exam\Models\SupervisionAssignment;
 use App\Domain\Exam\Models\SupervisorSessionExclusion;
+use App\Domain\Exam\Services\EksporRekapPengawas;
 use App\Domain\Exam\Services\PengawasService;
 use App\Domain\Identity\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -474,6 +475,24 @@ class ExamPengawasController
         ])
             ->setPaper('a4', 'portrait')
             ->download($namaBerkas);
+    }
+
+    /**
+     * Unduh rekap jumlah pengawasan per pengawas (tidak termasuk panitia) sebagai XLSX.
+     */
+    public function rekapExcel(
+        SchoolEvent $event,
+        PengawasService $penugasan,
+        EksporRekapPengawas $ekspor,
+    ): HttpResponse {
+        Gate::authorize('view', $event);
+
+        $isi = $ekspor->buat($event, $penugasan);
+
+        return response($isi, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$ekspor->namaBerkas($event).'"',
+        ]);
     }
 
     /**

@@ -64,6 +64,7 @@ Route::middleware(['auth', 'operator'])->prefix('operator')->name('operator.')->
 
     Route::get('/events/{event}/pengawas', [ExamPengawasController::class, 'index'])->name('events.pengawas');
     Route::get('/events/{event}/pengawas/pdf', [ExamPengawasController::class, 'pdf'])->name('events.pengawas.pdf');
+    Route::get('/events/{event}/pengawas/rekap-excel', [ExamPengawasController::class, 'rekapExcel'])->name('events.pengawas.rekap-excel');
     Route::get('/events/{event}/pengawas/sesi/{sesi}', [ExamPengawasController::class, 'sesi'])->name('events.pengawas.sesi');
 
     Route::get('/events/{event}/token', [ExamTokenController::class, 'index'])->name('events.token');

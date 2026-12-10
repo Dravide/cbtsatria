@@ -10,6 +10,7 @@ import {
     Peringatan,
     PilihCari,
     Tombol,
+    TombolTautan,
     kelasInput,
 } from '@/Components/ui';
 
@@ -287,6 +288,13 @@ export default function EventPengawas({
                         Unduh PDF
                     </Tombol>
 
+                    <TombolTautan
+                        href={`${jalur}/pengawas/rekap-excel`}
+                        title="Unduh rekap jumlah pengawasan per pengawas (tidak termasuk panitia) sebagai Excel (.xlsx)"
+                    >
+                        Rekap Excel
+                    </TombolTautan>
+
                     <Tombol
                         onClick={() => setModalPengecualian(true)}
                         title="Lihat, ubah, atau hapus daftar pengecualian pengawas"
@@ -501,7 +509,7 @@ export default function EventPengawas({
                 />
             )}
 
-            {tab === 'rekap' && <RekapBeban matriks={matriks} />}
+            {tab === 'rekap' && <RekapBeban jalur={jalur} matriks={matriks} />}
 
             <ModalPengecualian
                 terbuka={modalPengecualian}
@@ -1800,7 +1808,7 @@ function MatriksKetersediaan({
     );
 }
 
-function RekapBeban({ matriks }: { matriks: MatriksBaris[] }) {
+function RekapBeban({ jalur, matriks }: { jalur: string; matriks: MatriksBaris[] }) {
     const [cari, setCari] = useState('');
     const [filterStatus, setFilterStatus] = useState<'semua' | 'penuh' | 'aman'>('semua');
 
@@ -1843,6 +1851,14 @@ function RekapBeban({ matriks }: { matriks: MatriksBaris[] }) {
                     <option value="aman">Aman</option>
                     <option value="penuh">Penuh / Melebihi</option>
                 </select>
+                <div className="ml-auto">
+                    <TombolTautan
+                        href={`${jalur}/pengawas/rekap-excel`}
+                        title="Unduh rekap jumlah pengawasan per pengawas (tidak termasuk panitia) sebagai Excel (.xlsx)"
+                    >
+                        Unduh Rekap Excel (.xlsx)
+                    </TombolTautan>
+                </div>
             </div>
 
             <div className="overflow-x-auto rounded-wf border border-line bg-surface">
